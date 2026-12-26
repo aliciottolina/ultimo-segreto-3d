@@ -1,0 +1,122 @@
+/* Group voice: opt-in, room-scoped WebRTC audio mesh. Only connection metadata is
+   sent to the game server; audio tracks go directly between browsers. */
+export function makeOfficeVoice({identity,notify}){
+ const $=id=>document.getElementById(id);
+ const btn=$('voiceBtn'),panel=$('voicePanel'),status=$('voiceStatus'),joinBtn=$('voiceJoin'),muteBtn=$('voiceMute'),leaveBtn=$('voiceLeave'),playBtn=$('voicePlayback');
+ let session=null,secret=null,identityAtJoin=null,stream=null,muted=false,starting=false,active=false,timer=null,polling=false,cursor=0,outbox=[],peers=new Map(),members=[],audioCtx=null,meters=new Map(),meterTimer=null,playBlocked=false,failures=0,generation=0;
+ const connectedCount=()=>[...peers.values()].filter(p=>p.pc.connectionState==='connected'||['connected','completed'].includes(p.pc.iceConnectionState)).length;
+ function refresh(){
+  const id=identity();btn.hidden=!id.joined;
+  btn.dataset.state=active?(muted?'muted':'on'):starting?'joining':'off';
+  btn.textContent=active?(muted?'🎙×':'🎙'):'🎙';btn.setAttribute('aria-label',active?(muted?'Chat vocale: microfono spento':'Chat vocale: microfono acceso'):'Apri chat vocale');
+  joinBtn.hidden=active||starting;joinBtn.disabled=!id.online;
+  muteBtn.hidden=leaveBtn.hidden=!active;muteBtn.textContent=muted?'Riattiva microfono':'Silenzia microfono';
+  muteBtn.setAttribute('aria-pressed',String(muted));
+  playBtn.hidden=!active||!playBlocked;
+  if(!id.joined)panel.hidden=true;
+  if(starting)status.textContent='Richiesta di accesso al microfono…';
+  else if(active){let n=members.length||1,linked=connectedCount();status.textContent=n===1?'Sei in chat. In attesa delle colleghe…':linked===n-1?'Connesse in voce: '+n+' · '+(muted?'microfono spento':'microfono acceso'):'Connesse '+(linked+1)+' su '+n+' · '+(failures?'riconnessione in corso':[...peers.values()].some(p=>Date.now()-p.created>18000)?'alcune reti potrebbero bloccare la voce':'collegamento delle altre…');}
+  else if(!id.online)status.textContent='Entra online nella stessa stanza delle colleghe per usare la voce.';
+  else status.textContent='Attiva la voce per parlare con chi è nella tua stanza.';
+ }
+ function open(){panel.hidden=!panel.hidden;btn.setAttribute('aria-expanded',String(!panel.hidden));refresh()}
+ btn.onclick=open;$('voiceClose').onclick=()=>{panel.hidden=true;btn.setAttribute('aria-expanded','false')};
+ function newSession(){return crypto.randomUUID()}
+ async function api(action,extra={},id=identityAtJoin,s=session,k=secret){
+  const res=await fetch('/api/voice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:id.room,player:id.player,token:id.token,session:s,secret:k,action,muted,...extra}),keepalive:action==='leave'});
+  let result;try{result=await res.json()}catch{result={error:'Server vocale non disponibile.'}}
+  if(!res.ok){const e=new Error(result.error||'Errore chat vocale.');e.code=res.status;throw e}return result;
+ }
+ function queue(peer,kind,payload){if(!active||!peers.has(peer.id)||peers.get(peer.id)!==peer)return;outbox.push({to:peer.id,toSession:peer.session,mid:newSession(),kind,payload})}
+ function startMeter(id,media){
+  if(!audioCtx||!media)return;
+  try{stopMeter(id);const source=audioCtx.createMediaStreamSource(media),analyser=audioCtx.createAnalyser(),silence=audioCtx.createGain();analyser.fftSize=512;silence.gain.value=0;source.connect(analyser);analyser.connect(silence);silence.connect(audioCtx.destination);meters.set(id,{source,analyser,silence,buffer:new Float32Array(analyser.fftSize),speaking:false})}catch{}
+ }
+ function stopMeter(id){const m=meters.get(id);if(m){try{m.source.disconnect();m.analyser.disconnect();m.silence.disconnect()}catch{}meters.delete(id)}}
+ function tickMeters(){for(const [id,m] of meters){try{m.analyser.getFloatTimeDomainData(m.buffer);let sum=0;for(let i=0;i<m.buffer.length;i++)sum+=m.buffer[i]*m.buffer[i];m.speaking=Math.sqrt(sum/m.buffer.length)>.028&&!(id===identityAtJoin?.player&&muted)}catch{m.speaking=false}}}
+ async function playAudio(audio){try{await audio.play();return true}catch{playBlocked=true;refresh();return false}}
+ function closePeer(peer){try{peer.pc.onicecandidate=null;peer.pc.ontrack=null;peer.pc.close()}catch{}if(peer.audio){peer.audio.srcObject=null;peer.audio.remove()}stopMeter(peer.id);peers.delete(peer.id)}
+ function createPeer(member){
+  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]});
+  const peer={id:member.player_id,session:member.session_id,pc,initiator:identityAtJoin.player<member.player_id,pending:[],chain:Promise.resolve(),audio:null,restarts:0,lastAttempt:0,created:Date.now(),offering:false};
+  peers.set(peer.id,peer);for(const track of stream.getAudioTracks())pc.addTrack(track,stream);
+  pc.onicecandidate=e=>{if(e.candidate)queue(peer,'ice',e.candidate.toJSON())};
+  pc.ontrack=e=>{let remote=e.streams[0]||new MediaStream([e.track]);if(!peer.audio){const audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;audio.hidden=true;document.body.appendChild(audio);peer.audio=audio}peer.audio.srcObject=remote;startMeter(peer.id,remote);playAudio(peer.audio)};
+  const changed=()=>{refresh();if(['failed','disconnected'].includes(pc.connectionState)||pc.iceConnectionState==='failed')peer.lastAttempt=Date.now()};
+  pc.onconnectionstatechange=pc.oniceconnectionstatechange=changed;
+  if(peer.initiator)offer(peer,false);
+  return peer;
+ }
+ async function offer(peer,restart){
+  if(peer.offering||peer.pc.signalingState!=='stable'||peers.get(peer.id)!==peer)return;
+  peer.offering=true;peer.lastAttempt=Date.now();
+  try{const desc=await peer.pc.createOffer(restart?{iceRestart:true}:undefined);await peer.pc.setLocalDescription(desc);queue(peer,'offer',{type:peer.pc.localDescription.type,sdp:peer.pc.localDescription.sdp})}catch{peer.lastAttempt=Date.now()}finally{peer.offering=false}
+ }
+ function reconcile(list){
+  members=Array.isArray(list)?list:[];
+  let existing=new Map(members.filter(m=>m.player_id!==identityAtJoin.player).map(m=>[m.player_id,m]));
+  for(const peer of [...peers.values()])if(!existing.has(peer.id)||existing.get(peer.id).session_id!==peer.session)closePeer(peer);
+  for(const m of existing.values())if(!peers.has(m.player_id))try{createPeer(m)}catch{notify('Alcune connessioni vocali non sono disponibili.')}
+ }
+ async function handle(peer,message){
+  if(!active||peers.get(peer.id)!==peer)return;
+  const pc=peer.pc,m=message;
+  if(m.kind==='ice'){
+   if(!pc.remoteDescription)peer.pending.push(m.payload);
+   else try{await pc.addIceCandidate(m.payload)}catch{}
+   return;
+  }
+  if(m.kind==='offer'){
+   if(peer.initiator&&pc.signalingState!=='stable')return;
+   await pc.setRemoteDescription(m.payload);
+   for(const candidate of peer.pending.splice(0))try{await pc.addIceCandidate(candidate)}catch{}
+   const answer=await pc.createAnswer();await pc.setLocalDescription(answer);queue(peer,'answer',{type:pc.localDescription.type,sdp:pc.localDescription.sdp});
+  }else if(m.kind==='answer'&&pc.signalingState==='have-local-offer'){
+   await pc.setRemoteDescription(m.payload);
+   for(const candidate of peer.pending.splice(0))try{await pc.addIceCandidate(candidate)}catch{}
+  }
+ }
+ function accept(data){
+  reconcile(data.members);
+  for(const m of data.signals||[]){cursor=Math.max(cursor,m.id);const peer=peers.get(m.sender);if(!peer||peer.session!==m.sender_session)continue;peer.chain=peer.chain.then(()=>handle(peer,m)).catch(()=>{})}
+  for(const peer of peers.values()){
+   const bad=['failed','disconnected'].includes(peer.pc.connectionState)||peer.pc.iceConnectionState==='failed';
+   if(peer.initiator&&bad&&peer.restarts<3&&Date.now()-peer.lastAttempt>7000){peer.restarts++;offer(peer,true)}
+  }
+  refresh();
+ }
+ async function poll(){
+  if(!active||polling)return;const gen=generation,id=identity();if(!id.online||id.room!==identityAtJoin?.room||id.player!==identityAtJoin?.player){stop();return}
+  polling=true;const sending=outbox.splice(0,40);
+  try{const data=await api('poll',{after:cursor,messages:sending});if(!active||gen!==generation)return;failures=0;accept(data)}
+  catch(e){if(gen!==generation)return;outbox.unshift(...sending);failures++;if(e.code===403){stop();notify(e.message)}else if(failures===3)notify('Connessione vocale interrotta. Sto riprovando.')}
+  finally{if(gen===generation)polling=false}
+ }
+ async function start(){
+  const id=identity();if(!id.online||active||starting)return;
+  if(!navigator.mediaDevices?.getUserMedia||typeof RTCPeerConnection==='undefined'){notify('Il browser non consente il microfono. Apri il link del gioco direttamente in Chrome, Edge o Safari.');return}
+  starting=true;refresh();const gen=++generation;
+  try{
+   try{const AC=window.AudioContext||window.webkitAudioContext;if(AC){audioCtx=new AC();audioCtx.resume().catch(()=>{})}}catch{}
+   const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+   if(gen!==generation||!identity().online||id.room!==identity().room){mic.getTracks().forEach(t=>t.stop());if(gen===generation)stop();return}
+   stream=mic;identityAtJoin=id;session=newSession();secret=newSession();muted=false;cursor=0;outbox=[];failures=0;playBlocked=false;
+   const data=await api('join');if(gen!==generation){mic.getTracks().forEach(t=>t.stop());return}
+   active=true;starting=false;startMeter(id.player,stream);meterTimer=setInterval(tickMeters,120);
+   accept(data);timer=setInterval(poll,700);poll();notify('Chat vocale attiva.');
+  }catch(e){if(gen!==generation)return;const permission=['NotAllowedError','PermissionDeniedError','SecurityError'].includes(e.name);stop();notify(permission?'Microfono non autorizzato. Apri il gioco nel browser e consenti il microfono.':e.name==='NotFoundError'?'Nessun microfono disponibile.':e.message||'Impossibile attivare la chat vocale.')}
+  finally{if(gen===generation){starting=false;refresh()}}
+ }
+ function toggleMute(){if(!active)return;muted=!muted;for(const track of stream.getAudioTracks())track.enabled=!muted;refresh();poll()}
+ function stop(){
+  generation++;let id=identityAtJoin,s=session,k=secret;if(id&&s&&k)api('leave',{},id,s,k).catch(()=>{});
+  if(timer)clearInterval(timer);if(meterTimer)clearInterval(meterTimer);timer=meterTimer=null;
+  for(const peer of [...peers.values()])closePeer(peer);for(const id of [...meters.keys()])stopMeter(id);
+  if(stream)stream.getTracks().forEach(t=>t.stop());try{audioCtx?.close().catch(()=>{})}catch{}
+  stream=null;audioCtx=null;session=secret=identityAtJoin=null;members=[];outbox=[];cursor=0;active=starting=polling=muted=playBlocked=false;failures=0;refresh();
+ }
+ joinBtn.onclick=start;muteBtn.onclick=toggleMute;leaveBtn.onclick=()=>{stop();notify('Hai lasciato la chat vocale.')};
+ playBtn.onclick=async()=>{playBlocked=false;try{await audioCtx?.resume()}catch{}for(const p of peers.values())if(p.audio)await playAudio(p.audio);refresh()};
+ addEventListener('pagehide',stop);
+ return {refresh,stop,toggleMute,isSpeaking:id=>active&&!!meters.get(id)?.speaking,get active(){return active}};
+}
