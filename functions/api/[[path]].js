@@ -1,4 +1,4 @@
-const ANSWERS={alice:'24',sofia:'caffe',annalisa:'bottone',michela:'3',elisabetta:'amicizia',federica:'seleziona',lou:'123'},DESKS={alice:[3,10],sofia:[8,10],annalisa:[13,10],michela:[17,10],elisabetta:[3,5.6],federica:[17,5.6],lou:[8,5.6]},ZONES=['dive','hall','carla','boss','room3','room4','room5'];
+const ANSWERS={alice:'24',sofia:'caffe',annalisa:'bottone',michela:'3',elisabetta:'amicizia',federica:'seleziona',lou:'123'},DESKS={alice:[3,10],sofia:[8,10],annalisa:[13,10],michela:[17,10],elisabetta:[3,5.6],federica:[17,5.6],lou:[8,5.6]},ZONES=['dive','hall','carla','boss','room3','room4'];
 const norm=s=>String(s??'').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const fail=(s,status=400)=>json({error:s},status);

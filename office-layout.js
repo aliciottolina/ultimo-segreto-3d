@@ -1,4 +1,4 @@
-import {OFFICE_DOORS} from './data.js';
+import {OFFICE_DOORS} from './data.js?v=12';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0;
@@ -206,7 +206,7 @@ function buildOtherRoom(zone){
  box(10,-.20,8.55,20.45,.38,17.45,'#747c80');box(10,-.02,8.55,20.2,.045,17.2,'#bd9873',9);
  // Segmented walls around actual door apertures and lintels.
  for(let side of ['front','back','left','right']){
-  if(side==='back'&&!hall){exteriorWindows('z',[2.3,5.0,15.0,17.7],2.35,20);continue}
+  if(side==='back'&&!hall&&zone!=='room3'){exteriorWindows('z',[2.3,5.0,15.0,17.7],2.35,20);continue}
   const horizontal=side==='front'||side==='back',len=horizontal?20:17.1;
   let ds=doors.filter(d=>d.side===side).map(d=>horizontal?d.x:d.z).sort((a,b)=>a-b),last=0;
   let wallBox=(lo,hi,y=2.85,h=5.70,col=wall,mat=0)=>{
@@ -219,7 +219,7 @@ function buildOtherRoom(zone){
   wallBox(0,len,5.57,.14,'#929da0');
  }
  doors.forEach(doorFrame);
- // Natural wood wall cladding between doors. Hall has six visible destinations.
+ // Natural wood wall cladding between the five usable destinations.
  if(hall){
   for(let x of [6.8,13.2]){box(x,2.83,.045,1.85,5.34,.10,'#b28a64',1);for(let dx of [-.6,0,.6])box(x+dx,2.83,.105,.024,5.3,.018,'#8e745b')}
   for(let z of [2.4,14.4])for(let x of [.045,19.955]){box(x,2.83,z,.10,5.34,2.75,'#b28a64',1);for(let k of [-1,0,1])box(x+(x<1?.06:-.06),2.83,z+k*.66,.02,5.3,.024,'#8d725a')}
@@ -231,10 +231,28 @@ function buildOtherRoom(zone){
   for(let x of [6.8,13.2]){box(x,2.65,.20,1.30,1.56,.075,'#5e6462');box(x,2.65,.25,1.15,1.40,.035,'#e0cbaa');box(x-.24,2.83,.276,.50,.70,.018,'#73958b');box(x+.22,2.45,.276,.51,.65,.018,'#b77c7c');}
 
  }else{
-  // Spacious rooms remain original to the game; provisional zones can be furnished later.
-  box(10,2.85,.055,7.3,5.42,.1,'#b28a64',1);for(let x=6.5;x<13.7;x+=.71)box(x,2.85,.12,.028,5.4,.02,'#907357');
+  // Bathroom has a solid privacy wall, not an exterior window.
+  if(zone!=='room3'){box(10,2.85,.055,7.3,5.42,.1,'#b28a64',1);for(let x=6.5;x<13.7;x+=.71)box(x,2.85,.12,.028,5.4,.02,'#907357');}
   plant(1,1);plant(19,1);plant(1,16);plant(19,16);
   if(zone==='carla'){payrollDesk();shelving(3,2.35,2.65);shelving(17,2.35,2.65);couch(5.1,10.5,'#79938d');couch(14.9,10.5,'#a77880');box(10,.045,4.5,8.6,.04,4.5,'#b37a7d',7)}
+  else if(zone==='room3'){
+   // Ceramic vanity, bowls and restroom partitions.
+   for(let x=0.5;x<20;x+=1)box(x,1.30,.025,.985,2.45,.075,'#e5e3dd');
+   box(10,.52,1.6,5.3,1.03,1.25,'#a69b90',1);box(10,1.07,1.6,5.5,.15,1.43,'#f3f1e9');obstacle(10,1.6,5.5,1.43);
+   for(const x of [8.6,11.4]){ellipse(x,1.16,1.64,.58,.11,.44,'#ffffff');ellipse(x,1.24,1.64,.40,.035,.28,'#adbfc4');rod([x,1.17,1.14],[x,1.48,1.14],.045,'#9bafb4');rod([x,1.48,1.14],[x,1.48,1.37],.04,'#9bafb4');}
+   box(10,2.10,.13,5.35,1.55,.09,'#879b9d');box(10,2.10,.19,5.15,1.37,.028,'#cbdde1',4);
+   for(const z of [4.5,8,11.5]){
+    box(18.9,1.5,z-1.6,2.0,3.0,.13,'#c3c4bc');box(17.9,1.5,z,.1,3.0,3.2,'#b5bab4');obstacle(17.9,z,.15,3.2);
+    box(19,.47,z,.78,.85,.58,'#f1f0eb');ellipse(18.55,.44,z,.53,.26,.40,'#f8f6f1');ellipse(18.55,.66,z,.41,.035,.30,'#aebfc2');
+   }
+   box(3.0,.83,2.1,1.3,1.65,.43,'#beb9ac');obstacle(3.0,2.1,1.3,.43);
+  }else if(zone==='room4'){
+   box(10,.026,8.35,9.3,.036,7.2,'#a7a49a',7);
+   couch(5.2,6.1,'#9c7d91');couch(14.8,6.1,'#79968e');
+   couch(10,11.25,'#7f8e98');box(10,.44,8.5,2.9,.13,1.4,'#b58f6e',1);for(let x of [8.85,11.15])box(x,.23,8.5,.09,.38,1.15,'#636d70');obstacle(10,8.5,2.9,1.4);
+   coffee();shelving(17.3,2.5,2.8);
+   box(10,2.42,.21,4.0,1.3,.10,'#796c61',1);box(10,2.42,.27,3.8,1.10,.025,'#e0cba9');box(9.2,2.57,.29,1.0,.65,.016,'#b17f90');box(10.7,2.34,.29,1.0,.68,.016,'#81a19b');
+  }
   else if(zone==='boss'){box(10,.026,4.5,8.7,.04,5.0,'#8c94ad',7);box(10,.48,3.25,4.1,.94,1.65,'#777f83');box(10,1.00,3.25,4.3,.14,1.7,'#b28a64',1);box(10,1.4,3.08,.88,.65,.09,'#252b30');box(10,1.4,3.14,.80,.56,.022,'#506c80',4);chair(10,4.60,'#374653');obstacle(10,3.25,4.1,1.65);couch(5.1,10.5,'#79938d');couch(14.9,10.5,'#a77880');shelving(3,2.35,2.65);shelving(17,2.35,2.65)}
  }
  roofStart=data.length/10;

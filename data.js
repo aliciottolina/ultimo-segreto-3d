@@ -7,11 +7,17 @@ const R=[
 {id:'federica',name:'Federica',tag:'La mamma del gruppo',color:'#dc8fb1',pos:53,desk:[17,5.6],front:[142,619,274,1000],back:[532,619,665,1000],q:'Per scegliere una voce nel menu dei bonifici il comando corretto è…',options:['Elimina','Seleziona','Annulla'],answer:'seleziona',icon:'♥'},
 {id:'lou',name:'Lou',tag:'L’infiltrata',color:'#b76e80',pos:54,desk:[8,5.6],front:[135,625,269,1006],back:[545,625,655,1006],q:'Organizzazione prima di tutto! I tre step sono 1. Controlla, 2. Approva, 3. Invia. Digita le cifre nell’ordine corretto.',answer:'123',icon:'✓'}
 ];
-const OFFICE_ZONES={dive:'DIVE ROOM',hall:'DISIMPEGNO',carla:'CARLA ROOM',boss:'BOSS ROOM',room3:'STANZA 3',room4:'STANZA 4',room5:'STANZA 5'};
+const OFFICE_ZONES={dive:'UFFICIO DIVE',hall:'INGRESSO',carla:'UFFICIO CARLA',boss:'UFFICIO PAU',room3:'BAGNO',room4:'STANZA RELAX'};
 const OFFICE_DOORS={
- dive:[{id:'door-hall',to:'hall',name:'DISIMPEGNO',x:10,z:17.1,side:'front',ax:10,az:15.8}],
- hall:[{id:'door-dive',to:'dive',name:'DIVE ROOM',x:10,z:17.1,side:'front',ax:10,az:15.8},{id:'door-carla',to:'carla',name:'CARLA ROOM',x:3.6,z:0,side:'back',ax:3.6,az:1.55},{id:'door-boss',to:'boss',name:'BOSS ROOM',x:10,z:0,side:'back',ax:10,az:1.55},{id:'door-room3',to:'room3',name:'STANZA 3',x:16.4,z:0,side:'back',ax:16.4,az:1.55},{id:'door-room4',to:'room4',name:'STANZA 4',x:0,z:8.5,side:'left',ax:1.55,az:8.5},{id:'door-room5',to:'room5',name:'STANZA 5',x:20,z:8.5,side:'right',ax:18.45,az:8.5}],
+ dive:[{id:'door-hall',to:'hall',name:'Ingresso',x:10,z:17.1,side:'front',ax:10,az:15.8}],
+ hall:[
+  {id:'door-dive',to:'dive',name:'Ufficio Dive',x:3.6,z:0,side:'back',ax:3.6,az:1.55},
+  {id:'door-boss',to:'boss',name:'Ufficio Pau',x:10,z:0,side:'back',ax:10,az:1.55},
+  {id:'door-carla',to:'carla',name:'Ufficio Carla',x:16.4,z:0,side:'back',ax:16.4,az:1.55},
+  {id:'door-room3',to:'room3',name:'Bagno',x:0,z:8.5,side:'left',ax:1.55,az:8.5},
+  {id:'door-room4',to:'room4',name:'Stanza relax',x:20,z:8.5,side:'right',ax:18.45,az:8.5}
+ ],
 };
-for(const z of ['carla','boss','room3','room4','room5'])OFFICE_DOORS[z]=[{id:'door-hall',to:'hall',name:'DISIMPEGNO',x:10,z:17.1,side:'front',ax:10,az:15.8}];
+for(const z of ['carla','boss','room3','room4'])OFFICE_DOORS[z]=[{id:'door-hall',to:'hall',name:'Ingresso',x:10,z:17.1,side:'front',ax:10,az:15.8}];
 
 export {R, OFFICE_ZONES, OFFICE_DOORS};
