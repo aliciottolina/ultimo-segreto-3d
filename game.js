@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=29';
-import {officeLayout} from './office-layout.js?v=29';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=30';
+import {officeLayout} from './office-layout.js?v=30';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -184,9 +184,13 @@ function cityExterior(){
 // Hinged, panelled doors. Only the five listed connections get an
 // interaction target; the main entrance is decorative and never opens.
 let doorVisuals=new Map(),doorPortals=new Map();let pendingDoor=null,conferenceDoor=null,conferenceOpen=false,conferenceAngle=0,conferenceBlock=null;
-const roomCache=new Map(),openConnections=new Set();
+const roomCache=new Map(),openConnections=new Set(),doorMotions=new Map();let conferenceMotion={progress:0,requested:false,hold:0};
 const connectionKey=(from,to)=>[from,to].sort().join(':');
-const isDoorOpen=(d,from=zone)=>openConnections.has(connectionKey(from,d.to));
+const motionFor=(d,from=zone)=>doorMotions.get(connectionKey(from,d.to));
+const motionEase=m=>T.MathUtils.smoothstep(m?.progress??0,0,1);
+const doorAngle=(d,from=zone)=>Math.PI*.48*motionEase(motionFor(d,from));
+const isDoorOpen=(d,from=zone)=>doorAngle(d,from)>.001;
+
 const doorYaw=d=>({front:0,back:Math.PI,left:-Math.PI/2,right:Math.PI/2})[d.side];
 const doorCenter=d=>new T.Vector3(X(d.x),0,Z(d.z));
 const doorOut=d=>new T.Vector3(Math.sin(doorYaw(d)),0,Math.cos(doorYaw(d)));
@@ -201,7 +205,7 @@ function doorCoordinates(d,x,z){
  return {depth:dx*n.x+dz*n.z,lateral:dx*n.z-dz*n.x};
 }
 function passAt(x,z){
- for(const d of OFFICE_DOORS[zone]){const k=doorCoordinates(d,x,z),v=doorVisuals.get(d.id);if(isDoorOpen(d)&&v?.[0]?.pivot.rotation.y<-.93&&Math.abs(k.lateral)<apertureWidth(zone,d)/2-.28&&k.depth>=-.68&&k.depth<.26)return d}
+ for(const d of OFFICE_DOORS[zone]){const k=doorCoordinates(d,x,z),v=doorVisuals.get(d.id);if(isDoorOpen(d)&&v?.[0]?.pivot.rotation.y<-1.28&&Math.abs(k.lateral)<apertureWidth(zone,d)/2-.32&&k.depth>=-.68&&k.depth<.26)return d}
  return null;
 }
 // A doorway is an actual 3D opening. Its adjoining room is drawn in the
@@ -260,7 +264,7 @@ function activateRoom(to){
  old.group.visible=false;zone=to;restoreRoom(state);state.group.visible=true;
  if(zone!=='room3'&&cityGroup)roomGroup.add(cityGroup);
  if(cityGroup)cityGroup.visible=zone!=='room3';
- for(const d of OFFICE_DOORS[zone])for(const v of doorVisuals.get(d.id)||[])v.pivot.rotation.y=v.side*(isDoorOpen(d)?Math.PI*.48:0);
+ for(const d of OFFICE_DOORS[zone])for(const v of doorVisuals.get(d.id)||[])v.pivot.rotation.y=v.side*doorAngle(d);
  $('zone').textContent=OFFICE_ZONES[zone];
 }
 function cameraDoorway(){
@@ -285,7 +289,7 @@ function renderPortals(dt=0){
   const n=doorOut(p.d),center=doorCenter(p.d),cameraDepth=doorCoordinates(p.d,c.position.x,c.position.z).depth;
   const delta=center.clone().add(new T.Vector3(0,1.3,0)).sub(c.position);
   const external=outside===p.d&&cameraDepth>.015&&delta.length()<12;
-  const opening=new T.Box3().setFromCenterAndSize(center.clone().addScaledVector(doorY,STANDARD_DOOR.openingTop/2),new T.Vector3(Math.abs(n.x)>.5?.40:1.75,STANDARD_DOOR.openingTop+.35,Math.abs(n.z)>.5?.40:1.75));
+  const opening=new T.Box3().setFromCenterAndSize(center.clone().addScaledVector(doorY,STANDARD_DOOR.openingTop/2),new T.Vector3(Math.abs(n.x)>.5?.40:STANDARD_DOOR.width+.30,STANDARD_DOOR.openingTop+.35,Math.abs(n.z)>.5?.40:STANDARD_DOOR.width+.30));
   if(!external&&(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>28||!frustum.intersectsBox(opening)))continue;
   if(!p.preview)buildDoorwayPreview(p,zone);
   const boundary=center.clone().addScaledVector(n,.0005);
@@ -401,9 +405,9 @@ function makeDoorVisual(d){
   let plate=new T.Mesh(new T.CylinderGeometry(.057,.057,.020,20),metal);plate.rotation.x=Math.PI/2;plate.position.set(hx,hy,face*.05);leaf.add(plate);plate.userData.target=target;
   const stem=new T.Mesh(new T.CylinderGeometry(.023,.023,.09,14),metal);stem.rotation.x=Math.PI/2;stem.position.set(hx,hy,face*.092);leaf.add(stem);stem.userData.target=target;
   const lever=new T.Mesh(new T.CylinderGeometry(.021,.021,.18,14),metal);lever.rotation.z=Math.PI/2;lever.position.set(hx-.073,hy,face*.131);leaf.add(lever);lever.userData.target=target;
-  doorLettering(leaf,(face===1?hallDoor.name:'Ingresso').toUpperCase(),0,1.96,face*.041,doorW-.21,.25,face,target,true);
+  doorLettering(leaf,(face===1?hallDoor.name:'Ingresso').toUpperCase(),0,doorH*.73,face*.041,doorW-.21,.25,face,target,true);
  }
- g.userData.secondMat=metal;doorVisuals.set(d.id,[{pivot,side:-1}]);makePortal(d,g);
+ g.userData.secondMat=metal;doorVisuals.set(d.id,[{pivot,side:-1}]);pivot.rotation.y=-doorAngle(d);makePortal(d,g);
 }
 
 function buildConferenceDoor(){
@@ -419,15 +423,54 @@ function buildConferenceDoor(){
   hinges.push({pivot,side});
  }
  g.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.userData.partition=true;o.userData.baseOpacity=o.material.opacity;o.userData.baseTransparent=o.material.transparent;o.userData.baseDepthWrite=o.material.depthWrite;o.userData.baseCastShadow=o.castShadow}});
- conferenceDoor=hinges;conferenceOpen=false;conferenceAngle=0;
- conferenceBlock={x:X(10),z:Z(8.55),w:.17,d:2.8};obs.push(conferenceBlock);
+ conferenceDoor=hinges;conferenceAngle=Math.PI*.43*motionEase(conferenceMotion);conferenceOpen=conferenceAngle>.82;for(const v of hinges)v.pivot.rotation.y=v.side*conferenceAngle;
+ conferenceBlock={x:X(10),z:Z(8.55),w:.17,d:2.8};if(!conferenceOpen)obs.push(conferenceBlock);
 
 }
-function toggleConference(){
- if(!conferenceDoor)return;
- if(conferenceOpen&&Math.abs(a.position.x)<.61&&Math.abs(a.position.z)<1.7){toast('Liberati dal passaggio prima di chiudere.');return}
- conferenceOpen=!conferenceOpen;
- if(conferenceOpen)obs=obs.filter(o=>o!==conferenceBlock);else if(!obs.includes(conferenceBlock))obs.push(conferenceBlock);
+// Presence sensors work on both sides, and consider every connected player's
+// replicated position. A small hysteresis and delay prevent chatter at edges.
+function doorOccupants(){
+ const positions=[{zone,x:a.position.x,z:a.position.z}];
+ for(const p of others){if(OFFICE_ZONES[p.zone]&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y)))positions.push({zone:p.zone,x:X(Number(p.x)),z:Z(Number(p.y))});}
+ return positions;
+}
+function advanceDoor(m,occupied,dt){
+ if(occupied){m.requested=true;m.hold=.32;}
+ else{m.hold=Math.max(0,m.hold-dt);if(m.hold<=0)m.requested=false;}
+ const rate=m.requested?1/.56:1/.85;
+ m.progress=T.MathUtils.clamp(m.progress+(m.requested?1:-1)*rate*dt,0,1);
+}
+function inSensor(d,p,keep){
+ const k=doorCoordinates(d,p.x,p.z);
+ return k.depth>=-(keep?3.2:2.45)&&k.depth<=.4&&Math.abs(k.lateral)<(keep?1.52:1.08);
+}
+function updateAutomaticDoors(dt,positions=doorOccupants()){
+ for(const d of OFFICE_DOORS.hall){
+  const key=connectionKey('hall',d.to),back=OFFICE_DOORS[d.to].find(b=>b.to==='hall');
+  let m=doorMotions.get(key);if(!m){m={progress:0,requested:false,hold:0};doorMotions.set(key,m);}
+  const sense=positions.some(p=>p.zone==='hall'?inSensor(d,p,m.requested):p.zone===d.to?inSensor(back,p,m.requested):false);
+  advanceDoor(m,sense,dt);
+  if(m.progress>0||m.requested)openConnections.add(key);else openConnections.delete(key);
+  // Cached rooms and live previews use exactly the same hinge angle.
+  for(const [id,door] of [['hall',d],[d.to,back]]){
+   const visuals=id===zone?doorVisuals:roomCache.get(id)?.doorVisuals;
+   for(const v of visuals?.get(door.id)||[])v.pivot.rotation.y=v.side*doorAngle(door,id);
+  }
+ }
+ const cm=conferenceMotion;
+ const occupied=positions.some(p=>p.zone==='hall'&&Math.abs(p.x)<(cm.requested?3.35:2.60)&&Math.abs(p.z)<(cm.requested?1.95:1.60));
+ advanceDoor(cm,occupied,dt);
+ const angle=Math.PI*.43*motionEase(cm),passable=angle>.82;
+ const hall=zone==='hall'?null:roomCache.get('hall');
+ if(zone==='hall'&&conferenceDoor){
+  conferenceAngle=angle;conferenceOpen=passable;
+  for(const v of conferenceDoor)v.pivot.rotation.y=v.side*angle;
+  if(passable)obs=obs.filter(o=>o!==conferenceBlock);else if(!obs.includes(conferenceBlock))obs.push(conferenceBlock);
+ }else if(hall?.conferenceDoor){
+  hall.conferenceAngle=angle;hall.conferenceOpen=passable;
+  for(const v of hall.conferenceDoor)v.pivot.rotation.y=v.side*angle;
+  if(passable)hall.obs=hall.obs.filter(o=>o!==hall.conferenceBlock);else if(!hall.obs.includes(hall.conferenceBlock))hall.obs.push(hall.conferenceBlock);
+ }
 }
 let ambientPeople=[];
 function buildRoom(){
@@ -554,14 +597,8 @@ function addManager(id,x,z){
 let a=makeActor(role);const remote=new Map();a.position.set(0,0,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
 function setRole(id){let old=a.position.clone(),rot=a.rotation.y;s.remove(a);role=id;a=makeActor(id);a.position.copy(old);a.rotation.y=rot;renderUI()}
 function animateActor(a,moving,dt,action=''){let d=a.userData;if(moving)d.phase+=dt*10;for(let l of d.limbs){let swing=moving?Math.sin(d.phase)*l.side*.52:0;l.leg.rotation.x=T.MathUtils.lerp(l.leg.rotation.x,action==='sit'?-1.35:swing,dt*12);l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,action==='coffee'&&l.side===1?-1.25:-swing*.75,dt*12)}a.position.y=action==='sit'?.0+.05:moving?Math.abs(Math.sin(d.phase))*.035:0}
-function valid(x,z){const b=bounds(),inside=Math.abs(x)<b.x-.45&&Math.abs(z)<b.z-.50;return (inside||!!passAt(x,z))&&!obs.some(o=>Math.abs(x-o.x)<o.w/2+.24&&Math.abs(z-o.z)<o.d/2+.24)}
+function valid(x,z,planning=false){const b=bounds(),inside=Math.abs(x)<b.x-.45&&Math.abs(z)<b.z-.50;return (inside||!!passAt(x,z))&&!obs.some(o=>!(planning&&o===conferenceBlock)&&Math.abs(x-o.x)<o.w/2+.24&&Math.abs(z-o.z)<o.d/2+.24)}
 function enterZone(to,x=0,z=5.95,heading=Math.PI){pendingDoor=null;activateRoom(to);const b=bounds();a.position.set(T.MathUtils.clamp(x,-b.x+.55,b.x-.55),0,T.MathUtils.clamp(z,-b.z+.55,b.z-.55));a.rotation.y=heading;resetJoy();ready=false;seated=null;path=[];target=null;followCamera(0,true);renderUI()}
-function openDoor(d){
- if(!d?.to)return;const key=connectionKey(zone,d.to),k=doorCoordinates(d,a.position.x,a.position.z);
- if(openConnections.has(key)&&Math.abs(k.depth)<.70&&Math.abs(k.lateral)<1.25){toast('Liberati dal passaggio prima di chiudere.');return}
- if(openConnections.has(key))openConnections.delete(key);else{openConnections.add(key);ensureRoom(d.to)}
- path=[];target=null;
-}
 function crossDoor(d){
  const from=zone,tr=doorTransform(from,d),pos=tr.map(a.position),heading=a.rotation.y+tr.angle;
  // Same world-space position and orientation expressed in the new room's local
@@ -579,9 +616,9 @@ function crossDoor(d){
  renderUI();sync();
 }
 function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
-function go(q){if(!q||pendingDoor)return;if(seated)stand();ready=false;if(distance(q)<1.15){if(q.type!=='walk')use(q);return}let step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5}),clear=i=>valid(p(i).x,p(i).z),start=cell(a.position.x,a.position.z),goal=cell(q.x,q.z);if(!clear(goal)){let best=Infinity;for(let i=0;i<N*M;i++)if(clear(i)){let v=p(i),d=Math.hypot(v.x-q.x,v.z-q.z);if(d<best){best=d;goal=i}}}let open=[start],came=new Map(),cost=new Map([[start,0]]),seen=new Set(),h=i=>Math.hypot(p(i).x-p(goal).x,p(i).z-p(goal).z);while(open.length){open.sort((a,b)=>cost.get(b)+h(b)-cost.get(a)-h(a));let i=open.pop();if(i===goal)break;if(seen.has(i))continue;seen.add(i);let ix=i%N,iz=Math.floor(i/N);for(let dx of [-1,0,1])for(let dz of [-1,0,1]){if(!dx&&!dz)continue;let nx=ix+dx,nz=iz+dz,j=nx+N*nz;if(nx<0||nx>=N||nz<0||nz>=M||!clear(j)||seen.has(j)||dx&&dz&&(!clear(i+dx)||!clear(i+dz*N)))continue;let n=cost.get(i)+Math.hypot(dx,dz);if(n<(cost.get(j)??Infinity)){cost.set(j,n);came.set(j,i);open.push(j)}}}if(!came.has(goal)&&start!==goal){toast('Il passaggio è bloccato.');return}path=[];for(let i=goal;i!==start&&came.has(i);i=came.get(i))path.unshift(p(i));target=q;if(!path.length){target=null;if(q.type!=='walk')use(q)}}
+function go(q){if(!q||pendingDoor)return;if(seated)stand();ready=false;if(distance(q)<1.15){if(q.type!=='walk')use(q);return}let step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5}),clear=i=>valid(p(i).x,p(i).z,true),start=cell(a.position.x,a.position.z),goal=cell(q.x,q.z);if(!clear(goal)){let best=Infinity;for(let i=0;i<N*M;i++)if(clear(i)){let v=p(i),d=Math.hypot(v.x-q.x,v.z-q.z);if(d<best){best=d;goal=i}}}let open=[start],came=new Map(),cost=new Map([[start,0]]),seen=new Set(),h=i=>Math.hypot(p(i).x-p(goal).x,p(i).z-p(goal).z);while(open.length){open.sort((a,b)=>cost.get(b)+h(b)-cost.get(a)-h(a));let i=open.pop();if(i===goal)break;if(seen.has(i))continue;seen.add(i);let ix=i%N,iz=Math.floor(i/N);for(let dx of [-1,0,1])for(let dz of [-1,0,1]){if(!dx&&!dz)continue;let nx=ix+dx,nz=iz+dz,j=nx+N*nz;if(nx<0||nx>=N||nz<0||nz>=M||!clear(j)||seen.has(j)||dx&&dz&&(!clear(i+dx)||!clear(i+dz*N)))continue;let n=cost.get(i)+Math.hypot(dx,dz);if(n<(cost.get(j)??Infinity)){cost.set(j,n);came.set(j,i);open.push(j)}}}if(!came.has(goal)&&start!==goal){toast('Il passaggio è bloccato.');return}path=[];for(let i=goal;i!==start&&came.has(i);i=came.get(i))path.unshift(p(i));target=q;if(!path.length){target=null;if(q.type!=='walk')use(q)}}
 function stand(){if(!seated)return;a.position.set(seated.x,0,seated.z);seated=null;action=''}
-let action='',actionUntil=0;function use(q){if(!q||pendingDoor)return;if(q.type==='door')openDoor(q.d);else if(q.type==='conference')toggleConference();else if(q.type==='desk')mission(q.id);else if(q.type==='seat'){seated={x:q.x,z:q.z};a.position.set(q.sx,0,q.sz);a.rotation.y=q.heading??Math.PI;action='sit';toast('Ti sei seduta. Muoviti per alzarti.')}else if(q.type==='coffee'){action='coffee';actionUntil=performance.now()+4300;toast('☕ Hai preso un caffè!')}else toast(q.message||q.name)}
+let action='',actionUntil=0;function use(q){if(!q||pendingDoor)return;if(q.type==='door'||q.type==='conference')return;else if(q.type==='desk')mission(q.id);else if(q.type==='seat'){seated={x:q.x,z:q.z};a.position.set(q.sx,0,q.sz);a.rotation.y=q.heading??Math.PI;action='sit';toast('Ti sei seduta. Muoviti per alzarti.')}else if(q.type==='coffee'){action='coffee';actionUntil=performance.now()+4300;toast('☕ Hai preso un caffè!')}else toast(q.message||q.name)}
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
 let modal=false;function show(html,wide=false){modal=true;keys={};keyYaw=null;resetJoy();$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
 function persist(){if(mode==='solo'){soloDone=done;soloPressed=pressed;localStorage.setItem('diva3d-solo',JSON.stringify({done,pressed}))}}
@@ -597,7 +634,7 @@ function mission(id){if(id==='carla'){carla();return}let q=roles[id],isDone=done
 function carla(){if(pressed){final();return}let n=count();show('<div class="eyebrow">Ufficio di Carla</div><h2>'+(n===7?'Carla: ci siamo quasi!':'Carla: ragazze, aiutatemi!')+'</h2><p>«Il famoso pulsante non vuole saperne di funzionare. Mi servono i sette codici!»</p><p><b>'+n+' / 7 codici recuperati</b></p>'+(mode==='online'?'<p>Presenti nella sala di Carla: '+(others.filter(o=>o.zone==='carla').length+1)+' / 7</p>':'<p>Prova individuale: puoi completare tutte le postazioni.</p>')+(n===7?'<p>'+(mode==='online'?'Tutte devono essere nella sala e premere “Sono pronta”.':'Il sistema ora è pronto per il test del pulsante.')+'</p><div class="buttons">'+(mode==='online'?'<button class="gold" id="ready">Sono pronta</button>':'')+'<button class="red" id="press">Premi il pulsantone</button></div><div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);on('ready',async()=>{ready=true;try{await sync({},true);$('feedback').textContent='Pronta! Aspetta le altre.'}catch(e){$('feedback').textContent=e.message}});on('press',async()=>{if(mode==='solo'){pressed=true;persist();renderUI();final()}else{try{let d=await sync({press:true},true);if(d.result==='pressed')final();else if($('feedback'))$('feedback').textContent='Non ancora: servono tutte e sette, nella sala, pronte.'}catch(e){if($('feedback'))$('feedback').textContent=e.message}}})}
 function final(){show('<div class="eyebrow">Sistema stipendi · Operazione completata</div><h2>Bonifico eseguito!</h2><div class="screen" id="screen"><div><h2>🎉 Missione riuscita!</h2><p>La DIVA Crew ha salvato lo stipendio.</p><p>Il finale resta da definire con Sofia.</p></div></div><div class="buttons"><button class="red" id="reveal">Scopri</button><button id="close">Torna in ufficio</button></div>');on('reveal',()=>{$('screen').classList.add('open');$('reveal').disabled=true});on('close',close)}
 $('lobby').onclick=lobby;$('tasks').onclick=()=>{show('<div class="eyebrow">Diario della missione</div><h2>Postazioni della squadra</h2>'+R.map(q=>'<button class="choice" data-go="'+q.id+'">'+q.icon+' '+q.name+' · '+(done[q.id]?'Codice recuperato':'Codice da recuperare')+'</button>').join('')+'<button class="choice" data-go="carla">🔴 Ufficio di Carla</button><div class="buttons"><button id="close">Chiudi</button></div>');on('close',close);document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{close();let id=b.dataset.go,dest=id==='carla'?'carla':'dive';let q=targets.find(q=>q.id===id)||targets.find(q=>q.type==='door'&&q.d.to===(zone==='hall'?dest:'hall'));if(q)go(q)})};
-$('help').onclick=()=>{show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. La visuale segue il personaggio. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ torna alla visuale normale; camminando la visuale torna a seguirti. Su computer puoi usare WASD e la rotellina. Avvicinati a una porta o postazione e premi E o Interagisci. Tocca Missioni per raggiungere la prossima postazione.</p><p>Online ogni personaggio recupera il proprio codice. Per il pulsantone servono tutti e sette i codici e tutte le DIVE pronte nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
+$('help').onclick=()=>{show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. La visuale segue il personaggio. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ torna alla visuale normale; camminando la visuale torna a seguirti. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Alle postazioni premi E o Interagisci. Tocca Missioni per raggiungere la prossima postazione.</p><p>Online ogni personaggio recupera il proprio codice. Per il pulsantone servono tutti e sette i codici e tutte le DIVE pronte nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
 let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null;
 const joy=$('joystick'),stick=$('stick');
@@ -611,7 +648,7 @@ addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true}});
 $('near').onclick=()=>seated?stand():use(near);
-const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();function tapWorld(e){if(modal||pendingDoor)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1),c);let hits=ray.intersectObjects(roomGroup.children,true);for(const hit of hits){const o=hit.object;if(!o.visible||o.userData.city||(o.material?.transparent&&o.userData.target?.type!=='door'))continue;let visible=true;for(let p=o.parent;p;p=p.parent)if(!p.visible)visible=false;if(!visible)continue;if(o.userData.target&&(o.userData.plaque||o.userData.target.type==='door')){const q=o.userData.target;if(q.type==='door')openDoor(q.d);else go(q);return}break}if(ray.ray.intersectPlane(plane,point)&&Math.abs(point.x)<bounds().x&&Math.abs(point.z)<bounds().z){let q=targets.filter(t=>Math.hypot(t.x-point.x,t.z-point.z)<.8).sort((a,b)=>Math.hypot(a.x-point.x,a.z-point.z)-Math.hypot(b.x-point.x,b.z-point.z))[0];if(q)go(q);else if(valid(point.x,point.z))go({x:point.x,z:point.z,type:'walk'})}};
+const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();function tapWorld(e){if(modal||pendingDoor)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1),c);let hits=ray.intersectObjects(roomGroup.children,true);for(const hit of hits){const o=hit.object;if(!o.visible||o.userData.city||(o.material?.transparent&&o.userData.target?.type!=='door'))continue;let visible=true;for(let p=o.parent;p;p=p.parent)if(!p.visible)visible=false;if(!visible)continue;if(o.userData.target&&(o.userData.plaque||o.userData.target.type==='door')){const q=o.userData.target;go(q);return}break}if(ray.ray.intersectPlane(plane,point)&&Math.abs(point.x)<bounds().x&&Math.abs(point.z)<bounds().z){let q=targets.filter(t=>Math.hypot(t.x-point.x,t.z-point.z)<.8).sort((a,b)=>Math.hypot(a.x-point.x,a.z-point.z)-Math.hypot(b.x-point.x,b.z-point.z))[0];if(q)go(q);else if(valid(point.x,point.z))go({x:point.x,z:point.z,type:'walk'})}};
 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
@@ -708,7 +745,8 @@ function followCamera(dt,immediate=false){
   const crossing=doorCoordinates(d,baseX+bx*travel,baseZ+bz*travel);
   return Math.abs(crossing.lateral)<apertureWidth(zone,d)/2+.24;
  });
- const minX=-bxLim-(cameraPassage?.side==='left'?desired:0),maxX=bxLim+(cameraPassage?.side==='right'?desired:0),minZ=-bzLim-(cameraPassage?.side==='back'?desired:0),maxZ=bzLim+(cameraPassage?.side==='front'?desired:0);
+ const extension=cameraPassage?desired*motionEase(motionFor(cameraPassage)):0;
+ const minX=-bxLim-(cameraPassage?.side==='left'?extension:0),maxX=bxLim+(cameraPassage?.side==='right'?extension:0),minZ=-bzLim-(cameraPassage?.side==='back'?extension:0),maxZ=bzLim+(cameraPassage?.side==='front'?extension:0);
  let limit=desired;
  if(bx>.0001)limit=Math.min(limit,(maxX-baseX)/bx);else if(bx<-.0001)limit=Math.min(limit,(minX-baseX)/bx);
  if(bz>.0001)limit=Math.min(limit,(maxZ-baseZ)/bz);else if(bz<-.0001)limit=Math.min(limit,(minZ-baseZ)/bz);
@@ -769,12 +807,11 @@ function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null
  let j=Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>.12?joyX:kx,dy=j>.12?-joyY:ky;if(j<=.12)yaw=keyYaw??a.rotation.y;
  if(!modal&&!pendingDoor&&Math.hypot(dx,dy)>.12){if(seated)stand();path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}
  else if(!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.14){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<1.5)use(dest)}x=z=0}}
- if(conferenceDoor){conferenceAngle=T.MathUtils.lerp(conferenceAngle,conferenceOpen?Math.PI*.43:0,Math.min(1,dt*9));for(const q of conferenceDoor)q.pivot.rotation.y=q.side*conferenceAngle;if(zone==='hall')$('zone').textContent=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO'}
- for(const d of OFFICE_DOORS[zone])for(const q of doorVisuals.get(d.id)||[]){const to=q.side*(isDoorOpen(d)?Math.PI*.48:0);q.pivot.rotation.y=T.MathUtils.lerp(q.pivot.rotation.y,to,Math.min(1,dt*9))}
+ updateAutomaticDoors(dt);if(zone==='hall')$('zone').textContent=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';
 
  let moving=false;
  if(x||z){if(manualLook)resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);a.rotation.y+=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y))*Math.min(1,dt*8);let speed=(keys.shift?4.3:3.0)*Math.max(.15,(power-.12)/.88),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}
   const passage=passAt(a.position.x,a.position.z);if(passage&&doorCoordinates(passage,a.position.x,a.position.z).depth>=0)crossDoor(passage);
  }
-if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];$('near').hidden=!seated&&!near||modal;$('near').textContent=seated?'Alzati · E':near?(near.type==='door'?(isDoorOpen(near.d)?'Chiudi · ':'Apri · '):near.type==='conference'?(conferenceOpen?'Chiudi · ':'Apri · '):near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);resizeSigns();renderPortals(dt);r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}$('listen').hidden=!voice.active;document.querySelectorAll('audio').forEach(el=>el.muted=!listen)}
+if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];$('near').hidden=!seated&&!near||modal;$('near').textContent=seated?'Alzati · E':near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);resizeSigns();renderPortals(dt);r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}$('listen').hidden=!voice.active;document.querySelectorAll('audio').forEach(el=>el.muted=!listen)}
 buildRoom();renderUI();loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);r.setPixelRatio(Math.min(devicePixelRatio,1.5));followCamera(0)});addEventListener('pagehide',()=>{if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();

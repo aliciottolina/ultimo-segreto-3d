@@ -21,5 +21,5 @@ const OFFICE_DOORS={
 const ROOM_SIZES={dive:[20,17.1,5.7],hall:[20,17.1,5.7],carla:[11,9.5,5.7],boss:[11,9.5,5.7],room3:[7.8,7.5,5.7],room4:[10.4,8.8,5.7]};
 for(const z of ['carla','boss','room3','room4']){const front=8.55+ROOM_SIZES[z][1]/2;OFFICE_DOORS[z]=[{id:'door-hall',to:'hall',name:'Ingresso',x:10,z:front,side:'front',ax:10,az:front-1.25}];}
 
-const STANDARD_DOOR={width:1.45,height:2.55,openingHalf:.78,openingTop:2.62};
+const STANDARD_DOOR={width:1.45,height:3.30,openingHalf:.78,openingTop:3.37};
 export {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR};
