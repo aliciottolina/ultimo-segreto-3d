@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS} from './data.js';
-import {officeLayout} from './office-layout.js?v=10';
+import {officeLayout} from './office-layout.js?v=11';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -91,7 +91,7 @@ function makeOfficeMesh(raw, glass=false, keepFloor=false){
   }
  }
  for(const [,v] of batches){if(!v.pos.length)continue;const key=v.materialKey;const geometry=new T.BufferGeometry();for(const [name,arr] of [['position',v.pos],['normal',v.norm],['color',v.col]])geometry.setAttribute(name,new T.Float32BufferAttribute(arr,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(v.uv,2));
-  if(!officeMaterials.has(key)){const transparent=key.startsWith('glass'),mapped=key==='wood'||key==='fabric',map=mapped?materialTexture(key):null;officeMaterials.set(key,new T.MeshStandardMaterial({vertexColors:true,map,bumpMap:map,bumpScale:key==='wood'?.015:.005,roughness:key==='screen'?.25:key==='wood'?.63:key==='fabric'?.96:.74,emissive:key==='light'?0xb8b3a5:key==='screen'?0x21384b:0,emissiveIntensity:key==='light'?.32:.18,transparent,opacity:transparent?(key==='glass6'?.42:.19):1,depthWrite:!transparent,side:transparent?T.DoubleSide:T.FrontSide}));}
+  if(!officeMaterials.has(key)){const transparent=key.startsWith('glass'),mapped=key==='wood'||key==='fabric',map=mapped?materialTexture(key):null;officeMaterials.set(key,new T.MeshStandardMaterial({vertexColors:true,map,bumpMap:map,bumpScale:key==='wood'?.015:.005,roughness:key==='screen'?.25:key==='wood'?.63:key==='fabric'?.96:.74,emissive:key==='light'?0xb8b3a5:key==='screen'?0x21384b:0,emissiveIntensity:key==='light'?.32:.18,transparent,opacity:transparent?(key==='glass10'?.095:key==='glass11'?.14:key==='glass6'?.42:.19):1,depthWrite:!transparent,side:transparent?T.DoubleSide:T.FrontSide}));}
   const mesh=new T.Mesh(geometry,officeMaterials.get(key));mesh.castShadow=!glass;mesh.receiveShadow=!glass;mesh.userData.office=true;mesh.userData.wall=v.wall;mesh.userData.corridor=keepFloor;roomGroup.add(mesh);
  }
 }
@@ -100,10 +100,47 @@ function station(id,name,x,z,spot,type,extra={}){
  if(spot){const l=label(name,X(spot[0]),spot[1],Z(spot[2]));l.userData.target=q;l.visible=false}
  return q;
 }
+// A real three-dimensional city beyond the windows. The buildings have
+// different positions, depths, façades, windows and rooftop equipment.
+let cityGroup;
+function cityExterior(){
+ if(!cityGroup){
+  cityGroup=new T.Group();cityGroup.userData.city=true;
+  const ground=new T.Mesh(new T.PlaneGeometry(125,125),new T.MeshBasicMaterial({color:0xb1b5b7}));ground.rotation.x=-Math.PI/2;ground.position.y=-12.2;cityGroup.add(ground);
+  // Low-contrast, atmospheric blue-to-horizon sky.
+  const cv=document.createElement('canvas');cv.width=4;cv.height=256;const ctx=cv.getContext('2d'),grad=ctx.createLinearGradient(0,0,0,256);
+  grad.addColorStop(0,'#83afd0');grad.addColorStop(.34,'#accbe0');grad.addColorStop(.57,'#e1e9e9');grad.addColorStop(1,'#c8d1d2');ctx.fillStyle=grad;ctx.fillRect(0,0,4,256);
+  const skyMap=new T.CanvasTexture(cv);skyMap.colorSpace=T.SRGBColorSpace;
+  const sky=new T.Mesh(new T.SphereGeometry(76,24,12),new T.MeshBasicMaterial({map:skyMap,side:T.BackSide,depthWrite:false,toneMapped:false}));sky.renderOrder=-10;cityGroup.add(sky);
+  let seed=8127;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+  const towers=[],caps=[],panes=[],d=new T.Object3D();
+  const palette=[0x8e9ba8,0x9ca8af,0xb7b5ae,0x8398ad,0xb6b8bf,0x9e9b97];
+  // Streets divide the surrounding blocks; no building intrudes into the office.
+  for(let ix=-5;ix<=3;ix++)for(let iz=-5;iz<=3;iz++){
+   if(ix>=-1&&iz>=-1)continue;if(rand()<.17)continue;
+   const x=ix*7.7+(rand()-.5)*1.3,z=iz*7.7+(rand()-.5)*1.3;
+   if(x>-16&&z>-14)continue;
+   const w=3.0+rand()*2.9,dep=3.0+rand()*2.8,h=8.5+rand()*13.7,y=-12.0+h/2;
+   let tint=new T.Color(palette[Math.floor(rand()*palette.length)]);tint.lerp(new T.Color(0xb9cbd7),Math.min(.62,Math.hypot(x,z)/95));
+   towers.push([x,y,z,w,h,dep,tint]);caps.push([x,y+h/2+.065,z,w+.14,.13,dep+.14,tint.clone().multiplyScalar(.82)]);
+   if(rand()>.36)caps.push([x+w*.15,y+h/2+.46,z-dep*.15,w*.28,.8,dep*.27,tint.clone().multiplyScalar(.84)]);
+   const floors=Math.floor(h/1.1),cols=Math.max(2,Math.floor(w/.96)),rows=Math.max(2,Math.floor(dep/.96));
+   for(let floor=1;floor<floors;floor++){
+    let yy=-12+floor*1.1;
+    for(let k=0;k<cols;k++)for(const side of [-1,1]){const dark=rand();panes.push([x-w/2+(k+.5)*w/cols,yy,z+side*(dep/2+.012),w/cols*.62,.58,.025,new T.Color(dark>.88?0xd4c4a0:dark>.55?0x68869e:0x567185)])}
+    for(let k=0;k<rows;k++)for(const side of [-1,1]){const dark=rand();panes.push([x+side*(w/2+.012),yy,z-dep/2+(k+.5)*dep/rows,.025,.58,dep/rows*.62,new T.Color(dark>.88?0xd4c4a0:dark>.55?0x68869e:0x567185)])}
+   }
+  }
+  const geo=new T.BoxGeometry(1,1,1);
+  function batch(items,mat){const mesh=new T.InstancedMesh(geo,mat,items.length);for(let i=0;i<items.length;i++){const [x,y,z,w,h,dep,col]=items[i];d.position.set(x,y,z);d.scale.set(w,h,dep);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,col)}mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;cityGroup.add(mesh)}
+  batch(towers,new T.MeshStandardMaterial({roughness:.88,color:0xffffff}));batch(caps,new T.MeshStandardMaterial({roughness:.9,color:0xffffff}));batch(panes,new T.MeshBasicMaterial({color:0xffffff,toneMapped:false}));
+ }
+ roomGroup.add(cityGroup);
+}
 function buildRoom(){
  s.remove(roomGroup);roomGroup.traverse(o=>{if(o.isSprite){o.material.map.dispose();o.material.dispose()}if(o.userData.office)o.geometry.dispose()});
  roomGroup=new T.Group();s.add(roomGroup);targets=[];floor();
- const layout=officeLayout(zone,R);obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);makeOfficeMesh(layout.glass,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);
+ const layout=officeLayout(zone,R);obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);makeOfficeMesh(layout.glass,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);if(zone!=='hall')cityExterior();
  // Doors are visible at their original openings, with tappable destination signs.
  for(const d of OFFICE_DOORS[zone]){
   const x=X(d.x),z=Z(d.z),rot=d.side==='left'||d.side==='right',g=new T.Group();g.position.set(x,0,z);g.rotation.y=rot?Math.PI/2:0;g.userData.wall=d.side;roomGroup.add(g);
@@ -194,7 +231,7 @@ function updateWallCutaway(){
   right:c.position.x>9.85||(c.position.x>9.15&&fx<.1),
   back:c.position.z<-8.40||(c.position.z<-7.70&&fz>-.1),
   front:c.position.z>8.40||(c.position.z>7.70&&fz<.1)};
- for(const o of roomGroup.children){if(o.userData.wall)o.visible=!hidden[o.userData.wall];if(o.userData.corridor)o.visible=!(hidden.right||hidden.front)}
+ for(const o of roomGroup.children){if(o.userData.wall)o.visible=!hidden[o.userData.wall];if(o.userData.corridor)o.visible=!(hidden.right||hidden.front);if(o.userData.city)o.visible=cameraZoom>=DEFAULT_ZOOM&&Math.abs(c.position.x)<10.1&&Math.abs(c.position.z)<8.7}
 }
 function avatarViewOpacity(opacity){
  if(a.userData.cameraOpacity===opacity)return;a.userData.cameraOpacity=opacity;

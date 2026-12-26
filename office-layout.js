@@ -97,6 +97,32 @@ function plant(x,z,size=1){shadowPoints.push({x,z,rx:.43*size,rz:.43*size});cyli
 function shelving(x,z,w){box(x,1.00,z,w,2.0,.48,'#858b8c');for(let h of [.30,.85,1.40]){box(x,h,z+.01,w-.08,.055,.50,'#c5c5bf');for(let i=0;i<9;i++){let c=['#455761','#747f87','#b5b3aa','#53666c','#98765f'][i%5];box(x-w/2+.18+i*(w-.2)/9,h+.18,z+.08,.19,.33,.31,c);box(x-w/2+.18+i*(w-.2)/9,h+.20,z+.239,.13,.16,.006,'#d7d9d5');ellipse(x-w/2+.18+i*(w-.2)/9,h+.08,z+.245,.025,.025,.004,'#3c474c',0,8,4)}}obstacle(x,z,w,.5)}
 function couch(x,z,col='#596872'){shadowPoints.push({x,z,rx:1.45,rz:.72});box(x,.24,z,2.6,.38,1.07,col,2);for(let dx of [-.77,0,.77]){ellipse(x+dx,.49,z,.48,.13,.46,col,2);ellipse(x+dx,.79,z-.38,.48,.34,.15,col,2)}ellipse(x-1.21,.64,z,.17,.24,.47,col,2);ellipse(x+1.21,.64,z,.17,.24,.47,col,2);for(let k of [-1,1])ellipse(x+k*.83,.68,z-.13,.22,.21,.115,k===-1?'#e4c5a6':'#81a49b',2,14,7);obstacle(x,z,2.6,1.1)}
 function coffee(){let x=2.5,z=13;box(x,.49,z,2.7,.98,.75,'#8b9092');box(x,1.04,z,2.85,.13,.88,'#b99b77',1);for(let dx of [-.88,0,.88]){box(x+dx,.49,z+.388,.80,.82,.03,'#b1b5b4');box(x+dx,.74,z+.412,.22,.025,.019,'#62696c')}box(x-.67,1.37,z,.62,.53,.52,'#333b40');box(x-.67,1.52,z+.265,.55,.18,.018,'#727f83',4);box(x-.67,1.26,z+.265,.45,.12,.02,'#1d262b');for(let dx of [.65,.95])cylinder(x+dx,1.17,z,.07,.065,.15,'#e7e4dc');obstacle(x,z,2.7,.8)}
+// True window apertures: frame, mullions and isolated translucent panes.
+// The exterior skyline is rendered at world depth by the Three.js scene.
+function exteriorWindows(axis,centers,w,len){
+ const wall='#dedfdd',frame='#707b83',metal='#9aa5ab',bottom=.28,top=5.38;
+ const panel=(lo,hi,y,h,col=wall,thick=.24,offset=-.075)=>{
+  if(hi-lo<.005)return;if(axis==='x')box(offset,y,(lo+hi)/2,thick,h,hi-lo,col);else box((lo+hi)/2,y,offset,hi-lo,h,thick,col)
+ };
+ panel(0,len,bottom/2,bottom);panel(0,len,(top+5.7)/2,5.7-top);
+ let last=0;
+ for(const center of centers){let lo=center-w/2,hi=center+w/2;panel(last,lo,(bottom+top)/2,top-bottom);last=hi;
+  const frameBar=(a,b,y,h,depth=.17)=>panel(a,b,y,h,frame,depth,.02);
+  frameBar(lo,lo+.09,(bottom+top)/2,top-bottom);frameBar(hi-.09,hi,(bottom+top)/2,top-bottom);
+  frameBar(lo,hi,bottom+.04,.08);frameBar(lo,hi,top-.04,.08);
+  frameBar(center-.032,center+.032,(bottom+top)/2,top-bottom,.10);
+  frameBar(lo+.09,hi-.09,2.77,.075);
+  panel(lo-.045,hi+.045,bottom+.02,.075,metal,.34,.06);
+  // Real glass is transparent; no opaque backing or painted buildings.
+  const pt=(u,y,depth=.045)=>axis==='x'?[depth,y,u]:[u,y,depth];
+  const n=axis==='x'?[1,0,0]:[0,0,1],save=data;data=glassData;
+  quad(pt(lo+.09,bottom+.08),pt(hi-.09,bottom+.08),pt(hi-.09,top-.08),pt(lo+.09,top-.08),'#b2d8ec',10,n);
+  // Soft reflections, barely visible over the true view outside.
+  quad(pt(lo+.16,3.8,.051),pt(lo+.45,4.09,.051),pt(hi-.14,4.91,.051),pt(hi-.14,4.57,.051),'#e7f2ff',11,n);
+  data=save;
+ }
+ panel(last,len,(bottom+top)/2,top-bottom);
+}
 function buildRoom(roles){
  data=[];glassData=[];corridorData=[];obstacles=[];shadowPoints=[];worldLabels=[];lights=[];
  const plaster='#dedfdd',frame='#737d85',wood='#b28a64',trim='#666e73';
@@ -106,22 +132,11 @@ function buildRoom(roles){
  box(10,.012,16.0,20,.022,2.10,'#b78f6c',9);
  box(10,.014,2.0,6.0,.028,3.8,'#9ca99c',7);
  box(10,.019,8.4,3.0,.025,9.3,'#628b8b',7);box(6.1,.022,14.4,3.9,.027,2.6,'#ad8e9f',7);box(17,.022,13.1,3.9,.027,3.0,'#8ba69d',7);
- // Tall architectural enclosure, white upper walls and charcoal skirting.
- box(10,2.85,-.13,20.4,5.70,.25,plaster);
- box(-.12,2.85,8.5,.25,5.70,17.4,plaster);
+ // The exterior wall is constructed around actual glass openings.
+ exteriorWindows('x',[1.65,4.35,7.05,9.75,12.45,15.15],2.42,17.1);
+ exteriorWindows('z',[1.50,4.06,15.94,18.50],2.28,20);
  for(let x of [0,20]){box(x,.11,8.5,.13,.22,17.0,trim);box(x,5.58,8.5,.14,.18,17.0,frame)}
  box(10,.11,.04,20,.22,.11,trim);box(10,5.58,.04,20,.18,.12,frame);
- // Exterior-facing full-height windows with cool sky and tall city silhouettes.
- for(let z=1.65;z<16.6;z+=2.7){box(.045,2.89,z,.10,5.20,2.52,frame);box(.10,2.89,z,.035,4.96,2.32,'#b8ced9',4);
-  for(let i=0;i<7;i++){let zz=z-.9+i*.30,h=.5+(i*19%7)*.22;box(.124,.47+h/2,zz,.012,h,.25,'#879da9',4);for(let j=0;j<6&&j*.18<h;j++)box(.139,.54+j*.18,zz,.007,.045,.078,'#d6e0e0',3)}
-  box(.14,2.89,z,.044,4.96,.053,'#87949a');box(.14,2.87,z,.045,.08,2.35,'#9da6a7');box(.14,.37,z,.20,.10,2.56,'#b5b9b8');
-  for(let j=0;j<8;j++)box(.15,5.22-j*.10,z,.10,.035,2.30,'#d6d9d6');
- }
- // Rear wall: oak accents and windows around the payroll command console.
- for(let x of [1.50,4.06,15.94,18.50]){box(x,2.89,.045,2.38,5.20,.10,frame);box(x,2.89,.105,2.18,4.96,.028,'#bbd2dc',4);
-  for(let i=0;i<6;i++){let xx=x-.83+i*.33,h=.6+(i*17%7)*.24;box(xx,.46+h/2,.132,.25,h,.016,'#91a7b3',4);for(let k=0;k<5&&k*.19<h;k++)box(xx,.56+k*.19,.145,.075,.045,.008,'#d9e3e4',3)}
-  box(x,2.89,.16,.07,4.96,.045,'#9da7a9');box(x,2.89,.16,2.18,.075,.045,'#9da7a9');
- }
  box(10,2.85,.055,8.7,5.48,.10,wood,1);for(let x=5.72;x<14.3;x+=.72)box(x,2.85,.117,.034,5.42,.022,'#8e7158');box(10,3.30,.16,8.45,.07,.055,'#b6b8b2');
  // Full-height glass interior wall. Isolated translucent geometry is drawn last.
  function pane(x,z,w,h,axis,cy=2.84){
@@ -191,6 +206,7 @@ function buildOtherRoom(zone){
  box(10,-.20,8.55,20.45,.38,17.45,'#747c80');box(10,-.02,8.55,20.2,.045,17.2,'#bd9873',9);
  // Segmented walls around actual door apertures and lintels.
  for(let side of ['front','back','left','right']){
+  if(side==='back'&&!hall){exteriorWindows('z',[2.3,5.0,15.0,17.7],2.35,20);continue}
   const horizontal=side==='front'||side==='back',len=horizontal?20:17.1;
   let ds=doors.filter(d=>d.side===side).map(d=>horizontal?d.x:d.z).sort((a,b)=>a-b),last=0;
   let wallBox=(lo,hi,y=2.85,h=5.70,col=wall,mat=0)=>{
@@ -216,7 +232,6 @@ function buildOtherRoom(zone){
 
  }else{
   // Spacious rooms remain original to the game; provisional zones can be furnished later.
-  for(let x of [2.3,5.0,15.0,17.7]){box(x,2.86,.045,2.46,5.18,.11,'#89969c');box(x,2.86,.11,2.27,4.96,.029,'#b7d1df',4);box(x,2.86,.16,.07,4.96,.045,'#aab5b7');box(x,2.86,.16,2.27,.065,.045,'#aab5b7')}
   box(10,2.85,.055,7.3,5.42,.1,'#b28a64',1);for(let x=6.5;x<13.7;x+=.71)box(x,2.85,.12,.028,5.4,.02,'#907357');
   plant(1,1);plant(19,1);plant(1,16);plant(19,16);
   if(zone==='carla'){payrollDesk();shelving(3,2.35,2.65);shelving(17,2.35,2.65);couch(5.1,10.5,'#79938d');couch(14.9,10.5,'#a77880');box(10,.045,4.5,8.6,.04,4.5,'#b37a7d',7)}
