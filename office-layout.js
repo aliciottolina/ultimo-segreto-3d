@@ -1,4 +1,4 @@
-import {OFFICE_DOORS, ROOM_SIZES} from './data.js?v=19';
+import {OFFICE_DOORS, ROOM_SIZES} from './data.js?v=20';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0;
@@ -247,6 +247,7 @@ function compactRoom(zone){
   start=data.length;decorPanel(r-.13,9.20,dark);rotateBatch(start,r-.13,9.20,-Math.PI/2);pot(5.15,7.9,.85);pot(14.78,11.9,1.05);pot(14.65,6.15,.74);pot(5.25,12.25,.68);
  }else if(bath){
   // Two porcelain basin bowls, stone vanity, chrome faucets and towel shelves.
+  box(10,.024,6.53,3.55,.030,.84,'#bdc9c2',7);
   box(10,.53,5.62,3.18,.88,.86,'#b3c5bf',1);box(10,1.02,5.62,3.38,.13,.98,'#f0efea');obstacle(10,5.62,3.38,.98);
   for(const x of [9.18,10.82]){ellipse(x,1.13,5.62,.49,.13,.32,'#f8f8f5');ellipse(x,1.20,5.62,.35,.035,.22,'#acbdc0');rod([x,1.08,5.27],[x,1.43,5.27],.034,'#aab6b8');rod([x,1.43,5.27],[x,1.43,5.52],.035,'#aab6b8');}
   // Privacy stall with door standing partly open; toilet and paper holder.
@@ -271,6 +272,59 @@ function compactRoom(zone){
  box(10,h+.06,8.55,w+.16,.12,d+.16,'#e2e0db');
  for(let z=b+1.35;z<f-.65;z+=2.75){box(10,h-.045,z,w*.55,.07,.20,'#707a7b');box(10,h-.09,z,w*.53,.035,.12,'#fff7e6',3);}
  roofEnd=data.length/10;
+}
+// A freestanding designer wardrobe near the main (decorative) entrance.
+// Jackets are modelled as separate draped volumes, not a flat image.
+function entranceWardrobe(){
+ const x=1.45,z=16.02,metal='#555b5b',brass='#b6a281';
+ for(const side of [-1,1]){
+  rod([x+side*.97,.12,z],[x+side*.97,2.51,z],.035,metal);
+  rod([x+side*.97,.085,z-.31],[x+side*.97,.085,z+.31],.036,metal);
+  cylinder(x+side*.97,.043,z-.29,.065,.065,.043,brass);
+  cylinder(x+side*.97,.043,z+.29,.065,.065,.043,brass);
+ }
+ rod([x-.97,2.49,z],[x+.97,2.49,z],.042,brass);
+ box(x,.19,z,1.91,.055,.57,'#c9b39a',1);
+ // Extrude each garment silhouette, with front/back fabric and soft folds.
+ function garment(cx,col,lapel,button,len){
+  const upper=2.24,hem=upper-len;
+  rod([cx,2.48,z],[cx,2.30,z],.010,brass);
+  rod([cx,2.32,z],[cx-.25,2.16,z],.014,'#b49a7e');rod([cx,2.32,z],[cx+.25,2.16,z],.014,'#b49a7e');rod([cx-.25,2.16,z],[cx+.25,2.16,z],.014,'#b49a7e');
+  // Tailored torso: graduated shoulder, waist, lining and hem.
+  const ys=[hem,hem+.16,2.01,2.19,upper],widths=[.235,.20,.225,.25,.115],depths=[.078,.074,.09,.078,.050];
+  for(let i=0;i<ys.length-1;i++)for(const face of [-1,1]){
+   const y0=ys[i],y1=ys[i+1],w0=widths[i],w1=widths[i+1],d0=depths[i],d1=depths[i+1];
+   quad([cx-w0,y0,z+face*d0],[cx+w0,y0,z+face*d0],[cx+w1,y1,z+face*d1],[cx-w1,y1,z+face*d1],col,2,[0,0,face]);
+   for(const side of [-1,1])quad([cx+side*w0,y0,z-d0],[cx+side*w1,y1,z-d1],[cx+side*w1,y1,z+d1],[cx+side*w0,y0,z+d0],col,2,[side,0,0]);
+  }
+  // Collar, open lapels, front seam and cuffs.
+  for(const side of [-1,1]){
+   let pts=[[cx+side*.145,2.19,z+.091],[cx+side*.23,2.06,z+.093],[cx+side*.065,1.86,z+.097]];
+   tri(...pts,lapel,2,[0,0,1]);
+   const y0=2.16,y1=hem+.08,sx=cx+side*.22,ex=cx+side*.31;
+   const A=[sx-side*.07,y0,z-.062],B=[sx+side*.09,y0,z-.062],C=[ex+side*.055,y1,z-.047],D=[ex-side*.065,y1,z-.047];
+   const front=p=>[p[0],p[1],z+(p[1]===y0?.064:.055)];
+   quad(front(A),front(B),front(C),front(D),col,2,[0,0,1]);quad(D,C,B,A,col,2,[0,0,-1]);
+   quad(A,front(A),front(D),D,col,2,[-side,0,0]);quad(B,C,front(C),front(B),col,2,[side,0,0]);
+   box(ex,y1+.045,z,.12,.07,.111,lapel,2);
+  }
+  box(cx,(hem+1.91)/2,z+.091,.012,1.91-hem,.011,lapel);
+  for(let i=0;i<3;i++)ellipse(cx+.036,1.80-i*.17,z+.105,.015,.015,.009,button,0,9,5);
+  for(const side of [-1,1])box(cx+side*.13,hem+.25,z+.086,.11,.025,.013,lapel,2);
+ }
+ garment(.87,'#59656d','#424c52','#a4a8a3',.93);
+ garment(1.45,'#ad8996','#8f707c','#d6c3b9',.82);
+ garment(2.03,'#a8b7ae','#7e968c','#d8ddd5',.89);
+ obstacle(x,z,2.06,.64);shadowPoints.push({x,z,rx:1.04,rz:.33});
+ // Weighted cylindrical umbrella holder, open dark recess and folded umbrella.
+ const ux=2.77,uz=16.30;
+ cylinder(ux,.28,uz,.215,.185,.55,'#727f7c');
+ cylinder(ux,.559,uz,.201,.201,.025,'#b8b3a5');cylinder(ux,.575,uz,.175,.175,.014,'#3f4b4a');
+ cylinder(ux+.045,.75,uz-.045,.072,.036,.66,'#777787',2);
+ cylinder(ux+.045,.73,uz-.045,.078,.078,.045,'#41474c');
+ rod([ux+.045,.46,uz-.045],[ux+.045,1.15,uz-.045],.015,'#55585c');
+ for(let i=0;i<10;i++){let t=i*Math.PI/10,t2=(i+1)*Math.PI/10;rod([ux+.045+.062*(1-Math.cos(t)),1.15+.062*Math.sin(t),uz-.045],[ux+.045+.062*(1-Math.cos(t2)),1.15+.062*Math.sin(t2),uz-.045],.019,'#51453e')}
+ cylinder(ux+.045,.420,uz-.045,.020,.011,.10,'#4e5558');obstacle(ux,uz,.45,.45);
 }
 function buildOtherRoom(zone){
  if(zone!=='hall'){compactRoom(zone);return}
@@ -298,19 +352,18 @@ function buildOtherRoom(zone){
   // The original 20 x 17.1 metre entry is divided exactly in half.
   // West: entry corridor and the five existing room doors.
   // East: a real conference room enclosed by full-height black-framed glass.
-  // Pale terrazzo hall, elegant wood-and-stone reception and pastel lounge bench.
+  // Oak-parquet hall, elegant reception and pastel lounge bench.
   box(5,.018,8.7,3.8,.025,11.0,'#c5c6b9',7);
   box(7.7,.56,15.1,2.1,1.10,.72,'#b8c5bc',1);box(7.7,1.13,15.1,2.24,.12,.84,'#e7e1d6');obstacle(7.7,15.1,2.24,.8);
   for(let i=0;i<15;i++)box(6.73+i*.136,.56,15.48,.055,.90,.026,'#ae9474',1);
   box(7.45,1.15,15.06,.40,.045,.28,'#78898b');cylinder(8.36,1.30,15.13,.09,.075,.29,'#e1d6c6');
   // Upholstered waiting bench and low sculptural table along the glazed side.
   box(8.68,.37,12.80,1.75,.65,.65,'#d2acb8',2);box(8.68,.73,12.80,1.70,.13,.62,'#e0c3ca',2);obstacle(8.68,12.80,1.75,.70);
-  for(const z of [1.1,4.8,11.1,16.0]){plant(8.85,z,z===4.8?1.12:.9);obstacle(8.85,z,.65,.65)}
-  plant(2.6,16.1);plant(2.6,1.05);plant(6.95,1.05,.83);obstacle(6.95,1.05,.57,.57);
+  for(const z of [1.1,11.1]){plant(8.85,z,.9);obstacle(8.85,z,.65,.65)}
+  plant(2.6,1.05);entranceWardrobe();
   // Stone plinth and stepped timber cladding welcome visitors.
   box(5,.024,16.35,4.55,.035,1.45,'#e0d9ce',7);
-  // Wall-mounted frames and slim console for a clean corridor.
-  for(const z of [4.55,8.55,12.55]){box(.065,2.83,z,.07,5.45,.95,'#c7ab8c',1);for(let k=-.40;k<=.41;k+=.10)box(.105,2.83,z+k,.025,5.39,.047,'#b69a7c',1);}
+  // Plain warm-white plaster between the new office doors.
   const frame='#333a3f',glass='#b2d8ec',left=0,right=17.1,doorLo=7.15,doorHi=9.95;
   // Actual glass barrier with a 2.8 m opening, black jambs, overhead track.
   box(10,5.55,8.55,.16,.22,17.1,frame);

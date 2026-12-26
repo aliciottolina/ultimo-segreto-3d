@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=19';
-import {officeLayout} from './office-layout.js?v=19';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=20';
+import {officeLayout} from './office-layout.js?v=20';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -70,20 +70,13 @@ function parquetTexture(){
  }
  woodMap=new T.CanvasTexture(cv);woodMap.colorSpace=T.SRGBColorSpace;woodMap.wrapS=woodMap.wrapT=T.RepeatWrapping;woodMap.repeat.set(20.2/5,17.2/(12/3.1));woodMap.anisotropy=4;return woodMap;
 }
-let parquetMaterial,parquetGeometry,bathMaterial,hallMaterial;
-function stoneMaterial(isHall){
- const cv=document.createElement('canvas');cv.width=cv.height=512;const g=cv.getContext('2d');g.fillStyle=isHall?'#d8d1c5':'#e4e6e3';g.fillRect(0,0,512,512);let seed=17;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
- for(let i=0;i<110;i++){let x=rand()*512,y=rand()*512;g.fillStyle=isHall?'rgba(130,113,99,.09)':'rgba(125,142,140,.035)';g.fillRect(x,y,rand()*3+1,rand()*3+1)}
- if(isHall)for(let i=0;i<16;i++){let yy=rand()*512;g.beginPath();g.strokeStyle='rgba(117,107,99,.08)';g.lineWidth=rand()*1.8+.4;for(let x=0;x<=512;x+=12){let y=yy+Math.sin(x*.013+i)*14+Math.sin(x*.048+i)*4;if(x===0)g.moveTo(x,y);else g.lineTo(x,y)}g.stroke()}
- g.fillStyle=isHall?'#b9b3a9':'#b8bfbc';g.fillRect(0,0,512,2);g.fillRect(0,0,2,512);
- const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=4;return new T.MeshStandardMaterial({map:tex,roughness:isHall?.28:.48,metalness:.015});
-}
+let parquetMaterial,parquetGeometry;
 function floor(){
  const b=bounds();parquetMaterial??=new T.MeshStandardMaterial({map:parquetTexture(),roughness:.51});parquetGeometry??=new T.PlaneGeometry(20.2,17.2);
- if(zone==='room3')bathMaterial??=stoneMaterial(false);if(zone==='hall')hallMaterial??=stoneMaterial(true);
- const mat=zone==='room3'?bathMaterial:zone==='hall'?hallMaterial:parquetMaterial;
- if(mat===parquetMaterial)mat.map.repeat.set(b.w/5,b.d/(12/3.1));else mat.map.repeat.set(b.w/(zone==='hall'?1.5:.65),b.d/(zone==='hall'?1.5:.65));
- const mesh=new T.Mesh(parquetGeometry,mat);mesh.scale.set((b.w+.10)/20.2,(b.d+.10)/17.2,1);mesh.rotation.x=-Math.PI/2;mesh.position.y=.003;mesh.receiveShadow=true;roomGroup.add(mesh)
+ // The same continuous oak parquet throughout every interior, independently
+ // of room size; rugs are separate geometry over the timber.
+ parquetMaterial.map.repeat.set(b.w/5,b.d/(12/3.1));
+ const mesh=new T.Mesh(parquetGeometry,parquetMaterial);mesh.scale.set((b.w+.10)/20.2,(b.d+.10)/17.2,1);mesh.rotation.x=-Math.PI/2;mesh.position.y=.003;mesh.receiveShadow=true;mesh.userData.parquet=true;roomGroup.add(mesh)
 }
 // Import the original office layout into the existing Three.js renderer.
 // Correct inconsistent triangle winding in the source meshes using their normals.
@@ -306,7 +299,8 @@ function buildRoom(){
   station('shelf-1','Archivio',2.4,3.15,null,'inspect',{message:'Cartelline e documenti dell’ufficio.'});station('shelf-2','Archivio',17.5,3.15,null,'inspect',{message:'L’archivio della DIVE ROOM.'});station('board','Bacheca DIVE',10,2.55,[10,3.25,.24],'inspect',{message:'Tutti i codici dovranno essere consegnati a Carla.'});
   greenery([[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]]);
  }else if(zone==='hall'){
-  greenery([[2.6,16.1],[2.6,1.05],[18.9,1.1],[18.9,16.0]]);
+  greenery([[2.6,1.05],[18.9,1.1],[18.9,16.0]]);
+  station('coat-rack','Appendiabiti',1.45,15.30,null,'inspect',{message:'Tre giacche appese al guardaroba.'});station('umbrella-stand','Portaombrelli',2.93,15.66,null,'inspect',{message:'Un ombrello ripiegato, pronto per essere usato.'});
   for(let i=0;i<5;i++){let z=4.95+i*1.80;for(const side of [-1,1]){let x=15+side*2.15;station('conf-seat-'+i+'-'+side,'Sedia convegni',x+side*.72,z,null,'seat',{sx:X(x),sz:Z(z),heading:-side*Math.PI/2})}}
  }
  else{
