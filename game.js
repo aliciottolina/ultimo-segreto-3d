@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=23';
-import {officeLayout} from './office-layout.js?v=23';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=24';
+import {officeLayout} from './office-layout.js?v=24';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -261,7 +261,7 @@ function mainEntrance(){
  // An architectural champagne-bronze portal with actual glazed leaves and sidelights.
  for(const side of [-1,1]){rail(.16,4.15,.30,side*2.28,2.07,0);rail(.085,4.0,.13,side*1.50,2,0);}
  rail(4.64,.18,.32,0,4.08,0);rail(4.60,.075,.28,0,.045,0);
- const glazing=new T.MeshStandardMaterial({color:0xb8d8df,transparent:true,opacity:.24,depthWrite:false,roughness:.17,metalness:.12,side:T.DoubleSide});
+ const glazing=new T.MeshStandardMaterial({color:0xd9ebef,transparent:true,opacity:.13,depthWrite:false,roughness:.40,metalness:0,side:T.DoubleSide});
  for(const [x,w] of [[-1.89,.65],[-.75,1.37],[.75,1.37],[1.89,.65]]){
   let pane=new T.Mesh(geo(w,3.83,.028),glazing);pane.position.set(x,2.0,0);g.add(pane);for(let z of [-.04,.04]){rail(w,.035,.02,x,3.53,z);rail(w,.012,.02,x,3.44,z)}
  }
@@ -318,7 +318,7 @@ function makeDoorVisual(d){
  const g=new T.Group();g.position.set(X(d.x),0,Z(d.z));g.rotation.y=d.side==='left'||d.side==='right'?Math.PI/2:0;g.userData.wall=d.side;if(apertureHeight(zone,d)<4)g.scale.y=.70;roomGroup.add(g);
  const bath=d.to==='room3'||zone==='room3',relax=d.to==='room4'||zone==='room4',dive=d.to==='dive'||zone==='dive';
  const target=station(d.id,d.name,d.ax,d.az,null,'door',{d});
- const champagne=new T.MeshStandardMaterial({color:0xbba685,metalness:.40,roughness:.39}),lightMetal=new T.MeshStandardMaterial({color:0xe1cba5,metalness:.48,roughness:.31});g.userData.ownedMat=champagne;
+ const champagne=new T.MeshStandardMaterial({color:0xf4f1eb,metalness:0,roughness:.86}),lightMetal=new T.MeshStandardMaterial({color:0xb7b4ab,metalness:.15,roughness:.68});g.userData.ownedMat=champagne;
  const trim=(parent,w,h,dep,x,y,z,mat=champagne)=>{let o=box(w,h,dep,0xbba685,x,y,z,parent);o.material=mat;return o};
  // One generous full-height door, framed by fixed reeded-glass sidelights.
  // A warm flush architectural surround replaces the heavy industrial frames.
@@ -327,7 +327,7 @@ function makeDoorVisual(d){
   trim(g,.065,4.0,.14,side*jamb,2,0);
   trim(g,.045,4.0,.115,side*(half+.025),2,0);
   const x=side*(half+.058+sideW/2);
-  const panel=box(sideW,3.83,.065,0xe2e4da,x,2.0,0,g);panel.material=doorFinish(bath?'bath':'reeded');
+  const panel=box(sideW,3.83,.065,0xe2e4da,x,2.0,0,g);panel.material=new T.MeshStandardMaterial({color:0xf4f1eb,metalness:0,roughness:.91});panel.userData.doorMaterial=true;
   trim(g,sideW,.055,.10,x,.085,0);trim(g,sideW,.055,.10,x,3.92,0);
  }
  trim(g,2.99,.075,.15,0,4.02,0);trim(g,2.95,.055,.13,0,.033,0);
@@ -335,7 +335,7 @@ function makeDoorVisual(d){
  box(3.0,.22,.115,0xe4ded3,0,4.18,0,g);
  for(const face of [-1,1]){const strip=box(2.84,.022,.018,0xfff0d7,0,4.095,face*.08,g);strip.material=new T.MeshStandardMaterial({color:0xfff1dc,emissive:0xffe6bf,emissiveIntensity:.8,roughness:.4});strip.userData.doorMaterial=true}
  const pivot=new T.Group();pivot.position.x=-half;g.add(pivot);const leaf=new T.Group();leaf.position.x=half;pivot.add(leaf);
- const panel=box(doorW-.095,3.84,.070,0xd4e1d8,0,2,0,leaf);panel.material=new T.MeshStandardMaterial({color:bath?0xcad4d0:relax?0xd9c8d8:0xb8dbe8,transparent:!bath,opacity:bath?1:.17,roughness:.26,depthWrite:bath,side:T.DoubleSide});panel.userData.doorMaterial=true;panel.userData.target=target;
+ const panel=box(doorW-.095,3.84,.070,0xd4e1d8,0,2,0,leaf);panel.material=new T.MeshStandardMaterial({color:bath?0xf8f5ef:0xd9ebef,transparent:!bath,opacity:bath?1:.10,roughness:bath?.90:.40,metalness:0,depthWrite:bath,side:T.DoubleSide});panel.userData.doorMaterial=true;panel.userData.target=target;
  for(const side of [-1,1]){trim(leaf,.045,3.96,.102,side*(half-.027),2.0,0);trim(leaf,doorW,.047,.102,0,2+side*1.956,0)}
  // Champagne pull handle, long and slim with cylindrical mounting posts.
  for(const face of [-1,1]){
@@ -360,7 +360,7 @@ function buildConferenceDoor(){
   const pane=new T.Mesh(geo(1.23,3.84,.028),new T.MeshStandardMaterial({color:0xb8dbe8,transparent:true,opacity:.13,depthWrite:false,roughness:.22,side:T.DoubleSide}));pane.position.y=2.0;leaf.add(pane);
   for(const x of [-.65,.65])box(.065,4.0,.085,black,x,2.0,0,leaf);
   for(const y of [.05,3.95])box(1.35,.075,.085,black,0,y,0,leaf);
-  for(const z of [-.10,.10]){box(.040,.82,.055,0xc0ad8e,-side*.50,1.85,z,leaf);if(side===-1){const name=box(1.15,.34,.018,0xe4e9e3,0,3.12,z*.42,leaf);name.material=doorFinish('office');doorLettering(leaf,'SALA CONVEGNI',0,3.12,z*.61,1.08,.29,Math.sign(z),z<0?q:outside,true);}}
+  for(const z of [-.10,.10]){box(.040,.82,.055,0xc0ad8e,-side*.50,1.85,z,leaf);if(side===-1){const name=box(1.15,.34,.018,0xe4e9e3,0,3.12,z*.42,leaf);name.material=material(0xf1eee8);doorLettering(leaf,'SALA CONVEGNI',0,3.12,z*.61,1.08,.29,Math.sign(z),z<0?q:outside,true);}}
   hinges.push({pivot,side});
  }
  conferenceDoor=hinges;conferenceOpen=false;conferenceAngle=0;
@@ -382,7 +382,7 @@ function constructRoom(){
  ambientPeople=[];roomGroup=new T.Group();s.add(roomGroup);targets=[];doorVisuals=new Map();doorPortals=new Map();conferenceDoor=null;conferenceOpen=false;conferenceAngle=0;conferenceBlock=null;floor();
  const layout=officeLayout(zone,R);obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);makeOfficeMesh(layout.roof,false,false,true);makeOfficeMesh(layout.glass,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);if(zone!=='room3')cityExterior();
  for(const d of OFFICE_DOORS[zone])makeDoorVisual(d);
- if(zone==='hall'){mainEntrance();buildConferenceDoor();mirror(1.36,2.40,16.98,2.05,3.45,Math.PI,'front');mirror(7.85,2.55,.12,2.05,3.00,0,'back')}if(zone==='room3'){mirror(10,2.02,4.89,3.28,1.32,0,'back');const lamp=box(3.21,.055,.10,0xfff1de,X(10),2.77,Z(4.96));lamp.userData.wall='back';}
+ if(zone==='hall'){mainEntrance();buildConferenceDoor()}if(zone==='room3'){mirror(10,2.02,4.89,3.28,1.32,0,'back');const lamp=box(3.21,.055,.10,0xfff1de,X(10),2.77,Z(4.96));lamp.userData.wall='back';}
  const seats=(id,name,x,z)=>station(id,name,x,z+.86,null,'seat',{sx:X(x),sz:Z(z),heading:0});
  const greenery=coords=>coords.forEach(([x,z],i)=>{obs.push({x:X(x),z:Z(z),w:.57,d:.57});station('plant-'+i,'Pianta',Math.max(1.1,Math.min(18.9,x)),Math.max(1.1,Math.min(15.8,z+.55)),null,'inspect',{message:'Una pianta rende l’ufficio più accogliente.'})});
  if(zone==='dive'){
@@ -511,11 +511,16 @@ function crossDoor(d){
  // Same world-space position and orientation expressed in the new room's local
  // coordinates. Preserve a held joystick gesture, rather than respawning.
  const anchor=tr.map(new T.Vector3(cameraAnchorX,0,cameraAnchorZ));
+ // Preserve the actual camera pose and optical zoom across coordinate frames.
+ // The camera glides to its normal following distance instead of snapping.
+ const entryPose=tr.map(c.position),entryRot=c.quaternion.clone().premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),tr.angle));
+ cameraTransition={offset:entryPose.clone().sub(pos),rotation:entryRot,lens:c.zoom,age:0,duration:1.55};
+
  activateRoom(d.to);a.position.copy(pos);a.rotation.y=heading;
  cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;
  if(joyYaw!==null)joyYaw+=tr.angle;if(keyYaw!==null)keyYaw+=tr.angle;
  if(manualLook)resetView();ready=false;seated=null;path=[];target=null;
- cameraDistance=Math.min(cameraDistance,1.20);renderUI();sync();
+ renderUI();sync();
 }
 function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
 function go(q){if(!q||pendingDoor)return;if(seated)stand();ready=false;if(distance(q)<1.15){if(q.type!=='walk')use(q);return}let step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5}),clear=i=>valid(p(i).x,p(i).z),start=cell(a.position.x,a.position.z),goal=cell(q.x,q.z);if(!clear(goal)){let best=Infinity;for(let i=0;i<N*M;i++)if(clear(i)){let v=p(i),d=Math.hypot(v.x-q.x,v.z-q.z);if(d<best){best=d;goal=i}}}let open=[start],came=new Map(),cost=new Map([[start,0]]),seen=new Set(),h=i=>Math.hypot(p(i).x-p(goal).x,p(i).z-p(goal).z);while(open.length){open.sort((a,b)=>cost.get(b)+h(b)-cost.get(a)-h(a));let i=open.pop();if(i===goal)break;if(seen.has(i))continue;seen.add(i);let ix=i%N,iz=Math.floor(i/N);for(let dx of [-1,0,1])for(let dz of [-1,0,1]){if(!dx&&!dz)continue;let nx=ix+dx,nz=iz+dz,j=nx+N*nz;if(nx<0||nx>=N||nz<0||nz>=M||!clear(j)||seen.has(j)||dx&&dz&&(!clear(i+dx)||!clear(i+dz*N)))continue;let n=cost.get(i)+Math.hypot(dx,dz);if(n<(cost.get(j)??Infinity)){cost.set(j,n);came.set(j,i);open.push(j)}}}if(!came.has(goal)&&start!==goal){toast('Il passaggio è bloccato.');return}path=[];for(let i=goal;i!==start&&came.has(i);i=came.get(i))path.unshift(p(i));target=q;if(!path.length){target=null;if(q.type!=='walk')use(q)}}
@@ -554,10 +559,10 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
-const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
+const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraTransition=null;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 function resetView(){manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
-function startLook(){if(!manualLook){const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
-function setZoom(value){cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
+function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
+function setZoom(value){cameraTransition=null;cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
 function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
 r.domElement.onpointerdown=e=>{if(modal||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom,midX:(Array.from(worldPointers.values())[0].x+e.clientX)/2,midY:(Array.from(worldPointers.values())[0].y+e.clientY)/2,panX,panZ,panY}}};
 r.domElement.onpointermove=e=>{
@@ -597,7 +602,7 @@ function avatarViewOpacity(opacity){
 }
 function followCamera(dt,immediate=false){
  // Slow heading follow remains independent from walking speed.
- if(immediate){resetView();cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z}
+ if(immediate){cameraTransition=null;resetView();cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z}
  else if(dt>0&&!manualLook){
   const delta=Math.atan2(Math.sin(a.rotation.y-cameraYaw),Math.cos(a.rotation.y-cameraYaw));
   cameraYaw+=Math.sign(delta)*Math.min(Math.abs(delta)*(1-Math.exp(-dt*3)),1.18*dt);
@@ -607,26 +612,37 @@ function followCamera(dt,immediate=false){
  const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
  const u=T.MathUtils.clamp(Math.log(cameraZoom/DEFAULT_ZOOM)/Math.log(2.4/DEFAULT_ZOOM),0,1),smooth=u*u*(3-2*u);
  const portalNear=OFFICE_DOORS[zone].find(d=>{const k=doorCoordinates(d,a.position.x,a.position.z);return isDoorOpen(d)&&Math.abs(k.lateral)<1.6&&k.depth> -3&&k.depth<.5&&Math.cos(a.rotation.y-doorYaw(d))>.35});
- let desired=T.MathUtils.lerp(8.6*roomScale,.62,smooth);if(portalNear){const depth=Math.abs(doorCoordinates(portalNear,a.position.x,a.position.z).depth);desired=T.MathUtils.lerp(Math.min(desired,1.35),desired,T.MathUtils.smoothstep(depth,.45,3));}
+ const desired=T.MathUtils.lerp(8.6*roomScale,.62,smooth);
  const shoulder=T.MathUtils.lerp(0,.70,T.MathUtils.smoothstep(u,.12,.87));
  // A rear-camera collision boom retracts before hitting a boundary.
  // Shoulder shift is clamped too, so no frame can be inside the wall.
  const baseX=T.MathUtils.clamp(cameraAnchorX+rx*shoulder,-bxLim,bxLim),baseZ=T.MathUtils.clamp(cameraAnchorZ+rz*shoulder,-bzLim,bzLim);
+ // When the rear camera points through an already open entrance, it may
+ // stay on the other side instead of collapsing onto the avatar.
+ const cameraPassage=OFFICE_DOORS[zone].find(d=>{
+  if(!isDoorOpen(d))return false;
+  const n=doorOut(d),speed=bx*n.x+bz*n.z;if(speed<.15)return false;
+  const k=doorCoordinates(d,baseX,baseZ),travel=-k.depth/speed;
+  if(travel<0||travel>desired+.5)return false;
+  const crossing=doorCoordinates(d,baseX+bx*travel,baseZ+bz*travel);
+  return Math.abs(crossing.lateral)<apertureWidth(zone,d)/2+.24;
+ });
+ const minX=-bxLim-(cameraPassage?.side==='left'?desired:0),maxX=bxLim+(cameraPassage?.side==='right'?desired:0),minZ=-bzLim-(cameraPassage?.side==='back'?desired:0),maxZ=bzLim+(cameraPassage?.side==='front'?desired:0);
  let limit=desired;
- if(bx>.0001)limit=Math.min(limit,(bxLim-baseX)/bx);else if(bx<-.0001)limit=Math.min(limit,(-bxLim-baseX)/bx);
- if(bz>.0001)limit=Math.min(limit,(bzLim-baseZ)/bz);else if(bz<-.0001)limit=Math.min(limit,(-bzLim-baseZ)/bz);
+ if(bx>.0001)limit=Math.min(limit,(maxX-baseX)/bx);else if(bx<-.0001)limit=Math.min(limit,(minX-baseX)/bx);
+ if(bz>.0001)limit=Math.min(limit,(maxZ-baseZ)/bz);else if(bz<-.0001)limit=Math.min(limit,(minZ-baseZ)/bz);
  limit=Math.max(.035,limit);
  if(immediate||dt===0)cameraDistance=limit;else cameraDistance=Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*3.6)));
  let d=cameraDistance;
- let closeX=T.MathUtils.clamp(baseX+bx*d,-bxLim,bxLim),closeZ=T.MathUtils.clamp(baseZ+bz*d,-bzLim,bzLim);
+ let closeX=T.MathUtils.clamp(baseX+bx*d,minX,maxX),closeZ=T.MathUtils.clamp(baseZ+bz*d,minZ,maxZ);
  // Recenter the aim just inside the room rather than beyond its edge.
  const ahead=T.MathUtils.lerp(1.6,3.8,smooth),targetH=T.MathUtils.lerp(1.18,1.58,smooth);
  let targetX=T.MathUtils.clamp(baseX-bx*ahead,-txLim,txLim),targetZ=T.MathUtils.clamp(baseZ-bz*ahead,-tzLim,tzLim);
- if(portalNear){const dir=doorOut(portalNear),center=doorCenter(portalNear);targetX=center.x+dir.x*2.1;targetZ=center.z+dir.z*2.1;}
+ if(portalNear){const dir=doorOut(portalNear),center=doorCenter(portalNear),depth=Math.abs(doorCoordinates(portalNear,a.position.x,a.position.z).depth),mix=1-T.MathUtils.smoothstep(depth,.35,3);targetX=T.MathUtils.lerp(targetX,center.x+dir.x*2.1,mix);targetZ=T.MathUtils.lerp(targetZ,center.z+dir.z*2.1,mix);}
  if(Math.hypot(targetX-closeX,targetZ-closeZ)<.28){targetX=T.MathUtils.clamp(closeX-bx*.4,-(b.x-.45),(b.x-.45));targetZ=T.MathUtils.clamp(closeZ-bz*.4,-(b.z-.45),(b.z-.45))}
  // The pitch is always oblique, never a bird's-eye angle. Retracting
  // the boom lowers the camera, with closer zooms near eye height.
- const pitch=T.MathUtils.degToRad(portalNear?Math.min(16,T.MathUtils.lerp(26,3.5,smooth)):T.MathUtils.lerp(26,3.5,smooth));
+ const pitch=T.MathUtils.degToRad(T.MathUtils.lerp(26,3.5,smooth));
  let closeY=Math.min(b.h-.36,targetH+Math.tan(pitch)*Math.max(.3,Math.hypot(targetX-closeX,targetZ-closeZ)));
  let lens=T.MathUtils.lerp(.62,1.02,smooth);
  lens=Math.max(.51,lens*Math.sqrt(Math.min(1,Math.max(.2,d)/desired)));
@@ -650,8 +666,16 @@ function followCamera(dt,immediate=false){
   const cp=Math.cos(lookPitch);targetX=xx+Math.sin(lookYaw)*cp*3;targetZ=zz+Math.cos(lookYaw)*cp*3;
   c.lookAt(targetX,c.position.y+Math.sin(lookPitch)*3,targetZ);
  }
+ if(cameraTransition){
+  const tr=cameraTransition;tr.age+=Math.max(0,dt);
+  const progress=T.MathUtils.smoothstep(tr.age,0,tr.duration);
+  const carried=a.position.clone().add(tr.offset);
+  c.position.lerpVectors(carried,c.position,progress);c.quaternion.slerpQuaternions(tr.rotation,c.quaternion,progress);lens=T.MathUtils.lerp(tr.lens,lens,progress);
+  if(progress>=1)cameraTransition=null;
+ }
  if(c.zoom!==lens){c.zoom=lens;c.updateProjectionMatrix()}c.updateMatrixWorld(true);
- const fx=targetX-c.position.x,fz=targetZ-c.position.z;if(Math.hypot(fx,fz)>.02)viewYaw=Math.atan2(fx,fz);
+ const facing=new T.Vector3();c.getWorldDirection(facing);if(Math.hypot(facing.x,facing.z)>.02)viewYaw=Math.atan2(facing.x,facing.z);
+
  // The closer the collision camera gets to the avatar, the less the
  // avatar blocks the frame. Never alter another player's model.
  const opacity=1-Math.max(T.MathUtils.smoothstep(u,.57,.97),1-T.MathUtils.smoothstep(d,.55,2.1));
