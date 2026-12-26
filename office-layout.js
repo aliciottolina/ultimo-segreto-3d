@@ -1,4 +1,4 @@
-import {OFFICE_DOORS, ROOM_SIZES} from './data.js?v=26';
+import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=27';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0;
@@ -152,15 +152,16 @@ function buildRoom(roles){
   else {pane(20.01,z,2.58,5.28,'x');box(20.02,2.87,z,.12,.06,2.61,frame);box(20.02,5.48,z,.12,.07,2.62,frame)}
  }
  // Aluminum framed entrance: double glazed doors and long steel handles.
- box(10,5.50,17.18,20.2,.40,.22,plaster);box(10,.11,17.15,20.2,.22,.20,trim);
+ box(10,5.50,17.18,20.2,.40,.22,plaster);for(const side of [-1,1])box(10+side*5.44,.11,17.15,9.32,.22,.20,trim);
  for(let x of [1.42,4.25,7.08,12.92,15.75,18.58]){
   box(x-1.38,2.85,17.14,.11,5.70,.18,frame);box(x+1.38,2.85,17.14,.11,5.70,.18,frame);
   if(x===4.25||x===15.75){box(x,2.84,17.16,2.64,5.48,.22,wood,1);for(let k=-1;k<=1;k++)box(x+k*.68,2.84,17.025,.023,5.44,.02,'#93765c')}
   else pane(x,17.12,2.63,5.25,'z');
  }
- box(10,4.51,17.10,3.05,.10,.20,frame);box(10,5.02,17.10,3.0,.90,.12,plaster);
- // The center opening leads to the actual hallway.
- doorFrame(OFFICE_DOORS.dive[0]);
+ // The center opening is a normal single-door aperture, with plaster above.
+ const dh=STANDARD_DOOR.openingHalf,dt=STANDARD_DOOR.openingTop;
+ for(const side of [-1,1])box(10+side*(1.55+dh)/2,2.85,17.18,1.55-dh,5.70,.22,plaster);
+ box(10,(5.7+dt)/2,17.18,2*dh,5.7-dt,.22,plaster);
  // A visible adjoining corridor behind the glass, only rendered indoors when
  // camera is close; it is a scenic extension, not a new walkable map.
  let save=data;data=corridorData;
@@ -275,9 +276,9 @@ function compactRoom(zone){
  box(10,-.18,8.55,w+.24,.35,d+.24,'#667073');box(10,-.02,8.55,w,.045,d,'#c7ab8b',9);
  // Full-sized furniture, inward walls and the shared ceiling height.
  for(const x of [l-.10,r+.10]){box(x,h/2,8.55,.20,h,d,wall);box(x+(x<10?.11:-.11),.10,8.55,.035,.20,d,trim)}
- for(const [a,c] of [[l,8.51],[11.49,r]])box((a+c)/2,h/2,f+.10,c-a,h,.20,wall);
- box(10,(h+2.88)/2,f+.10,2.98,h-2.88,.20,wall);
- const start=data.length;doorFrame(door);for(let i=start;i<data.length;i+=10){data[i+1]*=.70;data[i+4]/=.70;let n=Math.hypot(data[i+3],data[i+4],data[i+5]);for(let k=3;k<6;k++)data[i+k]/=n||1;}
+ const doorHalf=STANDARD_DOOR.openingHalf,doorTop=STANDARD_DOOR.openingTop;
+ for(const [a,c] of [[l,10-doorHalf],[10+doorHalf,r]])box((a+c)/2,h/2,f+.10,c-a,h,.20,wall);
+ box(10,(h+doorTop)/2,f+.10,doorHalf*2,h-doorTop,.20,wall);
  if(bath){
   box(10,h/2,b-.10,w,h,.20,wall);
   for(let x=l+.25;x<r;x+=.5)for(let y=.30;y<2.7;y+=.60)box(x,y,b+.025,.49,.59,.045,(Math.round(x*2)%4===0?'#d9e3df':'#e5e6e2'));
@@ -405,17 +406,17 @@ function buildOtherRoom(zone){
   if(hall&&side==='right'){let a=data.length,b=glassData.length;exteriorWindows('x',[1.65,4.35,7.05,9.75,12.45,15.15],2.42,17.1);for(let i=a;i<data.length;i+=10){data[i]=20-data[i];data[i+3]=-data[i+3]}for(let i=b;i<glassData.length;i+=10){glassData[i]=20-glassData[i];glassData[i+3]=-glassData[i+3]}continue}
   if(side==='back'&&!hall&&zone!=='room3'){exteriorWindows('z',[2.3,5.0,15.0,17.7],2.35,20);continue}
   const horizontal=side==='front'||side==='back',len=horizontal?20:17.1;
-  let ds=doors.filter(d=>d.side===side).map(d=>horizontal?d.x:d.z).sort((a,b)=>a-b),last=0;if(hall&&side==='front')ds.push(5);const half=hall&&side==='front'?2.30:1.49;
+  let ds=doors.filter(d=>d.side===side).map(d=>horizontal?d.x:d.z).sort((a,b)=>a-b),last=0;if(hall&&side==='front')ds.push(5);const half=hall&&side==='front'?2.30:STANDARD_DOOR.openingHalf;
   let wallBox=(lo,hi,y=2.85,h=5.70,col=wall,mat=0)=>{
    if(hi-lo<.005)return;let mid=(lo+hi)/2;
    if(horizontal)box(mid,y,side==='front'?17.2:-.12,hi-lo,h,.24,col,mat);else box(side==='right'?20.12:-.12,y,mid,.24,h,hi-lo,col,mat);
   };
-  for(let pos of ds){wallBox(last,pos-half);wallBox(pos-half,pos+half,4.90,1.62);last=pos+half}
+  for(let pos of ds){const top=side==='front'?4.09:STANDARD_DOOR.openingTop;wallBox(last,pos-half);wallBox(pos-half,pos+half,(5.7+top)/2,5.7-top);last=pos+half}
   wallBox(last,len);
   let boundaries=[0,...ds.flatMap(v=>[v-half,v+half]),len];for(let i=0;i<boundaries.length-1;i+=2){let lo=boundaries[i],hi=boundaries[i+1];wallBox(lo,hi,.12,.24,'#7d8587')}
   wallBox(0,len,5.57,.14,'#929da0');
  }
- doors.forEach(doorFrame);
+ // The doors' slim jambs are modelled by the scene renderer.
  // Natural wood wall cladding between the five usable destinations.
  if(hall){
   // The original 20 x 17.1 metre entry is divided exactly in half.

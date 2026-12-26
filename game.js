@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=26';
-import {officeLayout} from './office-layout.js?v=26';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=27';
+import {officeLayout} from './office-layout.js?v=27';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -170,8 +170,8 @@ const isDoorOpen=(d,from=zone)=>openConnections.has(connectionKey(from,d.to));
 const doorYaw=d=>({front:0,back:Math.PI,left:-Math.PI/2,right:Math.PI/2})[d.side];
 const doorCenter=d=>new T.Vector3(X(d.x),0,Z(d.z));
 const doorOut=d=>new T.Vector3(Math.sin(doorYaw(d)),0,Math.cos(doorYaw(d)));
-const apertureWidth=(from,d)=>from==='dive'||d.to==='dive'?1.98:1.78;
-const apertureHeight=(from,d)=>from==='dive'||d.to==='dive'?4:2.8;
+const apertureWidth=(from,d)=>STANDARD_DOOR.width;
+const apertureHeight=(from,d)=>STANDARD_DOOR.height;
 function doorTransform(from,d){
  const back=OFFICE_DOORS[d.to].find(b=>b.to===from),angle=doorYaw(back)+Math.PI-doorYaw(d);
  return {back,angle,map(v){return v.clone().sub(doorCenter(d)).applyAxisAngle(new T.Vector3(0,1,0),angle).add(doorCenter(back))}};
@@ -315,40 +315,29 @@ function doorFinish(type){
  const mat=new T.MeshStandardMaterial({map,roughness:type==='bath'?.67:.30,metalness:type==='bath'?0:.07,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.08});doorFinishCache.set(type,mat);return mat;
 }
 function makeDoorVisual(d){
- const g=new T.Group();g.position.set(X(d.x),0,Z(d.z));g.rotation.y=d.side==='left'||d.side==='right'?Math.PI/2:0;g.userData.wall=d.side;if(apertureHeight(zone,d)<4)g.scale.y=.70;roomGroup.add(g);
- const bath=d.to==='room3'||zone==='room3',relax=d.to==='room4'||zone==='room4',dive=d.to==='dive'||zone==='dive';
+ const g=new T.Group();g.position.set(X(d.x),0,Z(d.z));g.rotation.y=d.side==='left'||d.side==='right'?Math.PI/2:0;g.userData.wall=d.side;roomGroup.add(g);
  const target=station(d.id,d.name,d.ax,d.az,null,'door',{d});
- const champagne=new T.MeshStandardMaterial({color:0xf4f1eb,metalness:0,roughness:.86}),lightMetal=new T.MeshStandardMaterial({color:0xb7b4ab,metalness:.15,roughness:.68});g.userData.ownedMat=champagne;
- const trim=(parent,w,h,dep,x,y,z,mat=champagne)=>{let o=box(w,h,dep,0xbba685,x,y,z,parent);o.material=mat;return o};
- // One generous full-height door, framed by fixed reeded-glass sidelights.
- // A warm flush architectural surround replaces the heavy industrial frames.
- const doorW=dive?1.98:1.78,half=doorW/2,jamb=1.46,sideW=jamb-half-.055;
- for(const side of [-1,1]){
-  trim(g,.065,4.0,.14,side*jamb,2,0);
-  trim(g,.045,4.0,.115,side*(half+.025),2,0);
-  const x=side*(half+.058+sideW/2);
-  const panel=box(sideW,3.83,.065,0xe2e4da,x,2.0,0,g);panel.material=new T.MeshStandardMaterial({color:0xf4f1eb,metalness:0,roughness:.91});panel.userData.doorMaterial=true;
-  trim(g,sideW,.055,.10,x,.085,0);trim(g,sideW,.055,.10,x,3.92,0);
- }
- trim(g,2.99,.075,.15,0,4.02,0);trim(g,2.95,.055,.13,0,.033,0);
- // A recessed, illuminated header integrated with the warm stone cladding.
- box(3.0,.22,.115,0xe4ded3,0,4.18,0,g);
- for(const face of [-1,1]){const strip=box(2.84,.022,.018,0xfff0d7,0,4.095,face*.08,g);strip.material=new T.MeshStandardMaterial({color:0xfff1dc,emissive:0xffe6bf,emissiveIntensity:.8,roughness:.4});strip.userData.doorMaterial=true}
+ const {width:doorW,height:doorH,openingHalf,openingTop}=STANDARD_DOOR,half=doorW/2;
+ const white=new T.MeshStandardMaterial({color:0xf4f1eb,metalness:0,roughness:.86}),metal=new T.MeshStandardMaterial({color:0x9ca4a7,metalness:.28,roughness:.48});g.userData.ownedMat=white;
+ const trim=(parent,w,h,dep,x,y,z)=>{let o=box(w,h,dep,0xf4f1eb,x,y,z,parent);o.material=white;return o};
+ // One slim rectangular jamb around a single solid leaf. The surrounding
+ // wall itself fills all space above and to the sides.
+ for(const side of [-1,1])trim(g,.073,openingTop,.26,side*(openingHalf-.0365),openingTop/2,0);
+ trim(g,openingHalf*2,.073,.26,0,openingTop-.0365,0);
+ trim(g,doorW,.018,.12,0,.009,0);
  const pivot=new T.Group();pivot.position.x=-half;g.add(pivot);const leaf=new T.Group();leaf.position.x=half;pivot.add(leaf);
- const panel=box(doorW-.095,3.84,.070,0xd4e1d8,0,2,0,leaf);panel.material=new T.MeshStandardMaterial({color:0xf8f7f3,transparent:false,opacity:1,roughness:.88,metalness:0,depthWrite:true,side:T.DoubleSide});panel.userData.doorMaterial=true;panel.userData.target=target;
- for(const side of [-1,1]){trim(leaf,.045,3.96,.102,side*(half-.027),2.0,0);trim(leaf,doorW,.047,.102,0,2+side*1.956,0)}
- // Champagne pull handle, long and slim with cylindrical mounting posts.
+ const panel=box(doorW-.025,doorH-.045,.075,0xf8f7f3,0,doorH/2,0,leaf);
+ panel.material=new T.MeshStandardMaterial({color:0xf8f7f3,transparent:false,opacity:1,roughness:.88,metalness:0,depthWrite:true,side:T.DoubleSide});
+ panel.userData.doorMaterial=true;panel.userData.target=target;
+ // Small brushed-metal lever handle, at a human-scale height.
  for(const face of [-1,1]){
-   const handleX=half-.22,handleY=1.85;
-   const handle=new T.Mesh(new T.CylinderGeometry(.032,.032,.91,16),lightMetal);handle.position.set(handleX,handleY,face*.135);leaf.add(handle);
-   for(const y of [handleY-.39,handleY+.39]){let post=new T.Mesh(new T.CylinderGeometry(.025,.025,.14,12),lightMetal);post.rotation.x=Math.PI/2;post.position.set(handleX,y,face*.079);leaf.add(post);}
-   if(bath){for(const k of [-1,1])trim(leaf,.018,3.66,.018,k*(half-.15),2,face*.043);}
-   else{const gloss=box(doorW-.16,.028,.008,0xe4eee9,0,3.46,face*.044,leaf);gloss.material=material(0xe4eee9)}
-   doorLettering(leaf,d.name.toUpperCase(),0,2.96,face*.046,doorW-.29,.38,face,target,true);
+  const hx=half-.14,hy=1.13;
+  let plate=new T.Mesh(new T.CylinderGeometry(.057,.057,.020,20),metal);plate.rotation.x=Math.PI/2;plate.position.set(hx,hy,face*.05);leaf.add(plate);plate.userData.target=target;
+  const stem=new T.Mesh(new T.CylinderGeometry(.023,.023,.09,14),metal);stem.rotation.x=Math.PI/2;stem.position.set(hx,hy,face*.092);leaf.add(stem);stem.userData.target=target;
+  const lever=new T.Mesh(new T.CylinderGeometry(.021,.021,.18,14),metal);lever.rotation.z=Math.PI/2;lever.position.set(hx-.073,hy,face*.131);leaf.add(lever);lever.userData.target=target;
+  doorLettering(leaf,d.name.toUpperCase(),0,1.96,face*.040,doorW-.21,.25,face,target,true);
  }
- g.userData.secondMat=lightMetal;doorVisuals.set(d.id,[{pivot,side:-1}]);makePortal(d,g);
- // High hallway lintel above a compact-height room doorway.
- if(zone==='hall'&&apertureHeight(zone,d)<4){const header=box(2.98,1.94,.19,0xe5ded2,0,5.08,0,g);header.userData.target=null;}
+ g.userData.secondMat=metal;doorVisuals.set(d.id,[{pivot,side:-1}]);makePortal(d,g);
 }
 
 function buildConferenceDoor(){
