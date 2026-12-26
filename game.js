@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=17';
-import {officeLayout} from './office-layout.js?v=17';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=18';
+import {officeLayout} from './office-layout.js?v=18';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -214,32 +214,57 @@ function mirror(x,y,z,w,h,angle=0,wall='back'){
  };
  return group;
 }
-function makeDoorVisual(d,decorative=false){
- const x=X(d.x),z=Z(d.z),rot=d.side==='left'||d.side==='right',g=new T.Group();g.position.set(x,0,z);g.rotation.y=rot?Math.PI/2:0;g.userData.wall=d.side;if(bounds().h<4)g.scale.y=.70;roomGroup.add(g);
- const wood=decorative?0x795b43:0xa48665,frame=0x41494d;
- const pivots=[],target=decorative?null:station(d.id,d.name,d.ax,d.az,null,'door',{d});
- if(decorative){for(const side of [-1,1])box(.16,4.18,.28,frame,side*1.52,2.09,0,g);box(3.19,.18,.28,frame,0,4.16,0,g);box(3.12,.13,.3,0x9a8b78,0,.065,0,g)}
+// Directly applied lettering in the door finish, without a dark floating badge.
+function doorLettering(parent,text,x,y,z,w,h,face,target,dark=true){
+ const cv=document.createElement('canvas');cv.width=1024;cv.height=Math.round(1024*h/w);const ctx=cv.getContext('2d');
+ ctx.font='650 '+Math.round(cv.height*.70)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=dark?'#394844':'#f8f2e7';ctx.fillText(text,512,cv.height*.52,cv.width*.94);
+ const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+ const m=new T.MeshStandardMaterial({map:tex,alphaTest:.16,roughness:.58,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:.13});
+ const mesh=new T.Mesh(new T.PlaneGeometry(w,h),m);mesh.position.set(x,y,z);mesh.rotation.y=face<0?Math.PI:0;mesh.userData.plaque=true;mesh.userData.target=target;parent.add(mesh);return mesh;
+}
+const doorFinishCache=new Map();
+function doorFinish(type){
+ if(doorFinishCache.has(type))return doorFinishCache.get(type);
+ const cv=document.createElement('canvas');cv.width=256;cv.height=1024;const g=cv.getContext('2d'),colors=type==='bath'?['#c8d2c8','#edf0e7','#becbc3']:type==='relax'?['#cfb9c9','#efe2e9','#c9b9c8']:type==='dive'?['#8faaa9','#dce9e5','#a0bcb7']:type==='reeded'?['#c2baa7','#e8e4d7','#b8c2bb']:['#a7bbb7','#e4ece6','#b7c9c4'];
+ const grad=g.createLinearGradient(0,0,256,1024);grad.addColorStop(0,colors[0]);grad.addColorStop(.46,colors[1]);grad.addColorStop(1,colors[2]);g.fillStyle=grad;g.fillRect(0,0,256,1024);
+ if(type==='reeded')for(let x=0;x<256;x+=12){g.fillStyle='rgba(255,255,255,.28)';g.fillRect(x,0,3,1024);g.fillStyle='rgba(97,100,92,.16)';g.fillRect(x+5,0,2,1024);}
+ else if(type!=='bath'){g.fillStyle='rgba(255,255,255,.16)';g.fillRect(24,12,8,1000);g.fillRect(38,12,2,1000);}
+ const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+ const mat=new T.MeshStandardMaterial({map,roughness:type==='bath'?.67:.30,metalness:type==='bath'?0:.07,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.08});doorFinishCache.set(type,mat);return mat;
+}
+function makeDoorVisual(d){
+ const g=new T.Group();g.position.set(X(d.x),0,Z(d.z));g.rotation.y=d.side==='left'||d.side==='right'?Math.PI/2:0;g.userData.wall=d.side;if(bounds().h<4)g.scale.y=.70;roomGroup.add(g);
+ const bath=d.to==='room3'||zone==='room3',relax=d.to==='room4'||zone==='room4',dive=d.to==='dive'||zone==='dive';
+ const target=station(d.id,d.name,d.ax,d.az,null,'door',{d});
+ const champagne=new T.MeshStandardMaterial({color:0xbba685,metalness:.40,roughness:.39}),lightMetal=new T.MeshStandardMaterial({color:0xe1cba5,metalness:.48,roughness:.31});g.userData.ownedMat=champagne;
+ const trim=(parent,w,h,dep,x,y,z,mat=champagne)=>{let o=box(w,h,dep,0xbba685,x,y,z,parent);o.material=mat;return o};
+ // One generous full-height door, framed by fixed reeded-glass sidelights.
+ // A warm flush architectural surround replaces the heavy industrial frames.
+ const doorW=dive?1.98:1.78,half=doorW/2,jamb=1.46,sideW=jamb-half-.055;
  for(const side of [-1,1]){
-  let pivot=new T.Group();pivot.position.x=side*1.42;g.add(pivot);let leaf=new T.Group();leaf.position.x=-side*.71;pivot.add(leaf);
-  // Timber stiles and a frosted glazing insert for separate rooms.
-  for(const k of [-1,1])box(.115,4,.13,frame,k*.632,2,0,leaf);
-  for(const y of [.055,3.945])box(1.38,.11,.13,frame,0,y,0,leaf);
-  const solid=decorative||d.to==='room3'||zone==='room3';
-  const insert=box(1.15,3.78,.075,solid?wood:0x8da5ac,0,2,0,leaf);
-  if(solid){insert.material=new T.MeshStandardMaterial({color:wood,map:materialTexture('wood'),roughness:.55});insert.userData.doorMaterial=true}
-  else{
-   insert.material=new T.MeshStandardMaterial({color:0x8fa7af,roughness:.31,metalness:.18});insert.userData.doorMaterial=true;
-   box(1.15,1.58,.079,0xadc2c6,0,2.10,0,leaf);
-   for(const face of [-1,1]){box(1.10,.035,.008,0xc0cdd0,0,3.55,face*.045,leaf);box(1.10,.015,.008,0xc0cdd0,0,3.47,face*.045,leaf)}
-  }
-  for(const face of [-1,1]){
-   const handle=box(.055,.60,.065,0x89949a,-side*.48,1.90,face*.13,leaf);
-   box(.065,.055,.15,0x717c82,-side*.48,1.64,face*.085,leaf);box(.065,.055,.15,0x717c82,-side*.48,2.16,face*.085,leaf);
-   if(side===-1)plaque(leaf,decorative?'INGRESSO PRINCIPALE':d.name.toUpperCase(),0,3.15,face*.063,1.08,.27,face,target);
-  }
-  pivots.push({pivot,side});
+  trim(g,.065,4.0,.14,side*jamb,2,0);
+  trim(g,.045,4.0,.115,side*(half+.025),2,0);
+  const x=side*(half+.058+sideW/2);
+  const panel=box(sideW,3.83,.065,0xe2e4da,x,2.0,0,g);panel.material=doorFinish(bath?'bath':'reeded');
+  trim(g,sideW,.055,.10,x,.085,0);trim(g,sideW,.055,.10,x,3.92,0);
  }
- if(!decorative)doorVisuals.set(d.id,pivots);
+ trim(g,2.99,.075,.15,0,4.02,0);trim(g,2.95,.055,.13,0,.033,0);
+ // A recessed, illuminated header integrated with the warm stone cladding.
+ box(3.0,.22,.115,0xe4ded3,0,4.18,0,g);
+ for(const face of [-1,1]){const strip=box(2.84,.022,.018,0xfff0d7,0,4.095,face*.08,g);strip.material=new T.MeshStandardMaterial({color:0xfff1dc,emissive:0xffe6bf,emissiveIntensity:.8,roughness:.4});strip.userData.doorMaterial=true}
+ const pivot=new T.Group();pivot.position.x=-half;g.add(pivot);const leaf=new T.Group();leaf.position.x=half;pivot.add(leaf);
+ const panel=box(doorW-.095,3.84,.070,0xd4e1d8,0,2,0,leaf);panel.material=doorFinish(bath?'bath':relax?'relax':dive?'dive':'office');panel.userData.target=target;
+ for(const side of [-1,1]){trim(leaf,.045,3.96,.102,side*(half-.027),2.0,0);trim(leaf,doorW,.047,.102,0,2+side*1.956,0)}
+ // Champagne pull handle, long and slim with cylindrical mounting posts.
+ for(const face of [-1,1]){
+   const handleX=half-.22,handleY=1.85;
+   const handle=new T.Mesh(new T.CylinderGeometry(.032,.032,.91,16),lightMetal);handle.position.set(handleX,handleY,face*.135);leaf.add(handle);
+   for(const y of [handleY-.39,handleY+.39]){let post=new T.Mesh(new T.CylinderGeometry(.025,.025,.14,12),lightMetal);post.rotation.x=Math.PI/2;post.position.set(handleX,y,face*.079);leaf.add(post);}
+   if(bath){for(const k of [-1,1])trim(leaf,.018,3.66,.018,k*(half-.15),2,face*.043);}
+   else{const gloss=box(doorW-.16,.028,.008,0xe4eee9,0,3.46,face*.044,leaf);gloss.material=material(0xe4eee9)}
+   doorLettering(leaf,d.name.toUpperCase(),0,2.96,face*.046,doorW-.29,.38,face,target,true);
+ }
+ g.userData.secondMat=lightMetal;doorVisuals.set(d.id,[{pivot,side:-1}]);
 }
 
 function buildConferenceDoor(){
@@ -251,7 +276,7 @@ function buildConferenceDoor(){
   const pane=new T.Mesh(geo(1.23,3.84,.028),new T.MeshStandardMaterial({color:0xb8dbe8,transparent:true,opacity:.13,depthWrite:false,roughness:.22,side:T.DoubleSide}));pane.position.y=2.0;leaf.add(pane);
   for(const x of [-.65,.65])box(.065,4.0,.085,black,x,2.0,0,leaf);
   for(const y of [.05,3.95])box(1.35,.075,.085,black,0,y,0,leaf);
-  for(const z of [-.10,.10]){box(.045,.65,.065,0x89969d,-side*.50,1.85,z,leaf);if(side===-1)plaque(leaf,'SALA CONVEGNI',0,3.12,z*.45,1.15,.25,Math.sign(z),z<0?q:outside);}
+  for(const z of [-.10,.10]){box(.040,.82,.055,0xc0ad8e,-side*.50,1.85,z,leaf);if(side===-1){const name=box(1.15,.34,.018,0xe4e9e3,0,3.12,z*.42,leaf);name.material=doorFinish('office');doorLettering(leaf,'SALA CONVEGNI',0,3.12,z*.61,1.08,.29,Math.sign(z),z<0?q:outside,true);}}
   hinges.push({pivot,side});
  }
  conferenceDoor=hinges;conferenceOpen=false;conferenceAngle=0;
@@ -265,7 +290,7 @@ function toggleConference(){
  if(conferenceOpen)obs=obs.filter(o=>o!==conferenceBlock);else if(!obs.includes(conferenceBlock))obs.push(conferenceBlock);
 }
 function buildRoom(){
- s.remove(roomGroup);roomGroup.traverse(o=>{if(o.isSprite){o.material.map.dispose();o.material.dispose()}if(o.userData.office)o.geometry.dispose();if(o.userData.plaque){o.material.map.dispose();o.material.dispose();o.geometry.dispose()}if(o.userData.doorMaterial)o.material.dispose();if(o.userData.ownedMat)o.userData.ownedMat.dispose();if(o.userData.mirrorTarget){o.userData.mirrorTarget.dispose();o.geometry.dispose();o.material.dispose()}});
+ s.remove(roomGroup);roomGroup.traverse(o=>{if(o.isSprite){o.material.map.dispose();o.material.dispose()}if(o.userData.office)o.geometry.dispose();if(o.userData.plaque){o.material.map.dispose();o.material.dispose();o.geometry.dispose()}if(o.userData.doorMaterial)o.material.dispose();if(o.userData.ownedMat)o.userData.ownedMat.dispose();if(o.userData.secondMat)o.userData.secondMat.dispose();if(o.userData.mirrorTarget){o.userData.mirrorTarget.dispose();o.geometry.dispose();o.material.dispose()}});
  roomGroup=new T.Group();s.add(roomGroup);targets=[];doorVisuals.clear();conferenceDoor=null;conferenceBlock=null;floor();
  const layout=officeLayout(zone,R);obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);makeOfficeMesh(layout.roof,false,false,true);makeOfficeMesh(layout.glass,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);if(zone!=='room3')cityExterior();
  for(const d of OFFICE_DOORS[zone])makeDoorVisual(d);
@@ -356,7 +381,7 @@ addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys={};keyYaw=null;resetJoy()}});
 $('near').onclick=()=>seated?stand():use(near);
-const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();function tapWorld(e){if(modal||pendingDoor)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1),c);let hits=ray.intersectObjects(roomGroup.children,true);for(const hit of hits){const o=hit.object;if(!o.visible||o.material?.transparent||o.userData.city)continue;let visible=true;for(let p=o.parent;p;p=p.parent)if(!p.visible)visible=false;if(!visible)continue;if(o.userData.plaque&&o.userData.target){go(o.userData.target);return}break}if(ray.ray.intersectPlane(plane,point)&&Math.abs(point.x)<bounds().x&&Math.abs(point.z)<bounds().z){let q=targets.filter(t=>Math.hypot(t.x-point.x,t.z-point.z)<.8).sort((a,b)=>Math.hypot(a.x-point.x,a.z-point.z)-Math.hypot(b.x-point.x,b.z-point.z))[0];if(q)go(q);else if(valid(point.x,point.z))go({x:point.x,z:point.z,type:'walk'})}};
+const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();function tapWorld(e){if(modal||pendingDoor)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1),c);let hits=ray.intersectObjects(roomGroup.children,true);for(const hit of hits){const o=hit.object;if(!o.visible||o.material?.transparent||o.userData.city)continue;let visible=true;for(let p=o.parent;p;p=p.parent)if(!p.visible)visible=false;if(!visible)continue;if(o.userData.target&&(o.userData.plaque||o.userData.target.type==='door')){go(o.userData.target);return}break}if(ray.ray.intersectPlane(plane,point)&&Math.abs(point.x)<bounds().x&&Math.abs(point.z)<bounds().z){let q=targets.filter(t=>Math.hypot(t.x-point.x,t.z-point.z)<.8).sort((a,b)=>Math.hypot(a.x-point.x,a.z-point.z)-Math.hypot(b.x-point.x,b.z-point.z))[0];if(q)go(q);else if(valid(point.x,point.z))go({x:point.x,z:point.z,type:'walk'})}};
 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.

@@ -1,4 +1,4 @@
-import {OFFICE_DOORS, ROOM_SIZES} from './data.js?v=17';
+import {OFFICE_DOORS, ROOM_SIZES} from './data.js?v=18';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0;
@@ -195,9 +195,9 @@ function doorPoint(d,u,y,depth=0){
  return[d.x-depth,y,d.z+u];
 }
 function doorFrame(d){
- let c='#69777f',a=doorPoint(d,0,2.03,.05),w=d.side==='front'||d.side==='back'?3.06:.20,dep=d.side==='front'||d.side==='back'?.20:3.06;
+ let c='#c8b79c',a=doorPoint(d,0,2.03,.05),w=d.side==='front'||d.side==='back'?3.06:.20,dep=d.side==='front'||d.side==='back'?.20:3.06;
  for(let k of [-1,1]){let q=doorPoint(d,k*1.48,2.03,.05);box(...q,d.side==='front'||d.side==='back'?.12:.20,4.08,d.side==='front'||d.side==='back'?.20:.12,c)}
- box(...doorPoint(d,0,4.09,.05),w,.14,dep,c);box(...doorPoint(d,0,4.42,.09),w,.40,dep,'#47565c');
+ box(...doorPoint(d,0,4.09,.05),w,.14,dep,c);box(...doorPoint(d,0,4.42,.09),w,.40,dep,'#e5ded2');
 }
 function payrollDesk(){shadowPoints.push({x:10,z:1.62,rx:1.8,rz:1});box(10,.46,1.50,3.6,.91,1.45,'#737d80');box(10,.98,1.50,3.8,.16,1.62,'#b28a64',1);box(10,.59,2.25,2.96,.49,.025,'#a3aaa9');box(10,.62,2.27,2.68,.016,.018,'#677175');cylinder(10,1.10,1.55,.62,.65,.16,'#b2b6b5');cylinder(10,1.21,1.55,.48,.53,.16,'#282e33');ellipse(10,1.38,1.55,.47,.22,.47,'#e63539',3,28,12);obstacle(10,1.50,3.8,1.6)}
 function compactRoom(zone){
@@ -310,7 +310,7 @@ function buildOtherRoom(zone){
   // Stone plinth and stepped timber cladding welcome visitors.
   box(5,.024,16.35,4.55,.035,1.45,'#e0d9ce',7);
   // Wall-mounted frames and slim console for a clean corridor.
-  for(const z of [4.55,8.55,12.55]){box(.065,2.83,z,.07,5.45,.95,'#b18c69',1);for(const k of [-.30,0,.30])box(.105,2.83,z+k,.016,5.39,.018,'#80684f');}
+  for(const z of [4.55,8.55,12.55]){box(.065,2.83,z,.07,5.45,.95,'#c7ab8c',1);for(let k=-.40;k<=.41;k+=.10)box(.105,2.83,z+k,.025,5.39,.047,'#b69a7c',1);}
   const frame='#333a3f',glass='#b2d8ec',left=0,right=17.1,doorLo=7.15,doorHi=9.95;
   // Actual glass barrier with a 2.8 m opening, black jambs, overhead track.
   box(10,5.55,8.55,.16,.22,17.1,frame);
