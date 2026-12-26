@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS} from './data.js?v=12';
-import {officeLayout} from './office-layout.js?v=12';
+import {officeLayout} from './office-layout.js?v=13';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -73,13 +73,13 @@ function contactShadows(points){
  if(!contactMaterial){const cv=document.createElement('canvas');cv.width=cv.height=128;let g=cv.getContext('2d'),grad=g.createRadialGradient(64,64,3,64,64,64);grad.addColorStop(0,'rgba(39,26,21,.29)');grad.addColorStop(.45,'rgba(39,26,21,.18)');grad.addColorStop(1,'rgba(39,26,21,0)');g.fillStyle=grad;g.fillRect(0,0,128,128);contactMaterial=new T.MeshBasicMaterial({map:new T.CanvasTexture(cv),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,opacity:.88});contactGeometry=new T.PlaneGeometry(2,2)}
  const mesh=new T.InstancedMesh(contactGeometry,contactMaterial,points.length),o=new T.Object3D();o.rotation.x=-Math.PI/2;for(let i=0;i<points.length;i++){const q=points[i];o.position.set(X(q.x),.038,Z(q.z));o.scale.set(q.rx*1.35,q.rz*1.35,1);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)}roomGroup.add(mesh)
 }
-function makeOfficeMesh(raw, glass=false, keepFloor=false){
+function makeOfficeMesh(raw, glass=false, keepFloor=false, roof=false){
  const batches=new Map(),tmp=new T.Color();
  for(let i=0;i<raw.length;i+=30){
   const m=raw[i+9];if(m===9&&!keepFloor)continue;
   const materialKey=glass?'glass'+m:m===3?'light':m===4?'screen':m===2||m===7?'fabric':m===1?'wood':'solid';
   const xs=[raw[i],raw[i+10],raw[i+20]],ys=[raw[i+1],raw[i+11],raw[i+21]],zs=[raw[i+2],raw[i+12],raw[i+22]];
-  let wall='';if(!keepFloor&&Math.max(...ys)>.08){if(Math.max(...xs)<.46)wall='left';else if(Math.min(...xs)>19.54)wall='right';else if(Math.max(...zs)<.46)wall='back';else if(Math.min(...zs)>16.64)wall='front'}
+  let wall='';if(!keepFloor&&!roof&&Math.max(...ys)>.08){if(Math.max(...xs)<.46)wall='left';else if(Math.min(...xs)>19.54)wall='right';else if(Math.max(...zs)<.46)wall='back';else if(Math.min(...zs)>16.64)wall='front'}
   const key=materialKey+'|'+wall;
   let v=batches.get(key);if(!v)batches.set(key,v={pos:[],norm:[],col:[],uv:[],materialKey,wall});
   const ax=raw[i+10]-raw[i],ay=raw[i+11]-raw[i+1],az=raw[i+12]-raw[i+2],bx=raw[i+20]-raw[i],by=raw[i+21]-raw[i+1],bz=raw[i+22]-raw[i+2];
@@ -92,7 +92,7 @@ function makeOfficeMesh(raw, glass=false, keepFloor=false){
  }
  for(const [,v] of batches){if(!v.pos.length)continue;const key=v.materialKey;const geometry=new T.BufferGeometry();for(const [name,arr] of [['position',v.pos],['normal',v.norm],['color',v.col]])geometry.setAttribute(name,new T.Float32BufferAttribute(arr,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(v.uv,2));
   if(!officeMaterials.has(key)){const transparent=key.startsWith('glass'),mapped=key==='wood'||key==='fabric',map=mapped?materialTexture(key):null;officeMaterials.set(key,new T.MeshStandardMaterial({vertexColors:true,map,bumpMap:map,bumpScale:key==='wood'?.015:.005,roughness:key==='screen'?.25:key==='wood'?.63:key==='fabric'?.96:.74,emissive:key==='light'?0xb8b3a5:key==='screen'?0x21384b:0,emissiveIntensity:key==='light'?.32:.18,transparent,opacity:transparent?(key==='glass10'?.095:key==='glass11'?.14:key==='glass6'?.42:.19):1,depthWrite:!transparent,side:transparent?T.DoubleSide:T.FrontSide}));}
-  const mesh=new T.Mesh(geometry,officeMaterials.get(key));mesh.castShadow=!glass;mesh.receiveShadow=!glass;mesh.userData.office=true;mesh.userData.wall=v.wall;mesh.userData.corridor=keepFloor;roomGroup.add(mesh);
+  const mesh=new T.Mesh(geometry,officeMaterials.get(key));mesh.castShadow=!glass&&!roof;mesh.receiveShadow=!glass&&!roof;mesh.userData.office=true;mesh.userData.wall=v.wall;mesh.userData.corridor=keepFloor;mesh.userData.roof=roof;roomGroup.add(mesh);
  }
 }
 function station(id,name,x,z,spot,type,extra={}){
@@ -165,7 +165,7 @@ function makeDoorVisual(d,decorative=false){
 function buildRoom(){
  s.remove(roomGroup);roomGroup.traverse(o=>{if(o.isSprite){o.material.map.dispose();o.material.dispose()}if(o.userData.office)o.geometry.dispose()});
  roomGroup=new T.Group();s.add(roomGroup);targets=[];doorVisuals.clear();floor();
- const layout=officeLayout(zone,R);obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);makeOfficeMesh(layout.glass,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);if(zone!=='hall'&&zone!=='room3')cityExterior();
+ const layout=officeLayout(zone,R);obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);makeOfficeMesh(layout.roof,false,false,true);makeOfficeMesh(layout.glass,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);if(zone!=='hall'&&zone!=='room3')cityExterior();
  for(const d of OFFICE_DOORS[zone])makeDoorVisual(d);
  if(zone==='hall')makeDoorVisual({id:'main-entrance',name:'Ingresso principale',x:10,z:17.0,side:'front'},true);
  const seats=(id,name,x,z)=>station(id,name,x,z+.86,null,'seat',{sx:X(x),sz:Z(z),heading:0});
@@ -252,7 +252,7 @@ function updateWallCutaway(){
   right:c.position.x>9.85||(c.position.x>9.15&&fx<.1),
   back:c.position.z<-8.40||(c.position.z<-7.70&&fz>-.1),
   front:c.position.z>8.40||(c.position.z>7.70&&fz<.1)};
- for(const o of roomGroup.children){if(o.userData.wall)o.visible=o.isSprite&&!o.userData.decorative&&!o.userData.hallSign?o.visible&&!hidden[o.userData.wall]:!hidden[o.userData.wall];if(o.userData.corridor)o.visible=!(hidden.right||hidden.front);if(o.userData.city)o.visible=cameraZoom>=DEFAULT_ZOOM&&Math.abs(c.position.x)<10.1&&Math.abs(c.position.z)<8.7}
+ for(const o of roomGroup.children){if(o.userData.wall)o.visible=o.isSprite&&!o.userData.decorative&&!o.userData.hallSign?o.visible&&!hidden[o.userData.wall]:!hidden[o.userData.wall];if(o.userData.corridor)o.visible=!(hidden.right||hidden.front);if(o.userData.city)o.visible=cameraZoom>=DEFAULT_ZOOM&&Math.abs(c.position.x)<10.1&&Math.abs(c.position.z)<8.7;if(o.userData.roof)o.visible=cameraZoom>=DEFAULT_ZOOM&&c.position.y<5.55&&Math.abs(c.position.x)<9.95&&Math.abs(c.position.z)<8.5}
 }
 function avatarViewOpacity(opacity){
  if(a.userData.cameraOpacity===opacity)return;a.userData.cameraOpacity=opacity;
@@ -289,7 +289,7 @@ function followCamera(dt,immediate=false){
  // The pitch is always oblique, never a bird's-eye angle. Retracting
  // the boom lowers the camera, with closer zooms near eye height.
  const pitch=T.MathUtils.degToRad(T.MathUtils.lerp(26,3.5,smooth));
- let closeY=targetH+Math.tan(pitch)*Math.max(.3,Math.hypot(targetX-closeX,targetZ-closeZ));
+ let closeY=Math.min(5.34,targetH+Math.tan(pitch)*Math.max(.3,Math.hypot(targetX-closeX,targetZ-closeZ)));
  let lens=T.MathUtils.lerp(.62,1.02,smooth);
  lens=Math.max(.51,lens*Math.sqrt(Math.min(1,Math.max(.2,d)/desired)));
  const t=T.MathUtils.clamp((OVERVIEW_START-cameraZoom)/(OVERVIEW_START-MIN_ZOOM),0,1);

@@ -263,5 +263,5 @@ function buildOtherRoom(zone){
 
 export function officeLayout(zone, roles){
  if(zone==='dive')buildRoom(roles);else buildOtherRoom(zone);
- return {solid:data.slice(0,roofStart*10).concat(data.slice(roofEnd*10)),glass:glassData,corridor:corridorData,obstacles,shadowPoints};
+ return {solid:data.slice(0,roofStart*10).concat(data.slice(roofEnd*10)),roof:data.slice(roofStart*10,roofEnd*10),glass:glassData,corridor:corridorData,obstacles,shadowPoints};
 }
