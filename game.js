@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=25';
-import {officeLayout} from './office-layout.js?v=25';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=26';
+import {officeLayout} from './office-layout.js?v=26';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -348,7 +348,7 @@ function makeDoorVisual(d){
  }
  g.userData.secondMat=lightMetal;doorVisuals.set(d.id,[{pivot,side:-1}]);makePortal(d,g);
  // High hallway lintel above a compact-height room doorway.
- if(bounds().h>4&&apertureHeight(zone,d)<4){const header=box(2.98,1.94,.19,0xe5ded2,0,5.08,0,g);header.userData.target=null;}
+ if(zone==='hall'&&apertureHeight(zone,d)<4){const header=box(2.98,1.94,.19,0xe5ded2,0,5.08,0,g);header.userData.target=null;}
 }
 
 function buildConferenceDoor(){

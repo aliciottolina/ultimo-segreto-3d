@@ -1,4 +1,4 @@
-import {OFFICE_DOORS, ROOM_SIZES} from './data.js?v=25';
+import {OFFICE_DOORS, ROOM_SIZES} from './data.js?v=26';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0;
@@ -273,7 +273,7 @@ function compactRoom(zone){
  const [w,d,h]=ROOM_SIZES[zone],l=10-w/2,r=10+w/2,b=8.55-d/2,f=8.55+d/2,door=OFFICE_DOORS[zone][0];
  const wall='#e5e2dc',trim='#757f80',wood='#c7a582',champagne='#b9a17c',bath=zone==='room3',relax=zone==='room4';
  box(10,-.18,8.55,w+.24,.35,d+.24,'#667073');box(10,-.02,8.55,w,.045,d,'#c7ab8b',9);
- // Full-sized furniture, inward walls and a lower ceiling.
+ // Full-sized furniture, inward walls and the shared ceiling height.
  for(const x of [l-.10,r+.10]){box(x,h/2,8.55,.20,h,d,wall);box(x+(x<10?.11:-.11),.10,8.55,.035,.20,d,trim)}
  for(const [a,c] of [[l,8.51],[11.49,r]])box((a+c)/2,h/2,f+.10,c-a,h,.20,wall);
  box(10,(h+2.88)/2,f+.10,2.98,h-2.88,.20,wall);
@@ -289,7 +289,7 @@ function compactRoom(zone){
   const n=Math.ceil((hi-lo)/2.05);
   for(let i=0;i<=n;i++)box(lo+(hi-lo)*i/n,(y0+y1)/2,b+.02,.075,y1-y0,.14,'#525e63');
   for(let i=0;i<n;i++){let a=lo+(hi-lo)*i/n+.04,c=lo+(hi-lo)*(i+1)/n-.04,save=data;data=glassData;quad([a,y0,b],[c,y0,b],[c,y1,b],[a,y1,b],'#b4d7e8',10,[0,0,1]);data=save;}
-  box(10,y0,b+.02,hi-lo,.07,.15,trim);box(10,y1,b+.02,hi-lo,.07,.15,trim);
+  box(10,y0,b+.02,hi-lo,.07,.15,trim);box(10,y1,b+.02,hi-lo,.07,.15,trim);box(10,2.85,b+.02,hi-lo,.055,.12,trim);
  }
  function cabinet(x,z,width,col='#bdc9c4'){
   box(x,.49,z,width,.90,.63,col);box(x,.97,z,width+.05,.08,.69,wood,1);for(let i=0;i<3;i++){let xx=x-width/2+(i+.5)*width/3;box(xx,.51,z+.33,width/3-.045,.79,.035,col);box(xx,.73,z+.36,.18,.025,.025,champagne)}obstacle(x,z,width,.69);
@@ -336,9 +336,9 @@ function compactRoom(zone){
   coffee(12.95,10.83);cabinet(6.35,10.85,2.1,'#c4c6b8');shelving(10,4.66,1.9);pot(5.35,5.10,.75);pot(14.65,5.05,.78);pot(5.45,12.0,.83);pot(14.60,12.05,.78);
   box(5.04,2.03,8.73,.09,.94,1.84,'#bdad96');box(5.10,2.03,8.73,.035,.79,1.69,'#d8c6b9');box(5.13,2.14,8.45,.009,.38,.57,'#879d91');
  }
- // Lower suspended ceiling with minimal LED strips.
+ // Suspended ceiling at the same elevation as the entrance, with LED strips.
  roofStart=data.length/10;
- box(10,h+.06,8.55,w+.16,.12,d+.16,'#e2e0db');
+ box(10,h+.08,8.55,w+.16,.12,d+.16,'#e2e0db');
  for(let z=b+1.35;z<f-.65;z+=2.75){box(10,h-.045,z,w*.55,.07,.20,'#707a7b');box(10,h-.09,z,w*.53,.035,.12,'#fff7e6',3);}
  roofEnd=data.length/10;
 }
