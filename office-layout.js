@@ -1,4 +1,4 @@
-import {OFFICE_DOORS, ROOM_SIZES} from './data.js?v=24';
+import {OFFICE_DOORS, ROOM_SIZES} from './data.js?v=25';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0;
@@ -195,7 +195,7 @@ function doorPoint(d,u,y,depth=0){
  return[d.x-depth,y,d.z+u];
 }
 function doorFrame(d){
- let c='#c8b79c',a=doorPoint(d,0,2.03,.05),w=d.side==='front'||d.side==='back'?3.06:.20,dep=d.side==='front'||d.side==='back'?.20:3.06;
+ let c='#f3f1ec',a=doorPoint(d,0,2.03,.05),w=d.side==='front'||d.side==='back'?3.06:.20,dep=d.side==='front'||d.side==='back'?.20:3.06;
  for(let k of [-1,1]){let q=doorPoint(d,k*1.48,2.03,.05);box(...q,d.side==='front'||d.side==='back'?.12:.20,4.08,d.side==='front'||d.side==='back'?.20:.12,c)}
  box(...doorPoint(d,0,4.09,.05),w,.14,dep,c);box(...doorPoint(d,0,4.42,.09),w,.40,dep,'#e5ded2');
 }

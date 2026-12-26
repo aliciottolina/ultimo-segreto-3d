@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=24';
-import {officeLayout} from './office-layout.js?v=24';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=25';
+import {officeLayout} from './office-layout.js?v=25';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -219,7 +219,7 @@ function renderPortals(){
   const delta=doorCenter(p.d).add(new T.Vector3(0,1.5,0)).sub(c.position);
   const ahead=delta.dot(view),proj=doorCenter(p.d).add(new T.Vector3(0,1.4,0)).project(c);
   const near=doorCoordinates(p.d,a.position.x,a.position.z);
-  const show=(p.d.to!=='room3'&&zone!=='room3'||isDoorOpen(p.d))&&doorVisuals.get(p.d.id)?.[0]?.pivot.parent.visible&&ahead>-.15&&Math.abs(proj.x)<2.1&&Math.abs(proj.y)<2.1&&near.depth<.4&&delta.length()<23;
+  const show=isDoorOpen(p.d)&&doorVisuals.get(p.d.id)?.[0]?.pivot.parent.visible&&ahead>-.15&&Math.abs(proj.x)<2.1&&Math.abs(proj.y)<2.1&&near.depth<.4&&delta.length()<23;
   p.mesh.visible=show&&!!p.rt;
   if(show)candidates.push({p,dist:delta.length()});
  }
@@ -261,9 +261,9 @@ function mainEntrance(){
  // An architectural champagne-bronze portal with actual glazed leaves and sidelights.
  for(const side of [-1,1]){rail(.16,4.15,.30,side*2.28,2.07,0);rail(.085,4.0,.13,side*1.50,2,0);}
  rail(4.64,.18,.32,0,4.08,0);rail(4.60,.075,.28,0,.045,0);
- const glazing=new T.MeshStandardMaterial({color:0xd9ebef,transparent:true,opacity:.13,depthWrite:false,roughness:.40,metalness:0,side:T.DoubleSide});
+ const glazing=new T.MeshStandardMaterial({color:0xf8f7f3,transparent:false,opacity:1,depthWrite:true,roughness:.88,metalness:0,side:T.DoubleSide});
  for(const [x,w] of [[-1.89,.65],[-.75,1.37],[.75,1.37],[1.89,.65]]){
-  let pane=new T.Mesh(geo(w,3.83,.028),glazing);pane.position.set(x,2.0,0);g.add(pane);for(let z of [-.04,.04]){rail(w,.035,.02,x,3.53,z);rail(w,.012,.02,x,3.44,z)}
+  let pane=new T.Mesh(geo(w,3.83,.028),glazing);pane.position.set(x,2.0,0);pane.userData.entranceLeaf=true;g.add(pane);for(let z of [-.04,.04]){rail(w,.035,.02,x,3.53,z);rail(w,.012,.02,x,3.44,z)}
  }
  for(const side of [-1,1]){rail(.075,3.98,.11,side*.075,2,0);rail(1.43,.065,.09,side*.75,.10,0);rail(1.43,.065,.09,side*.75,3.96,0);for(const face of [-1,1]){rail(.055,.91,.065,side*.28,1.95,face*.145);for(const y of [1.53,2.37])rail(.055,.055,.15,side*.28,y,face*.083)}}
  // Backlit stone surround and a fixed elegant plaque on the header.
@@ -335,7 +335,7 @@ function makeDoorVisual(d){
  box(3.0,.22,.115,0xe4ded3,0,4.18,0,g);
  for(const face of [-1,1]){const strip=box(2.84,.022,.018,0xfff0d7,0,4.095,face*.08,g);strip.material=new T.MeshStandardMaterial({color:0xfff1dc,emissive:0xffe6bf,emissiveIntensity:.8,roughness:.4});strip.userData.doorMaterial=true}
  const pivot=new T.Group();pivot.position.x=-half;g.add(pivot);const leaf=new T.Group();leaf.position.x=half;pivot.add(leaf);
- const panel=box(doorW-.095,3.84,.070,0xd4e1d8,0,2,0,leaf);panel.material=new T.MeshStandardMaterial({color:bath?0xf8f5ef:0xd9ebef,transparent:!bath,opacity:bath?1:.10,roughness:bath?.90:.40,metalness:0,depthWrite:bath,side:T.DoubleSide});panel.userData.doorMaterial=true;panel.userData.target=target;
+ const panel=box(doorW-.095,3.84,.070,0xd4e1d8,0,2,0,leaf);panel.material=new T.MeshStandardMaterial({color:0xf8f7f3,transparent:false,opacity:1,roughness:.88,metalness:0,depthWrite:true,side:T.DoubleSide});panel.userData.doorMaterial=true;panel.userData.target=target;
  for(const side of [-1,1]){trim(leaf,.045,3.96,.102,side*(half-.027),2.0,0);trim(leaf,doorW,.047,.102,0,2+side*1.956,0)}
  // Champagne pull handle, long and slim with cylindrical mounting posts.
  for(const face of [-1,1]){
