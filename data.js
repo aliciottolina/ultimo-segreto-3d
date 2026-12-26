@@ -11,11 +11,11 @@ const OFFICE_ZONES={dive:'UFFICIO DIVE',hall:'INGRESSO',carla:'UFFICIO CARLA',bo
 const OFFICE_DOORS={
  dive:[{id:'door-hall',to:'hall',name:'Ingresso',x:10,z:17.1,side:'front',ax:10,az:15.8}],
  hall:[
-  {id:'door-dive',to:'dive',name:'Ufficio Dive',x:3.6,z:0,side:'back',ax:3.6,az:1.55},
-  {id:'door-boss',to:'boss',name:'Ufficio Pau',x:10,z:0,side:'back',ax:10,az:1.55},
-  {id:'door-carla',to:'carla',name:'Ufficio Carla',x:16.4,z:0,side:'back',ax:16.4,az:1.55},
-  {id:'door-room3',to:'room3',name:'Bagno',x:0,z:8.5,side:'left',ax:1.55,az:8.5},
-  {id:'door-room4',to:'room4',name:'Stanza relax',x:20,z:8.5,side:'right',ax:18.45,az:8.5}
+  {id:'door-dive',to:'dive',name:'Ufficio Dive',x:0,z:2.55,side:'left',ax:1.55,az:2.55},
+  {id:'door-boss',to:'boss',name:'Ufficio Pau',x:0,z:6.55,side:'left',ax:1.55,az:6.55},
+  {id:'door-carla',to:'carla',name:'Ufficio Carla',x:0,z:10.55,side:'left',ax:1.55,az:10.55},
+  {id:'door-room3',to:'room3',name:'Bagno',x:0,z:14.55,side:'left',ax:1.55,az:14.55},
+  {id:'door-room4',to:'room4',name:'Stanza relax',x:5,z:0,side:'back',ax:5,az:1.55}
  ],
 };
 for(const z of ['carla','boss','room3','room4'])OFFICE_DOORS[z]=[{id:'door-hall',to:'hall',name:'Ingresso',x:10,z:17.1,side:'front',ax:10,az:15.8}];

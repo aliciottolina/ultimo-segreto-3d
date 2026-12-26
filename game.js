@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS} from './data.js?v=12';
-import {officeLayout} from './office-layout.js?v=13';
+import {R, OFFICE_ZONES, OFFICE_DOORS} from './data.js?v=15';
+import {officeLayout} from './office-layout.js?v=15';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -31,7 +31,7 @@ function resizeSigns(){
  const point=new T.Vector3(),worldPerPixel=2*Math.tan(T.MathUtils.degToRad(c.fov/2))/(Math.max(1,innerHeight)*c.zoom);
  for(const o of roomGroup.children){if(!o.isSprite||!o.userData.persistentSign&&!o.userData.decorative)continue;
   point.copy(o.position).applyMatrix4(c.matrixWorldInverse);if(point.z>=0)continue;
-  const door=o.userData.decorative||o.userData.target?.type==='door',pixels=door?29:25;
+  const door=o.userData.decorative||['door','conference'].includes(o.userData.target?.type),pixels=door?29:25;
   const height=T.MathUtils.clamp(-point.z*worldPerPixel*pixels,door?.46:.34,door?1.15:.83);
   o.scale.set(height*o.userData.labelAspect,height,1);
  }
@@ -135,9 +135,9 @@ function cityExterior(){
   const palette=[0x8e9ba8,0x9ca8af,0xb7b5ae,0x8398ad,0xb6b8bf,0x9e9b97];
   // Streets divide the surrounding blocks; no building intrudes into the office.
   for(let ix=-5;ix<=3;ix++)for(let iz=-5;iz<=3;iz++){
-   if(ix>=-1&&iz>=-1)continue;if(rand()<.17)continue;
+   if(ix>=-1&&ix<=1&&iz>=-1&&iz<=1)continue;if(rand()<.17)continue;
    const x=ix*7.7+(rand()-.5)*1.3,z=iz*7.7+(rand()-.5)*1.3;
-   if(x>-16&&z>-14)continue;
+   if(x>-16&&x<16&&z>-14&&z<14)continue;
    const w=3.0+rand()*2.9,dep=3.0+rand()*2.8,h=8.5+rand()*13.7,y=-12.0+h/2;
    let tint=new T.Color(palette[Math.floor(rand()*palette.length)]);tint.lerp(new T.Color(0xb9cbd7),Math.min(.62,Math.hypot(x,z)/95));
    towers.push([x,y,z,w,h,dep,tint]);caps.push([x,y+h/2+.065,z,w+.14,.13,dep+.14,tint.clone().multiplyScalar(.82)]);
@@ -157,7 +157,7 @@ function cityExterior(){
 }
 // Hinged, panelled doors. Only the five listed connections get an
 // interaction target; the main entrance is decorative and never opens.
-const doorVisuals=new Map();let pendingDoor=null;
+const doorVisuals=new Map();let pendingDoor=null,conferenceDoor=null,conferenceOpen=false,conferenceAngle=0,conferenceBlock=null;
 function makeDoorVisual(d,decorative=false){
  const x=X(d.x),z=Z(d.z),rot=d.side==='left'||d.side==='right',g=new T.Group();g.position.set(x,0,z);g.rotation.y=rot?Math.PI/2:0;g.userData.wall=d.side;roomGroup.add(g);
  const wood=decorative?0x765040:d.to==='carla'?0x9c6267:d.to==='boss'?0x8c7d68:d.to==='room3'?0x839d99:d.to==='room4'?0x8d7f99:0x78918c;
@@ -180,12 +180,36 @@ function makeDoorVisual(d,decorative=false){
  if(decorative){const l=label('INGRESSO PRINCIPALE',x,3.54,z-.25);l.userData.wall=d.side;l.userData.decorative=true}
  else{doorVisuals.set(d.id,pivots);station(d.id,d.name,d.ax,d.az,[d.x+(d.side==='left'?.28:d.side==='right'?-.28:0),3.48,d.z+(d.side==='back'?.28:d.side==='front'?-.28:0)],'door',{d})}
 }
+function buildConferenceDoor(){
+ const g=new T.Group();g.position.set(X(10),0,Z(8.55));g.rotation.y=Math.PI/2;roomGroup.add(g);
+ const black=0x30383d,hinges=[];
+ for(const side of [-1,1]){
+  const pivot=new T.Group();pivot.position.x=side*1.36;g.add(pivot);
+  const leaf=new T.Group();leaf.position.x=-side*.68;pivot.add(leaf);
+  const pane=new T.Mesh(geo(1.23,3.84,.028),new T.MeshStandardMaterial({color:0xb8dbe8,transparent:true,opacity:.13,depthWrite:false,roughness:.22,side:T.DoubleSide}));pane.position.y=2.0;leaf.add(pane);
+  for(const x of [-.65,.65])box(.065,4.0,.085,black,x,2.0,0,leaf);
+  for(const y of [.05,3.95])box(1.35,.075,.085,black,0,y,0,leaf);
+  for(const z of [-.075,.075])box(.038,.48,.055,black,-side*.50,1.85,z,leaf);
+  hinges.push({pivot,side});
+ }
+ conferenceDoor=hinges;conferenceOpen=false;conferenceAngle=0;
+ conferenceBlock={x:X(10),z:Z(8.55),w:.17,d:2.8};obs.push(conferenceBlock);
+ const q=station('conference-in','Sala convegni',8.9,8.55,[9.8,4.35,8.55],'conference');
+ station('conference-out','Sala convegni',11.1,8.55,null,'conference');
+ const sign=roomGroup.children.find(o=>o.userData.target===q);if(sign){sign.userData.persistentSign=true;sign.visible=true}
+}
+function toggleConference(){
+ if(!conferenceDoor)return;
+ if(conferenceOpen&&Math.abs(a.position.x)<.61&&Math.abs(a.position.z)<1.7){toast('Liberati dal passaggio prima di chiudere.');return}
+ conferenceOpen=!conferenceOpen;
+ if(conferenceOpen)obs=obs.filter(o=>o!==conferenceBlock);else if(!obs.includes(conferenceBlock))obs.push(conferenceBlock);
+}
 function buildRoom(){
  s.remove(roomGroup);roomGroup.traverse(o=>{if(o.isSprite){o.material.map.dispose();o.material.dispose()}if(o.userData.office)o.geometry.dispose()});
- roomGroup=new T.Group();s.add(roomGroup);targets=[];doorVisuals.clear();floor();
- const layout=officeLayout(zone,R);obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);makeOfficeMesh(layout.roof,false,false,true);makeOfficeMesh(layout.glass,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);if(zone!=='hall'&&zone!=='room3')cityExterior();
+ roomGroup=new T.Group();s.add(roomGroup);targets=[];doorVisuals.clear();conferenceDoor=null;conferenceBlock=null;floor();
+ const layout=officeLayout(zone,R);obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);makeOfficeMesh(layout.roof,false,false,true);makeOfficeMesh(layout.glass,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);if(zone!=='room3')cityExterior();
  for(const d of OFFICE_DOORS[zone])makeDoorVisual(d);
- if(zone==='hall')makeDoorVisual({id:'main-entrance',name:'Ingresso principale',x:10,z:17.0,side:'front'},true);
+ if(zone==='hall'){makeDoorVisual({id:'main-entrance',name:'Ingresso principale',x:5,z:17.0,side:'front'},true);buildConferenceDoor()}
  const seats=(id,name,x,z)=>station(id,name,x,z+.86,null,'seat',{sx:X(x),sz:Z(z),heading:0});
  const greenery=coords=>coords.forEach(([x,z],i)=>{obs.push({x:X(x),z:Z(z),w:.57,d:.57});station('plant-'+i,'Pianta',Math.max(1.1,Math.min(18.9,x)),Math.max(1.1,Math.min(15.8,z+.55)),null,'inspect',{message:'Una pianta rende l’ufficio più accogliente.'})});
  if(zone==='dive'){
@@ -194,7 +218,10 @@ function buildRoom(){
   station('table','Tavolino relax',16.65,11.44,null,'inspect',{message:'Sul tavolino ci sono riviste e appunti della squadra.'});obs.push({x:X(16.7),z:Z(12.05),w:1.2,d:.6});
   station('shelf-1','Archivio',2.4,3.15,null,'inspect',{message:'Cartelline e documenti dell’ufficio.'});station('shelf-2','Archivio',17.5,3.15,null,'inspect',{message:'L’archivio della DIVE ROOM.'});station('board','Bacheca DIVE',10,2.55,[10,3.25,.24],'inspect',{message:'Tutti i codici dovranno essere consegnati a Carla.'});
   greenery([[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]]);
- }else if(zone==='hall'){seats('hall-sofa1','Divano',5.1,13.8);seats('hall-sofa2','Divano',14.9,13.8);greenery([[1,1.1],[19,1.1],[1,16],[19,16],[6.8,1.1],[13.2,1.1],[1,5.25],[19,5.25],[1,12],[19,12]])}
+ }else if(zone==='hall'){
+  greenery([[8.8,1.1],[8.8,16.0],[2.6,16.1],[2.6,1.05],[18.9,1.1],[18.9,16.0]]);
+  for(let i=0;i<5;i++){let z=4.95+i*1.80;for(const side of [-1,1]){let x=15+side*2.15;station('conf-seat-'+i+'-'+side,'Sedia convegni',x+side*.72,z,null,'seat',{sx:X(x),sz:Z(z),heading:-side*Math.PI/2})}}
+ }
  else{greenery([[1,1],[19,1],[1,16],[19,16]]);if(zone==='room4'){seats('relax1','Divano relax',5.2,6.1);seats('relax2','Divano relax',14.8,6.1);seats('relax3','Divano relax',10,11.25);station('relax-coffee','Macchinetta del caffè',2.5,13.8,[1.83,1.95,13],'coffee')}if(zone==='carla'||zone==='boss'){
   if(zone==='carla')station('carla','Pulsantone di Carla',10,2.7,[10,2.0,1.55],'desk');
   else{station('bossdesk','Scrivania di Pau',10,5.25,[10,1.9,3.25],'inspect',{message:'La scrivania di Pau. La missione verrà decisa più avanti.'});station('bosschair','Poltrona di Pau',10.7,4.6,null,'seat',{sx:0,sz:Z(4.6),heading:Math.PI})}
@@ -214,7 +241,7 @@ function finishDoor(d){let from=zone,back=OFFICE_DOORS[d.to].find(b=>b.to===from
 function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
 function go(q){if(!q||pendingDoor)return;if(seated)stand();ready=false;if(distance(q)<1.15){if(q.type!=='walk')use(q);return}let step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5}),clear=i=>valid(p(i).x,p(i).z),start=cell(a.position.x,a.position.z),goal=cell(q.x,q.z);if(!clear(goal)){let best=Infinity;for(let i=0;i<N*M;i++)if(clear(i)){let v=p(i),d=Math.hypot(v.x-q.x,v.z-q.z);if(d<best){best=d;goal=i}}}let open=[start],came=new Map(),cost=new Map([[start,0]]),seen=new Set(),h=i=>Math.hypot(p(i).x-p(goal).x,p(i).z-p(goal).z);while(open.length){open.sort((a,b)=>cost.get(b)+h(b)-cost.get(a)-h(a));let i=open.pop();if(i===goal)break;if(seen.has(i))continue;seen.add(i);let ix=i%N,iz=Math.floor(i/N);for(let dx of [-1,0,1])for(let dz of [-1,0,1]){if(!dx&&!dz)continue;let nx=ix+dx,nz=iz+dz,j=nx+N*nz;if(nx<0||nx>=N||nz<0||nz>=M||!clear(j)||seen.has(j)||dx&&dz&&(!clear(i+dx)||!clear(i+dz*N)))continue;let n=cost.get(i)+Math.hypot(dx,dz);if(n<(cost.get(j)??Infinity)){cost.set(j,n);came.set(j,i);open.push(j)}}}if(!came.has(goal)&&start!==goal){toast('Il passaggio è bloccato.');return}path=[];for(let i=goal;i!==start&&came.has(i);i=came.get(i))path.unshift(p(i));target=q;if(!path.length){target=null;if(q.type!=='walk')use(q)}}
 function stand(){if(!seated)return;a.position.set(seated.x,0,seated.z);seated=null;action=''}
-let action='',actionUntil=0;function use(q){if(!q||pendingDoor)return;if(q.type==='door')openDoor(q.d);else if(q.type==='desk')mission(q.id);else if(q.type==='seat'){seated={x:q.x,z:q.z};a.position.set(q.sx,0,q.sz);a.rotation.y=q.heading??Math.PI;action='sit';toast('Ti sei seduta. Muoviti per alzarti.')}else if(q.type==='coffee'){action='coffee';actionUntil=performance.now()+4300;toast('☕ Hai preso un caffè!')}else toast(q.message||q.name)}
+let action='',actionUntil=0;function use(q){if(!q||pendingDoor)return;if(q.type==='door')openDoor(q.d);else if(q.type==='conference')toggleConference();else if(q.type==='desk')mission(q.id);else if(q.type==='seat'){seated={x:q.x,z:q.z};a.position.set(q.sx,0,q.sz);a.rotation.y=q.heading??Math.PI;action='sit';toast('Ti sei seduta. Muoviti per alzarti.')}else if(q.type==='coffee'){action='coffee';actionUntil=performance.now()+4300;toast('☕ Hai preso un caffè!')}else toast(q.message||q.name)}
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
 let modal=false;function show(html,wide=false){modal=true;keys={};keyYaw=null;resetJoy();$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
 function persist(){if(mode==='solo'){soloDone=done;soloPressed=pressed;localStorage.setItem('diva3d-solo',JSON.stringify({done,pressed}))}}
@@ -337,8 +364,9 @@ function loop(){requestAnimationFrame(loop);let dt=Math.min(clock.getDelta(),.05
  let j=Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>.12?joyX:kx,dy=j>.12?-joyY:ky;if(j<=.12)yaw=keyYaw??a.rotation.y;
  if(!modal&&!pendingDoor&&Math.hypot(dx,dy)>.12){if(seated)stand();path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}
  else if(!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.14){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<1.5)use(dest)}x=z=0}}
+ if(conferenceDoor){conferenceAngle=T.MathUtils.lerp(conferenceAngle,conferenceOpen?Math.PI*.43:0,Math.min(1,dt*9));for(const q of conferenceDoor)q.pivot.rotation.y=q.side*conferenceAngle;if(zone==='hall')$('zone').textContent=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO'}
  if(pendingDoor){const pd=pendingDoor;pd.age+=dt;const v=doorVisuals.get(pd.d.id)||[];let opening=T.MathUtils.smoothstep(pd.age,0,.42);for(const q of v)q.pivot.rotation.y=q.side*opening*Math.PI*.43;if(pd.age>=.48)finishDoor(pd.d)}
  let moving=false;
  if(x||z){let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);a.rotation.y+=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y))*Math.min(1,dt*8);let speed=(keys.shift?4.3:3.0)*Math.max(.15,(power-.12)/.88),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}}
-if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];let closestLabel=null,bestLabel=Infinity;for(const o of roomGroup.children){if(!o.isSprite||!o.userData.target)continue;o.visible=!!o.userData.persistentSign;if(o.userData.persistentSign)continue;const q=o.userData.target,d=distance(q);if(q.type!=='inspect'&&d<(q.type==='door'?4:2.6)&&d<bestLabel){closestLabel=o;bestLabel=d}}if(closestLabel)closestLabel.visible=true;$('near').hidden=!seated&&!near||modal;$('near').textContent=seated?'Alzati · E':near?(near.type==='door'?'Apri · ':near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}followCamera(dt);resizeSigns();r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}$('listen').hidden=!voice.active;document.querySelectorAll('audio').forEach(el=>el.muted=!listen)}
+if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];let closestLabel=null,bestLabel=Infinity;for(const o of roomGroup.children){if(!o.isSprite||!o.userData.target)continue;o.visible=!!o.userData.persistentSign;if(o.userData.persistentSign)continue;const q=o.userData.target,d=distance(q);if(q.type!=='inspect'&&d<(q.type==='door'?4:2.6)&&d<bestLabel){closestLabel=o;bestLabel=d}}if(closestLabel)closestLabel.visible=true;$('near').hidden=!seated&&!near||modal;$('near').textContent=seated?'Alzati · E':near?(near.type==='door'?'Apri · ':near.type==='conference'?(conferenceOpen?'Chiudi · ':'Apri · '):near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}followCamera(dt);resizeSigns();r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}$('listen').hidden=!voice.active;document.querySelectorAll('audio').forEach(el=>el.muted=!listen)}
 buildRoom();renderUI();loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)});addEventListener('pagehide',()=>{if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();

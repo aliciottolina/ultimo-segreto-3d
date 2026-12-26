@@ -1,4 +1,4 @@
-import {OFFICE_DOORS} from './data.js?v=12';
+import {OFFICE_DOORS} from './data.js?v=15';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0;
@@ -206,6 +206,7 @@ function buildOtherRoom(zone){
  box(10,-.20,8.55,20.45,.38,17.45,'#747c80');box(10,-.02,8.55,20.2,.045,17.2,'#bd9873',9);
  // Segmented walls around actual door apertures and lintels.
  for(let side of ['front','back','left','right']){
+  if(hall&&side==='right'){let a=data.length,b=glassData.length;exteriorWindows('x',[1.65,4.35,7.05,9.75,12.45,15.15],2.42,17.1);for(let i=a;i<data.length;i+=10){data[i]=20-data[i];data[i+3]=-data[i+3]}for(let i=b;i<glassData.length;i+=10){glassData[i]=20-glassData[i];glassData[i+3]=-glassData[i+3]}continue}
   if(side==='back'&&!hall&&zone!=='room3'){exteriorWindows('z',[2.3,5.0,15.0,17.7],2.35,20);continue}
   const horizontal=side==='front'||side==='back',len=horizontal?20:17.1;
   let ds=doors.filter(d=>d.side===side).map(d=>horizontal?d.x:d.z).sort((a,b)=>a-b),last=0;
@@ -221,14 +222,51 @@ function buildOtherRoom(zone){
  doors.forEach(doorFrame);
  // Natural wood wall cladding between the five usable destinations.
  if(hall){
-  for(let x of [6.8,13.2]){box(x,2.83,.045,1.85,5.34,.10,'#b28a64',1);for(let dx of [-.6,0,.6])box(x+dx,2.83,.105,.024,5.3,.018,'#8e745b')}
-  for(let z of [2.4,14.4])for(let x of [.045,19.955]){box(x,2.83,z,.10,5.34,2.75,'#b28a64',1);for(let k of [-1,0,1])box(x+(x<1?.06:-.06),2.83,z+k*.66,.02,5.3,.024,'#8d725a')}
-  plant(1.0,1.1);plant(19,1.1);plant(1,16);plant(19,16);
-  couch(5.1,13.8,'#7a8e9e');couch(14.9,13.8,'#9a7888');
-  box(10,.016,8.55,6.8,.026,10.8,'#6f9290',7);
-  // A pair of plant islands and bright framed abstract artwork.
-  plant(6.8,1.10,1.2);plant(13.2,1.1,1.2);plant(1.0,5.25,.95);plant(19,5.25,.95);plant(1.0,12.0,1.05);plant(19,12.0,1.05);
-  for(let x of [6.8,13.2]){box(x,2.65,.20,1.30,1.56,.075,'#5e6462');box(x,2.65,.25,1.15,1.40,.035,'#e0cbaa');box(x-.24,2.83,.276,.50,.70,.018,'#73958b');box(x+.22,2.45,.276,.51,.65,.018,'#b77c7c');}
+  // The original 20 x 17.1 metre entry is divided exactly in half.
+  // West: entry corridor and the five existing room doors.
+  // East: a real conference room enclosed by full-height black-framed glass.
+  box(5,.018,8.7,4.9,.025,11.4,'#a9b5b0',7);
+  box(7.7,.56,15.1,2.1,1.10,.72,'#b49575',1);box(7.7,1.13,15.1,2.24,.12,.84,'#d0b38b',1);obstacle(7.7,15.1,2.24,.8);
+  // A discreet reception console beside, not across, the entrance.
+  box(8.65,.44,13.5,1.25,.84,.60,'#a69b90',1);obstacle(8.65,13.5,1.25,.6);
+  plant(8.8,1.1);plant(8.8,16.0);plant(2.6,16.1);plant(2.6,1.05);
+  // Wall-mounted frames and slim console for a clean corridor.
+  for(const z of [4.55,8.55,12.55]){box(.12,2.65,z,.075,.94,.62,'#393c3e');box(.165,2.65,z,.035,.83,.51,'#d9c7af');box(.188,2.71,z-.12,.015,.39,.18,'#8fa6a0')}
+  const frame='#333a3f',glass='#b2d8ec',left=0,right=17.1,doorLo=7.15,doorHi=9.95;
+  // Actual glass barrier with a 2.8 m opening, black jambs, overhead track.
+  box(10,5.55,8.55,.16,.22,17.1,frame);
+  function glassPanel(lo,hi){if(hi-lo<.005)return;
+   box(10,.09,(lo+hi)/2,.14,.12,hi-lo,frame);
+   const segments=Math.max(1,Math.ceil((hi-lo)/2.45));
+   for(let j=0;j<=segments;j++){let z=lo+(hi-lo)*j/segments;box(10,2.75,z,.15,5.45,.085,frame)}
+   for(let j=0;j<segments;j++){let a=lo+(hi-lo)*j/segments+.045,b=lo+(hi-lo)*(j+1)/segments-.045;
+    const save=data;data=glassData;quad([10,.16,a],[10,.16,b],[10,5.45,b],[10,5.45,a],glass,10,[1,0,0]);data=save;
+   }
+   obstacle(10,(lo+hi)/2,.15,hi-lo);
+  }
+  glassPanel(left,doorLo);glassPanel(doorHi,right);
+  box(10,4.08,8.55,.17,.14,2.80,frame);{const save=data;data=glassData;quad([10,4.16,7.15],[10,4.16,9.95],[10,5.45,9.95],[10,5.45,7.15],glass,10,[1,0,0]);data=save;}
+  // The meeting room seen through the glass: oak table, charcoal acoustic
+  // floor, managerial swivel seats and two suspended linear luminaires.
+  box(15,.025,8.55,8.7,.045,15.4,'#777e80',7);
+  box(15,.93,8.55,3.10,.15,9.0,'#cba77e',1);
+  box(15,1.015,8.55,2.98,.035,8.86,'#d9b990',1);
+  for(const z of [5.1,8.55,12.0]){box(15,.46,z,.18,.84,1.85,'#373d41');box(15,.07,z,2.55,.12,.25,'#4e5558')}
+  obstacle(15,8.55,3.2,9.05);
+  for(let i=0;i<5;i++){let z=4.95+i*1.80;for(const side of [-1,1]){let x=15+side*2.15,from=data.length;chair(x,z,'#3f474e');rotateBatch(from,x,z,side*Math.PI/2);obstacle(x,z,.72,.72)}}
+  for(const z of [3.4,13.70]){let from=data.length;chair(15,z,'#3f474e');if(z<8.55)rotateBatch(from,15,z,Math.PI);obstacle(15,z,.72,.72)}
+  // Meeting notepads, glasses, water bottles and a central cable channel.
+  for(let i=0;i<5;i++){let z=4.95+i*1.80;
+   for(const side of [-1,1]){let x=15+side*.96;box(x,1.05,z,.31,.026,.26,'#e9e3da');box(x+.09,1.073,z+.03,.016,.018,.22,'#42566b');cylinder(15+side*.46,1.12,z+.31,.06,.055,.17,'#b1c8cc')}
+   box(15,1.057,z,.13,.025,.25,'#4c565a');
+  }
+  for(const z of [6.1,11.0]){
+    for(const zz of [z-1.30,z+1.30])rod([15,5.68,zz],[15,3.55,zz],.014,'#343c40');
+    box(15,3.53,z,.18,.10,3.35,'#454e52');box(15,3.46,z,.13,.04,3.2,'#fff0ce',3);
+  }
+  box(15,2.65,.21,5.0,2.7,.12,'#253038');box(15,2.65,.29,4.78,2.45,.028,'#8aa4b6',4);
+  box(15,.43,1.0,4.9,.84,.8,'#a79c8f',1);obstacle(15,1.0,4.9,.8);
+  plant(18.9,1.1);plant(18.9,16.0);
 
  }else{
   // Bathroom has a solid privacy wall, not an exterior window.
