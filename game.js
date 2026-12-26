@@ -146,8 +146,8 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
-let cameraZoom=innerWidth<700?.78:1, pinch=null, worldPointers=new Map(), skipTap=false;
-function setZoom(value){cameraZoom=T.MathUtils.clamp(value,.48,2.4);c.zoom=cameraZoom;c.updateProjectionMatrix();$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=.48}
+const MIN_ZOOM=.12, OVERVIEW_START=.48;let cameraZoom=innerWidth<700?.78:1, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom;
+function setZoom(value){cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,true)}
 function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
 r.domElement.onpointerdown=e=>{if(modal||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom}}};
 r.domElement.onpointermove=e=>{let p=worldPointers.get(e.pointerId);if(!p)return;p.x=e.clientX;p.y=e.clientY;if(Math.hypot(p.x-p.sx,p.y-p.sy)>10)skipTap=true;if(pinch&&worldPointers.size===2)setZoom(pinch.zoom*pinchDistance()/pinch.distance)};
@@ -155,7 +155,7 @@ function endPointer(e,cancel=false){if(!worldPointers.has(e.pointerId))return;co
 r.domElement.onpointerup=e=>endPointer(e);
 r.domElement.onpointercancel=r.domElement.onlostpointercapture=e=>endPointer(e,true);
 r.domElement.addEventListener('wheel',e=>{if(modal)return;e.preventDefault();setZoom(cameraZoom*Math.exp(-e.deltaY*.0015))},{passive:false});
-$('zoomIn').onclick=()=>setZoom(cameraZoom*1.22);$('zoomOut').onclick=()=>setZoom(cameraZoom/1.22);setZoom(cameraZoom);
+$('zoomIn').onclick=()=>setZoom(cameraZoom*1.3);$('zoomOut').onclick=()=>setZoom(cameraZoom/1.3);$('zoomFit').onclick=()=>{if(cameraZoom<=MIN_ZOOM)setZoom(previousZoom);else{previousZoom=cameraZoom;setZoom(MIN_ZOOM)}};setZoom(cameraZoom);
 
 // Camera-relative movement uses a fixed reference per gesture, so a held
 // direction never spins endlessly as the camera follows the avatar.
@@ -166,9 +166,21 @@ function followCamera(dt,immediate=false){
  if(bz>0)limit=Math.min(limit,(8.37-a.position.z)/bz);else if(bz<0)limit=Math.min(limit,(-8.37-a.position.z)/bz);
  limit=Math.max(.24,limit);
  const desired=innerWidth<700?4.7:5.5,d=Math.min(desired,limit);
- // The camera is always on the character's rear axis, even at a wall.
- c.position.set(a.position.x+bx*d,1.9+Math.min(2.0,d*.42),a.position.z+bz*d);
- c.lookAt(a.position.x-bx*.35,1.08,a.position.z-bz*.35);
+ const closeX=a.position.x+bx*d,closeY=1.9+Math.min(2,d*.42),closeZ=a.position.z+bz*d;
+ const targetX=a.position.x-bx*.35,targetZ=a.position.z-bz*.35;
+ const t=T.MathUtils.clamp((OVERVIEW_START-cameraZoom)/(OVERVIEW_START-MIN_ZOOM),0,1);
+ if(!t){c.position.set(closeX,closeY,closeZ);c.lookAt(targetX,1.08,targetZ);if(c.zoom!==cameraZoom){c.zoom=cameraZoom;c.updateProjectionMatrix()}return}
+ // Wide view lifts the camera above the ceilingless room. Fit all eight
+ // corners of the room in the viewport at any orientation or phone ratio.
+ const farX=bx*14,farY=34,farZ=bz*14;
+ c.position.set(farX,farY,farZ);c.lookAt(0,1,0);c.zoom=1;c.updateProjectionMatrix();c.updateMatrixWorld(true);
+ let bound=0;const v=new T.Vector3();
+ for(const x of [-10.2,10.2])for(const y of [0,5.75])for(const z of [-8.75,8.75]){v.set(x,y,z).project(c);bound=Math.max(bound,Math.abs(v.x)/.88,Math.abs(v.y)/.80)}
+ const fit=1/bound;
+ // Interpolate continuously back to the normal rear-follow third-person view.
+ c.position.set(T.MathUtils.lerp(closeX,farX,t),T.MathUtils.lerp(closeY,farY,t),T.MathUtils.lerp(closeZ,farZ,t));
+ c.lookAt(targetX*(1-t),T.MathUtils.lerp(1.08,1,t),targetZ*(1-t));
+ c.zoom=T.MathUtils.lerp(OVERVIEW_START,fit,t);c.updateProjectionMatrix();c.updateMatrixWorld(true);
 }
 const clock=new T.Clock();let lastPoll=0;
 function loop(){requestAnimationFrame(loop);let dt=Math.min(clock.getDelta(),.05),x=0,z=0,power=0;
