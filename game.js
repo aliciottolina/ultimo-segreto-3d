@@ -1,10 +1,10 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=27';
-import {officeLayout} from './office-layout.js?v=27';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=28';
+import {officeLayout} from './office-layout.js?v=28';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
-const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,100),r=new T.WebGLRenderer({antialias:true});r.setSize(innerWidth,innerHeight);r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.02;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
+const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,100),r=new T.WebGLRenderer({antialias:true});r.setSize(innerWidth,innerHeight);r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.02;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
 // Warm cinematic key, neutral daylight fill and softer contact shading.
 s.add(new T.HemisphereLight(0xfff5e9,0x89949c,1.35));
 const sun=new T.DirectionalLight(0xffeacf,2.25);sun.position.set(-7,13,5);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.035;sun.shadow.bias=-.00015;sun.shadow.radius=3;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
@@ -184,14 +184,45 @@ function passAt(x,z){
  for(const d of OFFICE_DOORS[zone]){const k=doorCoordinates(d,x,z),v=doorVisuals.get(d.id);if(isDoorOpen(d)&&v?.[0]?.pivot.rotation.y<-.93&&Math.abs(k.lateral)<apertureWidth(zone,d)/2-.28&&k.depth>=-.68&&k.depth<.26)return d}
  return null;
 }
+// A doorway is an actual 3D opening. Its adjoining room is drawn in the
+// same scene and depth buffer, with material clipping at the jambs.
+const doorwayPreviews=new Set(),doorY=new T.Vector3(0,1,0);
 function makePortal(d,g){
- // A live perspective-correct view of the destination; the plane is only
- // the aperture, not a static picture. The camera moves through both rooms.
- const width=apertureWidth(zone,d)-.10,height=apertureHeight(zone,d)-.11;
- const uniforms={roomView:{value:null}};
- const mat=new T.ShaderMaterial({uniforms,side:T.DoubleSide,vertexShader:'varying vec4 clipPos; void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);clipPos=gl_Position;}',fragmentShader:'uniform sampler2D roomView; varying vec4 clipPos; void main(){vec2 uv=clipPos.xy/clipPos.w*.5+.5;gl_FragColor=texture2D(roomView,clamp(uv,vec2(.001),vec2(.999)));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'});
- const mesh=new T.Mesh(new T.PlaneGeometry(width,height),mat);mesh.position.copy(doorCenter(d));mesh.position.y=height/2+.055;mesh.rotation.y=doorYaw(d);mesh.position.addScaledVector(doorOut(d),.025);mesh.visible=false;mesh.userData.portal=true;roomGroup.add(mesh);
- doorPortals.set(d.id,{d,mesh,uniforms,rt:null,last:-Infinity});
+ doorPortals.set(d.id,{d,frame:g,preview:null,planes:Array.from({length:5},()=>new T.Plane()),pairs:[]});
+}
+function buildDoorwayPreview(p,from){
+ const tr=doorTransform(from,p.d),dest=ensureRoom(p.d.to),root=new T.Group(),mats=new Map();
+ root.rotation.y=-tr.angle;
+ root.position.copy(doorCenter(p.d)).sub(doorCenter(tr.back).applyAxisAngle(doorY,-tr.angle));
+ root.visible=false;s.add(root);p.preview=root;p.destination=dest;doorwayPreviews.add(p);
+ const returnFrame=dest.doorVisuals.get(tr.back.id)?.[0]?.pivot.parent;
+ function clipped(mat){
+  if(!mats.has(mat)){
+   // The bathroom's live reflection belongs to its own camera. Use a
+   // softly reflective neutral surface in the doorway, not a stale image.
+   const copy=mat.isShaderMaterial?new T.MeshStandardMaterial({color:0x9ca9aa,metalness:.55,roughness:.22}):mat.clone();
+   copy.clippingPlanes=p.planes;copy.clipIntersection=false;copy.clipShadows=false;mats.set(mat,copy);
+  }
+  return mats.get(mat);
+ }
+ function cloneNode(src,parent,force=false){
+  if(src===returnFrame||src.userData.city||src.userData.portal)return;
+  let o;
+  if(src.isInstancedMesh){o=new T.InstancedMesh(src.geometry,clipped(src.material),src.count);o.instanceMatrix=src.instanceMatrix;o.instanceColor=src.instanceColor;o.boundingSphere=src.boundingSphere;o.boundingBox=src.boundingBox;}
+  else if(src.isMesh)o=new T.Mesh(src.geometry,Array.isArray(src.material)?src.material.map(clipped):clipped(src.material));
+  else if(src.isSprite)o=new T.Sprite(clipped(src.material));
+  else if(src.isGroup||src.type==='Object3D')o=new T.Group();
+  else return;
+  o.position.copy(src.position);o.quaternion.copy(src.quaternion);o.scale.copy(src.scale);
+  o.renderOrder=src.renderOrder;o.castShadow=false;o.receiveShadow=false;o.visible=src.visible||!!src.userData.wall||!!src.userData.roof;
+  parent.add(o);p.pairs.push({src,o,force:force||!!src.userData.wall||!!src.userData.roof});
+  for(const child of src.children)cloneNode(child,o);
+ }
+ for(const child of dest.group.children)cloneNode(child,root);
+ // The city is shared between rooms; clone only its geometry, never move
+ // the active skyline or switch the visibility of the active room.
+ if(p.d.to!=='room3'&&cityGroup){const skyline=new T.Group();root.add(skyline);for(const child of cityGroup.children)if(child.isInstancedMesh)cloneNode(child,skyline,true);}
+ return root;
 }
 function captureRoom(){return {group:roomGroup,targets,obs,doorVisuals,doorPortals,conferenceDoor,conferenceOpen,conferenceAngle,conferenceBlock,ambientPeople}}
 function restoreRoom(state){
@@ -211,45 +242,41 @@ function activateRoom(to){
  for(const d of OFFICE_DOORS[zone])for(const v of doorVisuals.get(d.id)||[])v.pivot.rotation.y=v.side*(isDoorOpen(d)?Math.PI*.48:0);
  $('zone').textContent=OFFICE_ZONES[zone];
 }
-function renderPortals(){
- if(typeof r.getRenderTarget!=='function')return;
+function renderPortals(dt=0){
  const view=new T.Vector3();c.getWorldDirection(view);
- const candidates=[];
+ for(const p of doorwayPreviews)p.preview.visible=false;
+ const outside=OFFICE_DOORS[zone].filter(d=>isDoorOpen(d)&&doorCoordinates(d,c.position.x,c.position.z).depth>.015)
+  .sort((d1,d2)=>Math.abs(doorCoordinates(d1,a.position.x,a.position.z).lateral)-Math.abs(doorCoordinates(d2,a.position.x,a.position.z).lateral))[0];
  for(const p of doorPortals.values()){
-  const delta=doorCenter(p.d).add(new T.Vector3(0,1.5,0)).sub(c.position);
-  const ahead=delta.dot(view),proj=doorCenter(p.d).add(new T.Vector3(0,1.4,0)).project(c);
-  const near=doorCoordinates(p.d,a.position.x,a.position.z);
-  const show=isDoorOpen(p.d)&&doorVisuals.get(p.d.id)?.[0]?.pivot.parent.visible&&ahead>-.15&&Math.abs(proj.x)<2.1&&Math.abs(proj.y)<2.1&&near.depth<.4&&delta.length()<23;
-  p.mesh.visible=show&&!!p.rt;
-  if(show)candidates.push({p,dist:delta.length()});
- }
- candidates.sort((a,b)=>a.dist-b.dist);
- // One portal pass per frame, prioritising the closest doorway. Previously
- // rendered views remain available for other doors in the same corridor.
- const active=candidates.slice(0,3).sort((a,b)=>a.p.last-b.p.last)[0];if(!active)return;
- const p=active.p,now=performance.now();if(now-p.last<45)return;
- const from=zone,tr=doorTransform(from,p.d),dest=ensureRoom(p.d.to),vCam=new T.PerspectiveCamera();
- vCam.copy(c,false);vCam.position.copy(tr.map(c.position));vCam.quaternion.copy(c.quaternion).premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),tr.angle));vCam.updateMatrixWorld(true);
- const w=Math.min(750,Math.max(260,Math.round(innerWidth*.81))),h=Math.min(1200,Math.max(350,Math.round(innerHeight*.81)));
- if(!p.rt){p.rt=new T.WebGLRenderTarget(w,h,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:true});p.uniforms.roomView.value=p.rt.texture}
- else if(p.rt.width!==w||p.rt.height!==h)p.rt.setSize(w,h);
- const prevRT=r.getRenderTarget(),oldClip=r.clippingPlanes,oldAuto=r.shadowMap.autoUpdate,oldReflect=reflectionActive,oldCity=cityGroup?.parent,oldCityVisible=cityGroup?.visible,oldAvatar=a.visible;
- const hidden=[],prevGroup=roomGroup;
- prevGroup.visible=false;dest.group.visible=true;a.visible=false;for(const b of remote.values()){hidden.push([b,b.visible]);b.visible=false}
- for(const o of dest.group.children){hidden.push([o,o.visible]);o.visible=!o.userData.portal}
- if(cityGroup&&p.d.to!=='room3'){dest.group.add(cityGroup);cityGroup.visible=true}
- reflectionActive=true;
- try{
-  r.shadowMap.autoUpdate=false;
-  // Cut away the wall/door on the far side of the portal, but not the room.
-  const inward=doorOut(tr.back).negate(),planePoint=doorCenter(tr.back).addScaledVector(inward,.17);
-  r.clippingPlanes=[new T.Plane().setFromNormalAndCoplanarPoint(inward,planePoint)];
-  r.setRenderTarget(p.rt);r.clear();r.render(s,vCam);p.last=now;p.mesh.visible=true;
- }finally{
-  r.setRenderTarget(prevRT);r.clippingPlanes=oldClip;r.shadowMap.autoUpdate=oldAuto;reflectionActive=oldReflect;
-  for(const [o,visible] of hidden)o.visible=visible;
-  if(cityGroup&&oldCity){oldCity.add(cityGroup);cityGroup.visible=oldCityVisible}
-  dest.group.visible=false;prevGroup.visible=true;a.visible=oldAvatar;
+  if(!isDoorOpen(p.d))continue;
+  const n=doorOut(p.d),center=doorCenter(p.d),cameraDepth=doorCoordinates(p.d,c.position.x,c.position.z).depth;
+  const delta=center.clone().add(new T.Vector3(0,1.3,0)).sub(c.position);
+  const external=outside===p.d&&cameraDepth>.015&&delta.length()<12;
+  if(!external&&(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>28||!p.frame.visible))continue;
+  if(!p.preview)buildDoorwayPreview(p,zone);
+  const boundary=center.clone().addScaledVector(n,.004);
+  p.planes[0].setFromNormalAndCoplanarPoint(n,boundary);
+  if(external){
+   // During a walk through the threshold the camera can still be in the
+   // preceding room. Draw that room around it until it follows the player.
+   for(let i=1;i<5;i++)p.planes[i].copy(p.planes[0]);
+  }else{
+   const right=new T.Vector3(n.z,0,-n.x),half=STANDARD_DOOR.openingHalf-.018,top=STANDARD_DOOR.openingTop-.018;
+   const corners=[center.clone().addScaledVector(right,-half),center.clone().addScaledVector(right,half),center.clone().addScaledVector(right,half).addScaledVector(doorY,top),center.clone().addScaledVector(right,-half).addScaledVector(doorY,top)];
+   const mid=center.clone().addScaledVector(doorY,top/2);
+   for(let i=0;i<4;i++){const plane=p.planes[i+1];plane.setFromCoplanarPoints(c.position,corners[i],corners[(i+1)%4]);if(plane.distanceToPoint(mid)<0)plane.negate();}
+  }
+  // Update animation and transforms, with no secondary renderer or texture.
+  for(const npc of p.destination.ambientPeople)updateAmbientPerson(npc,dt);
+  const tr=doorTransform(zone,p.d),localCam=tr.map(c.position),size=ROOM_SIZES[p.d.to];
+  for(const {src,o,force} of p.pairs){
+   o.position.copy(src.position);o.quaternion.copy(src.quaternion);o.scale.copy(src.scale);
+   o.visible=force||src.visible;
+   if(external&&src.userData.wall){const w=src.userData.wall;o.visible=!(w==='left'&&localCam.x<-size[0]/2+.15||w==='right'&&localCam.x>size[0]/2-.15||w==='back'&&localCam.z<-size[1]/2+.15||w==='front'&&localCam.z>size[1]/2-.15);}
+   if(external&&src.userData.roof)o.visible=localCam.y<size[2]-.15;
+  }
+  // Keep the reciprocal door a single leaf, not two overlapping doors.
+  p.preview.visible=true;
  }
 }
 
@@ -684,5 +711,5 @@ function loop(){requestAnimationFrame(loop);let dt=Math.min(clock.getDelta(),.05
  if(x||z){if(manualLook)resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);a.rotation.y+=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y))*Math.min(1,dt*8);let speed=(keys.shift?4.3:3.0)*Math.max(.15,(power-.12)/.88),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}
   const passage=passAt(a.position.x,a.position.z);if(passage&&doorCoordinates(passage,a.position.x,a.position.z).depth>=0)crossDoor(passage);
  }
-if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];$('near').hidden=!seated&&!near||modal;$('near').textContent=seated?'Alzati · E':near?(near.type==='door'?(isDoorOpen(near.d)?'Chiudi · ':'Apri · '):near.type==='conference'?(conferenceOpen?'Chiudi · ':'Apri · '):near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);resizeSigns();renderPortals();r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}$('listen').hidden=!voice.active;document.querySelectorAll('audio').forEach(el=>el.muted=!listen)}
+if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];$('near').hidden=!seated&&!near||modal;$('near').textContent=seated?'Alzati · E':near?(near.type==='door'?(isDoorOpen(near.d)?'Chiudi · ':'Apri · '):near.type==='conference'?(conferenceOpen?'Chiudi · ':'Apri · '):near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);resizeSigns();renderPortals(dt);r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}$('listen').hidden=!voice.active;document.querySelectorAll('audio').forEach(el=>el.muted=!listen)}
 buildRoom();renderUI();loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)});addEventListener('pagehide',()=>{if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
