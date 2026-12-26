@@ -58,15 +58,18 @@ function makeOfficeMesh(raw, glass=false, keepFloor=false){
  const batches=new Map(),tmp=new T.Color();
  for(let i=0;i<raw.length;i+=30){
   const m=raw[i+9];if(m===9&&!keepFloor)continue;
-  const key=glass?'glass'+m:m===3?'light':m===4?'screen':m===2?'fabric':'solid';
-  let v=batches.get(key);if(!v)batches.set(key,v={pos:[],norm:[],col:[]});
+  const materialKey=glass?'glass'+m:m===3?'light':m===4?'screen':m===2?'fabric':'solid';
+  const xs=[raw[i],raw[i+10],raw[i+20]],ys=[raw[i+1],raw[i+11],raw[i+21]],zs=[raw[i+2],raw[i+12],raw[i+22]];
+  let wall='';if(!keepFloor&&Math.max(...ys)>.08){if(Math.max(...xs)<.46)wall='left';else if(Math.min(...xs)>19.54)wall='right';else if(Math.max(...zs)<.46)wall='back';else if(Math.min(...zs)>16.64)wall='front'}
+  const key=materialKey+'|'+wall;
+  let v=batches.get(key);if(!v)batches.set(key,v={pos:[],norm:[],col:[],materialKey,wall});
   const ax=raw[i+10]-raw[i],ay=raw[i+11]-raw[i+1],az=raw[i+12]-raw[i+2],bx=raw[i+20]-raw[i],by=raw[i+21]-raw[i+1],bz=raw[i+22]-raw[i+2];
   const flip=(ay*bz-az*by)*raw[i+3]+(az*bx-ax*bz)*raw[i+4]+(ax*by-ay*bx)*raw[i+5]<0;
   for(const off of flip?[0,20,10]:[0,10,20]){let j=i+off;v.pos.push(X(raw[j]),raw[j+1],Z(raw[j+2]));v.norm.push(raw[j+3],raw[j+4],raw[j+5]);tmp.setRGB(raw[j+6],raw[j+7],raw[j+8],T.SRGBColorSpace);v.col.push(tmp.r,tmp.g,tmp.b)}
  }
- for(const [key,v] of batches){if(!v.pos.length)continue;const geometry=new T.BufferGeometry();for(const [name,arr] of [['position',v.pos],['normal',v.norm],['color',v.col]])geometry.setAttribute(name,new T.Float32BufferAttribute(arr,3));
+ for(const [,v] of batches){if(!v.pos.length)continue;const key=v.materialKey;const geometry=new T.BufferGeometry();for(const [name,arr] of [['position',v.pos],['normal',v.norm],['color',v.col]])geometry.setAttribute(name,new T.Float32BufferAttribute(arr,3));
   if(!officeMaterials.has(key)){const transparent=key.startsWith('glass');officeMaterials.set(key,new T.MeshStandardMaterial({vertexColors:true,roughness:key==='screen'?.38:.86,emissive:key==='light'?0xb8b3a5:key==='screen'?0x21384b:0,emissiveIntensity:key==='light'?.32:.18,transparent,opacity:transparent?(key==='glass6'?.42:.19):1,depthWrite:!transparent,side:transparent?T.DoubleSide:T.FrontSide}));}
-  const mesh=new T.Mesh(geometry,officeMaterials.get(key));mesh.castShadow=!glass;mesh.receiveShadow=!glass;mesh.userData.office=true;roomGroup.add(mesh);
+  const mesh=new T.Mesh(geometry,officeMaterials.get(key));mesh.castShadow=!glass;mesh.receiveShadow=!glass;mesh.userData.office=true;mesh.userData.wall=v.wall;mesh.userData.corridor=keepFloor;roomGroup.add(mesh);
  }
 }
 function station(id,name,x,z,spot,type,extra={}){
@@ -80,7 +83,7 @@ function buildRoom(){
  const layout=officeLayout(zone,R);obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);makeOfficeMesh(layout.glass,true);makeOfficeMesh(layout.corridor,false,true);
  // Doors are visible at their original openings, with tappable destination signs.
  for(const d of OFFICE_DOORS[zone]){
-  const x=X(d.x),z=Z(d.z),rot=d.side==='left'||d.side==='right',g=new T.Group();g.position.set(x,0,z);g.rotation.y=rot?Math.PI/2:0;roomGroup.add(g);
+  const x=X(d.x),z=Z(d.z),rot=d.side==='left'||d.side==='right',g=new T.Group();g.position.set(x,0,z);g.rotation.y=rot?Math.PI/2:0;g.userData.wall=d.side;roomGroup.add(g);
   const col=d.to==='carla'?0xb86970:d.to==='boss'?0x71899d:0x648f85;
   for(const side of [-1,1]){box(.10,4.0,.13,0x69777f,side*.73,2,0,g);const pane=new T.Mesh(geo(1.33,3.83,.08),new T.MeshStandardMaterial({color:col,transparent:true,opacity:.37,roughness:.5,depthWrite:false}));pane.position.set(side*.73,1.98,0);g.add(pane);box(.055,.48,.12,0xd4c4a4,side*.12,1.9,0,g)}
   station(d.id,d.name,d.ax,d.az,[d.x,2.7,d.z],'door',{d});
@@ -146,7 +149,7 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
-const MIN_ZOOM=.12, OVERVIEW_START=.48;let cameraZoom=innerWidth<700?.78:1, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom;
+const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraZoom=DEFAULT_ZOOM, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom;
 function setZoom(value){cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,true)}
 function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
 r.domElement.onpointerdown=e=>{if(modal||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom}}};
@@ -159,28 +162,46 @@ $('zoomIn').onclick=()=>setZoom(cameraZoom*1.3);$('zoomOut').onclick=()=>setZoom
 
 // Camera-relative movement uses a fixed reference per gesture, so a held
 // direction never spins endlessly as the camera follows the avatar.
+function updateWallCutaway(){
+ // The camera is allowed to pass outside the room; hide only its near-side
+ // wall and glass, not the opposite wall or furniture. Door collision and
+ // interaction coordinates remain exactly the same.
+ const hidden={left:c.position.x<-9.50,right:c.position.x>9.50,back:c.position.z<-8.05,front:c.position.z>8.05};
+ for(const o of roomGroup.children){if(o.userData.wall)o.visible=!hidden[o.userData.wall];if(o.userData.corridor)o.visible=!(hidden.right||hidden.front)}
+}
+function avatarViewOpacity(opacity){
+ if(a.userData.cameraOpacity===opacity)return;a.userData.cameraOpacity=opacity;
+ a.visible=opacity>.015;
+ // Only the local avatar is affected; other characters share normal materials.
+ if(!a.userData.cameraMaterials){a.userData.cameraMaterials=[];a.traverse(o=>{if(o.isMesh){o.material=o.material.clone();a.userData.cameraMaterials.push(o.material)}})}
+ for(const m of a.userData.cameraMaterials){const transparent=opacity<.995;if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true}m.opacity=opacity;m.depthWrite=!transparent}
+}
 function followCamera(dt,immediate=false){
- const bx=-Math.sin(a.rotation.y),bz=-Math.cos(a.rotation.y);
- let limit=5.5;
- if(bx>0)limit=Math.min(limit,(9.82-a.position.x)/bx);else if(bx<0)limit=Math.min(limit,(-9.82-a.position.x)/bx);
- if(bz>0)limit=Math.min(limit,(8.37-a.position.z)/bz);else if(bz<0)limit=Math.min(limit,(-8.37-a.position.z)/bz);
- limit=Math.max(.24,limit);
- const desired=innerWidth<700?4.7:5.5,d=Math.min(desired,limit);
- const closeX=a.position.x+bx*d,closeY=1.9+Math.min(2,d*.42),closeZ=a.position.z+bz*d;
- const targetX=a.position.x-bx*.35,targetZ=a.position.z-bz*.35;
+ const bx=-Math.sin(a.rotation.y),bz=-Math.cos(a.rotation.y),rx=bz,rz=-bx;
+ // Default zoom matches the exploration view in the screenshot: moderately
+ // distant and elevated. Zooming closer is a dolly down to eye height.
+ const u=T.MathUtils.clamp(Math.log(cameraZoom/DEFAULT_ZOOM)/Math.log(2.4/DEFAULT_ZOOM),0,1);
+ const smooth=u*u*(3-2*u);
+ const d=T.MathUtils.lerp(9.0,.62,smooth),height=T.MathUtils.lerp(6.7,1.64,smooth);
+ const shoulder=T.MathUtils.lerp(0,.70,T.MathUtils.smoothstep(u,.12,.87));
+ const ahead=T.MathUtils.lerp(1.0,4.0,smooth),targetY=T.MathUtils.lerp(1.12,1.57,smooth);
+ const closeX=a.position.x+bx*d+rx*shoulder,closeZ=a.position.z+bz*d+rz*shoulder;
+ const targetX=a.position.x-bx*ahead+rx*shoulder,targetZ=a.position.z-bz*ahead+rz*shoulder;
  const t=T.MathUtils.clamp((OVERVIEW_START-cameraZoom)/(OVERVIEW_START-MIN_ZOOM),0,1);
- if(!t){c.position.set(closeX,closeY,closeZ);c.lookAt(targetX,1.08,targetZ);if(c.zoom!==cameraZoom){c.zoom=cameraZoom;c.updateProjectionMatrix()}return}
- // Wide view lifts the camera above the ceilingless room. Fit all eight
- // corners of the room in the viewport at any orientation or phone ratio.
- const farX=bx*14,farY=34,farZ=bz*14;
- c.position.set(farX,farY,farZ);c.lookAt(0,1,0);c.zoom=1;c.updateProjectionMatrix();c.updateMatrixWorld(true);
- let bound=0;const v=new T.Vector3();
- for(const x of [-10.2,10.2])for(const y of [0,5.75])for(const z of [-8.75,8.75]){v.set(x,y,z).project(c);bound=Math.max(bound,Math.abs(v.x)/.88,Math.abs(v.y)/.80)}
- const fit=1/bound;
- // Interpolate continuously back to the normal rear-follow third-person view.
- c.position.set(T.MathUtils.lerp(closeX,farX,t),T.MathUtils.lerp(closeY,farY,t),T.MathUtils.lerp(closeZ,farZ,t));
- c.lookAt(targetX*(1-t),T.MathUtils.lerp(1.08,1,t),targetZ*(1-t));
- c.zoom=T.MathUtils.lerp(OVERVIEW_START,fit,t);c.updateProjectionMatrix();c.updateMatrixWorld(true);
+ let lens=T.MathUtils.lerp(.55,1.02,smooth);
+ if(t>0){
+  const farX=bx*14,farY=34,farZ=bz*14;
+  c.position.set(farX,farY,farZ);c.lookAt(0,1,0);c.zoom=1;c.updateProjectionMatrix();c.updateMatrixWorld(true);
+  let bound=0;const v=new T.Vector3();
+  for(const x of [-10.2,10.2])for(const y of [0,5.75])for(const z of [-8.75,8.75]){v.set(x,y,z).project(c);bound=Math.max(bound,Math.abs(v.x)/.88,Math.abs(v.y)/.80)}
+  lens=T.MathUtils.lerp(.55,1/bound,t);
+  c.position.set(T.MathUtils.lerp(closeX,farX,t),T.MathUtils.lerp(height,farY,t),T.MathUtils.lerp(closeZ,farZ,t));
+  c.lookAt(targetX*(1-t),T.MathUtils.lerp(targetY,1,t),targetZ*(1-t));
+ }else{c.position.set(closeX,height,closeZ);c.lookAt(targetX,targetY,targetZ)}
+ if(c.zoom!==lens){c.zoom=lens;c.updateProjectionMatrix()}c.updateMatrixWorld(true);
+ // At the closest zoom the player fades instead of filling the display.
+ avatarViewOpacity(1-T.MathUtils.smoothstep(u,.57,.97));
+ updateWallCutaway();
 }
 const clock=new T.Clock();let lastPoll=0;
 function loop(){requestAnimationFrame(loop);let dt=Math.min(clock.getDelta(),.05),x=0,z=0,power=0;
