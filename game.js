@@ -137,10 +137,10 @@ let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null;
 const joy=$('joystick'),stick=$('stick');
 function resetJoy(){joyId=null;joyX=joyY=0;joyYaw=null;stick.style.transform='translate(-50%,-50%)'}
 function joyMove(e){let b=joy.getBoundingClientRect(),radius=b.width/2*.62,dx=(e.clientX-b.left-b.width/2)/radius,dy=(e.clientY-b.top-b.height/2)/radius,mag=Math.max(1,Math.hypot(dx,dy));joyX=dx/mag;joyY=dy/mag;stick.style.transform='translate(calc(-50% + '+joyX*radius+'px),calc(-50% + '+joyY*radius+'px))'}
-joy.onpointerdown=e=>{if(modal||joyId!==null)return;e.preventDefault();joyId=e.pointerId;joyYaw=cameraYaw;joy.setPointerCapture(e.pointerId);joyMove(e)};
+joy.onpointerdown=e=>{if(modal||joyId!==null)return;e.preventDefault();joyId=e.pointerId;joyYaw=viewYaw;joy.setPointerCapture(e.pointerId);joyMove(e)};
 joy.onpointermove=e=>{if(e.pointerId===joyId)joyMove(e)};
 joy.onpointerup=joy.onpointercancel=joy.onlostpointercapture=e=>{if(e.pointerId===joyId)resetJoy()};
-addEventListener('keydown',e=>{if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=cameraYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
+addEventListener('keydown',e=>{if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k]))keyYaw=null});
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys={};keyYaw=null;resetJoy()}});
@@ -149,7 +149,7 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
-const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom;
+const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,edgeSnapYaw=Math.round(a.rotation.y/(Math.PI/2))*Math.PI/2, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom;
 function setZoom(value){cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
 function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
 r.domElement.onpointerdown=e=>{if(modal||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom}}};
@@ -163,10 +163,10 @@ $('zoomIn').onclick=()=>setZoom(cameraZoom*1.3);$('zoomOut').onclick=()=>setZoom
 // Camera-relative movement uses a fixed reference per gesture, so a held
 // direction never spins endlessly as the camera follows the avatar.
 function updateWallCutaway(){
- // The camera is allowed to pass outside the room; hide only its near-side
- // wall and glass, not the opposite wall or furniture. Door collision and
- // interaction coordinates remain exactly the same.
- const hidden={left:c.position.x<-9.50,right:c.position.x>9.50,back:c.position.z<-8.05,front:c.position.z>8.05};
+ // In the edge view hide the nearby wall rather than letting it obscure
+ // the character. The far walls still define the interior.
+ const near= edgeBlend>.30?2.45:.25;
+ const hidden={left:c.position.x<-9.50||cameraAnchorX<-10+near,right:c.position.x>9.50||cameraAnchorX>10-near,back:c.position.z<-8.05||cameraAnchorZ<-8.55+near,front:c.position.z>8.05||cameraAnchorZ>8.55-near};
  for(const o of roomGroup.children){if(o.userData.wall)o.visible=!hidden[o.userData.wall];if(o.userData.corridor)o.visible=!(hidden.right||hidden.front)}
 }
 function avatarViewOpacity(opacity){
@@ -177,38 +177,65 @@ function avatarViewOpacity(opacity){
  for(const m of a.userData.cameraMaterials){const transparent=opacity<.995;if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true}m.opacity=opacity;m.depthWrite=!transparent}
 }
 function followCamera(dt,immediate=false){
- // Track the heading smoothly, using the shortest arc and a speed cap.
- // Keep camera yaw separate from the avatar's responsive movement.
+ // Preserve the gentle yaw and responsive walking from the previous version.
  if(immediate){cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z}
  else if(dt>0){
   const delta=Math.atan2(Math.sin(a.rotation.y-cameraYaw),Math.cos(a.rotation.y-cameraYaw));
   cameraYaw+=Math.sign(delta)*Math.min(Math.abs(delta)*(1-Math.exp(-dt*3)),1.18*dt);
   const k=1-Math.exp(-dt*10);cameraAnchorX+=(a.position.x-cameraAnchorX)*k;cameraAnchorZ+=(a.position.z-cameraAnchorZ)*k;
  }
- const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
- // Default zoom matches the exploration view in the screenshot: moderately
- // distant and elevated. Zooming closer is a dolly down to eye height.
- const u=T.MathUtils.clamp(Math.log(cameraZoom/DEFAULT_ZOOM)/Math.log(2.4/DEFAULT_ZOOM),0,1);
- const smooth=u*u*(3-2*u);
- const d=T.MathUtils.lerp(9.0,.62,smooth),height=T.MathUtils.lerp(6.7,1.64,smooth);
+ let bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
+ const u=T.MathUtils.clamp(Math.log(cameraZoom/DEFAULT_ZOOM)/Math.log(2.4/DEFAULT_ZOOM),0,1),smooth=u*u*(3-2*u);
+ const d=T.MathUtils.lerp(8.6,.62,smooth),height=T.MathUtils.lerp(8.1,1.64,smooth);
  const shoulder=T.MathUtils.lerp(0,.70,T.MathUtils.smoothstep(u,.12,.87));
- const ahead=T.MathUtils.lerp(1.0,4.0,smooth),targetY=T.MathUtils.lerp(1.12,1.57,smooth);
- const closeX=cameraAnchorX+bx*d+rx*shoulder,closeZ=cameraAnchorZ+bz*d+rz*shoulder;
- const targetX=cameraAnchorX-bx*ahead+rx*shoulder,targetZ=cameraAnchorZ-bz*ahead+rz*shoulder;
+ const ahead=T.MathUtils.lerp(.8,4.0,smooth),targetY=T.MathUtils.lerp(1.12,1.57,smooth);
+ let closeX=cameraAnchorX+bx*d+rx*shoulder,closeZ=cameraAnchorZ+bz*d+rz*shoulder,closeY=height;
+ let targetX=cameraAnchorX-bx*ahead+rx*shoulder,targetZ=cameraAnchorZ-bz*ahead+rz*shoulder,targetH=targetY;
  const t=T.MathUtils.clamp((OVERVIEW_START-cameraZoom)/(OVERVIEW_START-MIN_ZOOM),0,1);
- let lens=T.MathUtils.lerp(.55,1.02,smooth);
+ let lens=T.MathUtils.lerp(.59,1.02,smooth);
+ // If either the avatar or the virtual rear camera approaches a boundary,
+ // progressively lift the view and frame more of the usable floor. Do not
+ // make the avatar disappear when this elevated view replaces close-up.
+ const clearance=Math.min(10-Math.abs(cameraAnchorX),8.55-Math.abs(cameraAnchorZ));
+ const overflow=Math.max(0,Math.abs(closeX)-9.25,Math.abs(closeZ)-7.8);
+ const aimOutside=Math.max(0,Math.abs(targetX)-8.5,Math.abs(targetZ)-7.05);
+ const edgeTarget=Math.max(1-T.MathUtils.smoothstep(clearance,1.1,4.6),T.MathUtils.smoothstep(overflow,0,3.8),T.MathUtils.smoothstep(aimOutside,0,2.4));
+ if(immediate||dt===0)edgeBlend=edgeTarget;else edgeBlend+=(edgeTarget-edgeBlend)*(1-Math.exp(-dt*3.4));
+ const e=edgeBlend*(1-t);
+ // At the perimeter, align the steep view to the room's walls. This avoids
+ // the diagonal empty triangles of a floating dollhouse view, while the
+ // transition itself uses the same restricted rotation speed.
+ const quarter=Math.PI/2,wrap=v=>Math.atan2(Math.sin(v),Math.cos(v));
+ if(immediate||Math.abs(wrap(cameraYaw-edgeSnapYaw))>Math.PI/3)edgeSnapYaw=Math.round(cameraYaw/quarter)*quarter;
+ const wantedYaw=cameraYaw+wrap(edgeSnapYaw-cameraYaw)*T.MathUtils.smoothstep(e,.24,.92);
+ if(immediate)viewYaw=wantedYaw;else if(dt>0){const diff=wrap(wantedYaw-viewYaw);viewYaw+=Math.sign(diff)*Math.min(Math.abs(diff),1.18*dt)}
+ bx=-Math.sin(viewYaw);bz=-Math.cos(viewYaw);rx=bz;rz=-bx;
+ closeX=cameraAnchorX+bx*d+rx*shoulder;closeZ=cameraAnchorZ+bz*d+rz*shoulder;targetX=cameraAnchorX-bx*ahead+rx*shoulder;targetZ=cameraAnchorZ-bz*ahead+rz*shoulder;
+ if(e>.001){
+  // The adaptive camera is above the walkable area. Compute the rectangular
+  // ground footprint and clamp its focus toward the interior, but keep the
+  // character safely inside the frame even at a corner or on a portrait phone.
+  const topY=T.MathUtils.lerp(8.1,4.2,smooth),topD=T.MathUtils.lerp(.65,.35,smooth),topLens=T.MathUtils.lerp(.59,.82,smooth);
+  const halfH=(topY-.6)*Math.tan(T.MathUtils.degToRad(c.fov/2))/topLens,halfW=halfH*c.aspect;
+  const mx=Math.min(9.4,.94*(Math.abs(rx)*halfW+Math.abs(bx)*halfH)),mz=Math.min(7.95,.94*(Math.abs(rz)*halfW+Math.abs(bz)*halfH));
+  let cx=T.MathUtils.clamp(cameraAnchorX-bx*.4,-10+mx,10-mx),cz=T.MathUtils.clamp(cameraAnchorZ-bz*.4,-8.55+mz,8.55-mz);
+  let sx=cx-cameraAnchorX,sz=cz-cameraAnchorZ,side=T.MathUtils.clamp(sx*rx+sz*rz,-halfW*.86,halfW*.86),forward=T.MathUtils.clamp(sx*bx+sz*bz,-halfH*.82,halfH*.82);
+  cx=cameraAnchorX+rx*side+bx*forward;cz=cameraAnchorZ+rz*side+bz*forward;
+  closeX=T.MathUtils.lerp(closeX,cx+bx*topD,e);closeZ=T.MathUtils.lerp(closeZ,cz+bz*topD,e);closeY=T.MathUtils.lerp(closeY,topY,e);
+  targetX=T.MathUtils.lerp(targetX,cx,e);targetZ=T.MathUtils.lerp(targetZ,cz,e);targetH=T.MathUtils.lerp(targetH,.55,e);lens=T.MathUtils.lerp(lens,topLens,e);
+ }
+ c.up.set(0,1,0);
  if(t>0){
   const farX=bx*14,farY=34,farZ=bz*14;
   c.position.set(farX,farY,farZ);c.lookAt(0,1,0);c.zoom=1;c.updateProjectionMatrix();c.updateMatrixWorld(true);
   let bound=0;const v=new T.Vector3();
   for(const x of [-10.2,10.2])for(const y of [0,5.75])for(const z of [-8.75,8.75]){v.set(x,y,z).project(c);bound=Math.max(bound,Math.abs(v.x)/.88,Math.abs(v.y)/.80)}
-  lens=T.MathUtils.lerp(.55,1/bound,t);
-  c.position.set(T.MathUtils.lerp(closeX,farX,t),T.MathUtils.lerp(height,farY,t),T.MathUtils.lerp(closeZ,farZ,t));
-  c.lookAt(targetX*(1-t),T.MathUtils.lerp(targetY,1,t),targetZ*(1-t));
- }else{c.position.set(closeX,height,closeZ);c.lookAt(targetX,targetY,targetZ)}
+  lens=T.MathUtils.lerp(lens,1/bound,t);
+  c.position.set(T.MathUtils.lerp(closeX,farX,t),T.MathUtils.lerp(closeY,farY,t),T.MathUtils.lerp(closeZ,farZ,t));
+  c.lookAt(targetX*(1-t),T.MathUtils.lerp(targetH,1,t),targetZ*(1-t));
+ }else{c.position.set(closeX,closeY,closeZ);c.lookAt(targetX,targetH,targetZ)}
  if(c.zoom!==lens){c.zoom=lens;c.updateProjectionMatrix()}c.updateMatrixWorld(true);
- // At the closest zoom the player fades instead of filling the display.
- avatarViewOpacity(1-T.MathUtils.smoothstep(u,.57,.97));
+ avatarViewOpacity(T.MathUtils.lerp(1-T.MathUtils.smoothstep(u,.57,.97),1,e));
  updateWallCutaway();
 }
 const clock=new T.Clock();let lastPoll=0;
