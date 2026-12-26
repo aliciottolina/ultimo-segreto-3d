@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=20';
-import {officeLayout} from './office-layout.js?v=20';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=21';
+import {officeLayout} from './office-layout.js?v=21';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -30,7 +30,7 @@ function plaque(parent,text,x,y,z,w,h,face=1,target=null,style='metal'){
  const g=new T.Group();g.position.set(x,y,z);g.rotation.y=face<0?Math.PI:0;parent.add(g);
  const dark=style==='metal',cv=document.createElement('canvas');cv.width=1024;cv.height=Math.round(1024*h/w);const ctx=cv.getContext('2d');
  const grad=ctx.createLinearGradient(0,0,0,cv.height);grad.addColorStop(0,dark?'#4b5051':'#f3efe6');grad.addColorStop(1,dark?'#252b2d':'#d8d1c4');ctx.fillStyle=grad;ctx.fillRect(0,0,cv.width,cv.height);
- ctx.fillStyle=dark?'#e8e4d8':'#30383a';ctx.font='700 '+Math.round(cv.height*.52)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,512,cv.height*.5,cv.width*.88);
+ ctx.fillStyle=dark?'#e8e4d8':'#30383a';const deskName=target?.type==='desk'||target?.id==='bossdesk';ctx.font=(deskName?'800 ':'700 ')+Math.round(cv.height*(deskName ? .80 : .52))+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,512,cv.height*.5,cv.width*(deskName ? .94 : .88));
  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
  const backing=box(w+.016,h+.016,.025,dark?0x42484a:0xb6b0a5,0,0,0,g);
  const mat=new T.MeshStandardMaterial({map:tex,roughness:.65,emissive:0x626262,emissiveMap:tex,emissiveIntensity:.13});
