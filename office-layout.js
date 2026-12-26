@@ -1,7 +1,7 @@
-import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=28';
+import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=29';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
-let roofStart=0,roofEnd=0;
+let roofStart=0,roofEnd=0,partition=[],partitionGlass=[];
 let data=[],glassData=[],corridorData=[],obstacles=[],worldLabels=[],lights=[],shadowPoints=[];
 function V(p,n,col,m=0){data.push(...p,...n,...color(col),m)}
 function tri(a,b,c,col,m=0,n=null){n=n||unit(cross(sub(b,a),sub(c,a)));V(a,n,col,m);V(b,n,col,m);V(c,n,col,m)}
@@ -434,7 +434,7 @@ function buildOtherRoom(zone){
   // Stone plinth and stepped timber cladding welcome visitors.
   box(5,.024,16.35,4.55,.035,1.45,'#e0d9ce',7);
   // Plain warm-white plaster between the new office doors.
-  const frame='#333a3f',glass='#b2d8ec',left=0,right=17.1,doorLo=7.15,doorHi=9.95;
+  const frame='#333a3f',glass='#b2d8ec',left=0,right=17.1,doorLo=7.15,doorHi=9.95;const partitionStart=data.length,partitionGlassStart=glassData.length;
   // Actual glass barrier with a 2.8 m opening, black jambs, overhead track.
   box(10,5.55,8.55,.16,.22,17.1,frame);
   function glassPanel(lo,hi){if(hi-lo<.005)return;
@@ -448,6 +448,7 @@ function buildOtherRoom(zone){
   }
   glassPanel(left,doorLo);glassPanel(doorHi,right);
   box(10,4.08,8.55,.17,.14,2.80,frame);{const save=data;data=glassData;quad([10,4.16,7.15],[10,4.16,9.95],[10,5.45,9.95],[10,5.45,7.15],glass,10,[1,0,0]);data=save;}
+  partition=data.splice(partitionStart);partitionGlass=glassData.splice(partitionGlassStart);
   // The meeting room seen through the glass: oak table, charcoal acoustic
   // floor, managerial swivel seats and two suspended linear luminaires.
   box(15,.025,8.55,8.7,.045,15.4,'#777e80',7);
@@ -502,6 +503,6 @@ function buildOtherRoom(zone){
 }
 
 export function officeLayout(zone, roles){
- if(zone==='dive')buildRoom(roles);else buildOtherRoom(zone);
- return {solid:data.slice(0,roofStart*10).concat(data.slice(roofEnd*10)),roof:data.slice(roofStart*10,roofEnd*10),glass:glassData,corridor:corridorData,obstacles,shadowPoints};
+ partition=[];partitionGlass=[];if(zone==='dive')buildRoom(roles);else buildOtherRoom(zone);
+ return {solid:data.slice(0,roofStart*10).concat(data.slice(roofEnd*10)),roof:data.slice(roofStart*10,roofEnd*10),glass:glassData,corridor:corridorData,partition,partitionGlass,obstacles,shadowPoints};
 }
