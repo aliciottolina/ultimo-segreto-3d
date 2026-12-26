@@ -6,7 +6,16 @@ let data=[],glassData=[],corridorData=[],obstacles=[],worldLabels=[],lights=[],s
 function V(p,n,col,m=0){data.push(...p,...n,...color(col),m)}
 function tri(a,b,c,col,m=0,n=null){n=n||unit(cross(sub(b,a),sub(c,a)));V(a,n,col,m);V(b,n,col,m);V(c,n,col,m)}
 function quad(a,b,c,d,col,m=0,n=null){tri(a,b,c,col,m,n);tri(a,c,d,col,m,n)}
-function box(x,y,z,w,h,d,col,mat=0){let a=x-w/2,b=x+w/2,c=y-h/2,e=y+h/2,f=z-d/2,g=z+d/2;
+// Smooth bevels on usable furniture: rounded geometry with analytic normals.
+function roundedFurniture(x,y,z,w,h,d,col,mat){
+ const dims=[w/2,h/2,d/2],center=[x,y,z],r=Math.min(.055,w*.21,h*.21,d*.21),inner=dims.map(v=>v-r);
+ const grid=dims.map((v,i)=>[-v,-inner[i],inner[i],v]);
+ const P=(axis,sign,i,j)=>{let q=[0,0,0];q[axis]=sign*dims[axis];q[(axis+1)%3]=grid[(axis+1)%3][i];q[(axis+2)%3]=grid[(axis+2)%3][j];let base=q.map((v,k)=>Math.max(-inner[k],Math.min(inner[k],v))),n=unit(sub(q,base));return {p:add(center,add(base,mul(n,r))),n}};
+ for(let axis=0;axis<3;axis++)for(const sign of [-1,1])for(let i=0;i<3;i++)for(let j=0;j<3;j++){
+  const pts=[P(axis,sign,i,j),P(axis,sign,i+1,j),P(axis,sign,i+1,j+1),P(axis,sign,i,j+1)];for(const k of [0,1,2,0,2,3])V(pts[k].p,pts[k].n,col,mat)
+ }
+}
+function box(x,y,z,w,h,d,col,mat=0){if(y>.12&&y<2.2&&x>.4&&x<19.6&&z>.4&&z<16.7&&Math.min(w,h,d)>.085&&Math.max(w,h,d)<4.5&&mat!==4){roundedFurniture(x,y,z,w,h,d,col,mat);return}let a=x-w/2,b=x+w/2,c=y-h/2,e=y+h/2,f=z-d/2,g=z+d/2;
 quad([a,c,g],[b,c,g],[b,e,g],[a,e,g],col,mat,[0,0,1]);quad([b,c,f],[a,c,f],[a,e,f],[b,e,f],col,mat,[0,0,-1]);
 quad([a,c,f],[a,c,g],[a,e,g],[a,e,f],col,mat,[-1,0,0]);quad([b,c,g],[b,c,f],[b,e,f],[b,e,g],col,mat,[1,0,0]);
 quad([a,e,g],[b,e,g],[b,e,f],[a,e,f],col,mat,[0,1,0]);quad([a,c,f],[b,c,f],[b,c,g],[a,c,g],col,mat,[0,-1,0]);}
@@ -55,6 +64,29 @@ function desk(r){
  if(r.id==='annalisa')cylinder(x+.90,1.12,z+.04,.055,.05,.13,'#b95748');
  if(r.id==='sofia')box(x+.91,1.075,z+.04,.20,.03,.17,'#503a3c');
  if(r.id==='alice')for(let i=0;i<3;i++)box(x+.79+i*.075,1.063,z+.05,.065,.015,.066,['#718b9c','#beab73','#9e7593'][i]);
+ // Personalized desk objects, kept within the original work surface.
+ const px=x-.93,pz=z-.02;
+ if(r.id==='michela'){
+   // pink headset on a small stand, and a plush rabbit
+   rod([px,1.05,pz],[px,1.35,pz],.025,'#b27b9d');
+   ellipse(px,1.06,pz,.16,.025,.14,'#a85e8e',2);
+   for(let j=0;j<12;j++){let t=j*Math.PI/12,t2=(j+1)*Math.PI/12;rod([px+.13*Math.cos(t),1.32+.14*Math.sin(t),pz],[px+.13*Math.cos(t2),1.32+.14*Math.sin(t2),pz],.018,'#d58db2')}
+   for(const a of [-1,1])ellipse(px+a*.13,1.31,pz,.048,.075,.061,'#e1a1c3',2,14,7);
+   ellipse(x+.87,1.12,z+.14,.12,.08,.105,'#ead7c8',2);ellipse(x+.87,1.25,z+.15,.086,.084,.075,'#f1e2d5',2);
+   for(let a of [-1,1]){ellipse(x+.87+a*.037,1.36,z+.15,.028,.091,.028,'#f2dfd4',2);ellipse(x+.87+a*.035,1.25,z+.22,.012,.014,.006,'#63474b')}
+ }else if(r.id==='elisabetta'){
+   // podcast accessory beside the existing microphone
+   box(px,1.065,pz,.29,.035,.20,'#53465e');for(let i=0;i<4;i++)ellipse(px-.09+i*.055,1.09,pz,.013,.012,.013,'#d3a6ce',3,8,4);
+ }else if(r.id==='alice'){
+   // small cat figure and an organized set of notebooks
+   ellipse(px,1.14,pz,.075,.09,.07,'#b1a194',2);ellipse(px,1.255,pz,.07,.07,.062,'#b1a194',2);for(let a of [-1,1])ellipse(px+a*.045,1.32,pz,.025,.045,.02,'#a99a92');
+ }else if(r.id==='federica'){
+   box(px,1.19,pz,.18,.23,.04,'#b69a79',1);box(px,1.19,pz+.023,.14,.18,.01,'#e4b7aa',4);
+ }else if(r.id==='lou'){
+   for(let i=0;i<3;i++){box(px,1.065+i*.023,pz,.24,.02,.17,['#b6a29c','#b2b7c8','#9b6974'][i]);box(px,1.068+i*.023,pz+.085,.22,.014,.008,'#dfd9ca')}
+ }else if(r.id==='sofia'){
+   cylinder(px,1.14,pz,.075,.07,.17,'#876a7e');cylinder(px,1.23,pz,.065,.065,.008,'#593e32');rod([px+.068,1.18,pz],[px+.125,1.13,pz],.018,'#876a7e');
+ }else if(r.id==='annalisa'){ellipse(px,1.10,pz,.11,.06,.10,'#b24f62',2);box(px,1.16,pz,.15,.035,.15,'#cb9b92')}
  chair(x,z+1.03,r.id==='alice'||r.id==='sofia'?'#46515b':r.color);obstacle(x,z,2.52,.94);
 }
 function chair(x,z,col){
@@ -198,5 +230,5 @@ function buildOtherRoom(zone){
 
 export function officeLayout(zone, roles){
  if(zone==='dive')buildRoom(roles);else buildOtherRoom(zone);
- return {solid:data.slice(0,roofStart*10).concat(data.slice(roofEnd*10)),glass:glassData,corridor:corridorData,obstacles};
+ return {solid:data.slice(0,roofStart*10).concat(data.slice(roofEnd*10)),glass:glassData,corridor:corridorData,obstacles,shadowPoints};
 }
