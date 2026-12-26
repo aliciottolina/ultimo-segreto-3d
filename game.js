@@ -137,10 +137,10 @@ let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null;
 const joy=$('joystick'),stick=$('stick');
 function resetJoy(){joyId=null;joyX=joyY=0;joyYaw=null;stick.style.transform='translate(-50%,-50%)'}
 function joyMove(e){let b=joy.getBoundingClientRect(),radius=b.width/2*.62,dx=(e.clientX-b.left-b.width/2)/radius,dy=(e.clientY-b.top-b.height/2)/radius,mag=Math.max(1,Math.hypot(dx,dy));joyX=dx/mag;joyY=dy/mag;stick.style.transform='translate(calc(-50% + '+joyX*radius+'px),calc(-50% + '+joyY*radius+'px))'}
-joy.onpointerdown=e=>{if(modal||joyId!==null)return;e.preventDefault();joyId=e.pointerId;joyYaw=a.rotation.y;joy.setPointerCapture(e.pointerId);joyMove(e)};
+joy.onpointerdown=e=>{if(modal||joyId!==null)return;e.preventDefault();joyId=e.pointerId;joyYaw=cameraYaw;joy.setPointerCapture(e.pointerId);joyMove(e)};
 joy.onpointermove=e=>{if(e.pointerId===joyId)joyMove(e)};
 joy.onpointerup=joy.onpointercancel=joy.onlostpointercapture=e=>{if(e.pointerId===joyId)resetJoy()};
-addEventListener('keydown',e=>{if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=a.rotation.y}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
+addEventListener('keydown',e=>{if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=cameraYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k]))keyYaw=null});
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys={};keyYaw=null;resetJoy()}});
@@ -149,8 +149,8 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
-const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraZoom=DEFAULT_ZOOM, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom;
-function setZoom(value){cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,true)}
+const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom;
+function setZoom(value){cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
 function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
 r.domElement.onpointerdown=e=>{if(modal||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom}}};
 r.domElement.onpointermove=e=>{let p=worldPointers.get(e.pointerId);if(!p)return;p.x=e.clientX;p.y=e.clientY;if(Math.hypot(p.x-p.sx,p.y-p.sy)>10)skipTap=true;if(pinch&&worldPointers.size===2)setZoom(pinch.zoom*pinchDistance()/pinch.distance)};
@@ -177,7 +177,15 @@ function avatarViewOpacity(opacity){
  for(const m of a.userData.cameraMaterials){const transparent=opacity<.995;if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true}m.opacity=opacity;m.depthWrite=!transparent}
 }
 function followCamera(dt,immediate=false){
- const bx=-Math.sin(a.rotation.y),bz=-Math.cos(a.rotation.y),rx=bz,rz=-bx;
+ // Track the heading smoothly, using the shortest arc and a speed cap.
+ // Keep camera yaw separate from the avatar's responsive movement.
+ if(immediate){cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z}
+ else if(dt>0){
+  const delta=Math.atan2(Math.sin(a.rotation.y-cameraYaw),Math.cos(a.rotation.y-cameraYaw));
+  cameraYaw+=Math.sign(delta)*Math.min(Math.abs(delta)*(1-Math.exp(-dt*3)),1.18*dt);
+  const k=1-Math.exp(-dt*10);cameraAnchorX+=(a.position.x-cameraAnchorX)*k;cameraAnchorZ+=(a.position.z-cameraAnchorZ)*k;
+ }
+ const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
  // Default zoom matches the exploration view in the screenshot: moderately
  // distant and elevated. Zooming closer is a dolly down to eye height.
  const u=T.MathUtils.clamp(Math.log(cameraZoom/DEFAULT_ZOOM)/Math.log(2.4/DEFAULT_ZOOM),0,1);
@@ -185,8 +193,8 @@ function followCamera(dt,immediate=false){
  const d=T.MathUtils.lerp(9.0,.62,smooth),height=T.MathUtils.lerp(6.7,1.64,smooth);
  const shoulder=T.MathUtils.lerp(0,.70,T.MathUtils.smoothstep(u,.12,.87));
  const ahead=T.MathUtils.lerp(1.0,4.0,smooth),targetY=T.MathUtils.lerp(1.12,1.57,smooth);
- const closeX=a.position.x+bx*d+rx*shoulder,closeZ=a.position.z+bz*d+rz*shoulder;
- const targetX=a.position.x-bx*ahead+rx*shoulder,targetZ=a.position.z-bz*ahead+rz*shoulder;
+ const closeX=cameraAnchorX+bx*d+rx*shoulder,closeZ=cameraAnchorZ+bz*d+rz*shoulder;
+ const targetX=cameraAnchorX-bx*ahead+rx*shoulder,targetZ=cameraAnchorZ-bz*ahead+rz*shoulder;
  const t=T.MathUtils.clamp((OVERVIEW_START-cameraZoom)/(OVERVIEW_START-MIN_ZOOM),0,1);
  let lens=T.MathUtils.lerp(.55,1.02,smooth);
  if(t>0){
@@ -210,6 +218,6 @@ function loop(){requestAnimationFrame(loop);let dt=Math.min(clock.getDelta(),.05
  if(!modal&&Math.hypot(dx,dy)>.12){if(seated)stand();path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}
  else if(!modal&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.14){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<1.5)use(dest)}x=z=0}}
  let moving=false;
- if(x||z){let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);a.rotation.y+=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y))*Math.min(1,dt*16);let speed=(keys.shift?4.3:3.0)*Math.max(.15,(power-.12)/.88),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}}
+ if(x||z){let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);a.rotation.y+=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y))*Math.min(1,dt*8);let speed=(keys.shift?4.3:3.0)*Math.max(.15,(power-.12)/.88),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}}
 if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];let closestLabel=null,bestLabel=Infinity;for(const o of roomGroup.children){if(!o.isSprite||!o.userData.target)continue;o.visible=false;const q=o.userData.target,d=distance(q);if(q.type!=='inspect'&&d<(q.type==='door'?4:2.6)&&d<bestLabel){closestLabel=o;bestLabel=d}}if(closestLabel)closestLabel.visible=true;$('near').hidden=!seated&&!near||modal;$('near').textContent=seated?'Alzati · E':near?(near.type==='door'?'Apri · ':near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}followCamera(dt);r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}$('listen').hidden=!voice.active;document.querySelectorAll('audio').forEach(el=>el.muted=!listen)}
 buildRoom();renderUI();loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)});addEventListener('pagehide',()=>{if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
