@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=21';
-import {officeLayout} from './office-layout.js?v=21';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES} from './data.js?v=22';
+import {officeLayout} from './office-layout.js?v=22';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -317,6 +317,7 @@ function buildRoom(){
    addManager(carla?'carla':'pau',10,5.78);
    station(zone+'-sofa1','Divano',8.05,10.25,null,'seat',{sx:X(6.43),sz:Z(10.25),heading:0});
    station(zone+'-files','Archivio',6.32,5.0,null,'inspect',{message:'Documenti e cartelline.'});
+   station(zone+'-sideboard','Mobile porta documenti',13.6,8.85,null,'inspect',{message:carla?'Registri, raccoglitori e appunti per il lavoro di Carla.':'Agenda, raccoglitori e appunti di Pau.'});
   }else if(zone==='room3'){
    station('bath-mirror','Specchio',10,6.5,null,'inspect',{message:'Uno specchio illuminato sopra il lavabo.'});
    ambientPerson('guest4',9.18,6.42,Math.PI,'wash',false,.8);

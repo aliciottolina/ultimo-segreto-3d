@@ -1,4 +1,4 @@
-import {OFFICE_DOORS, ROOM_SIZES} from './data.js?v=21';
+import {OFFICE_DOORS, ROOM_SIZES} from './data.js?v=22';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0;
@@ -200,6 +200,74 @@ function doorFrame(d){
  box(...doorPoint(d,0,4.09,.05),w,.14,dep,c);box(...doorPoint(d,0,4.42,.09),w,.40,dep,'#e5ded2');
 }
 function payrollDesk(){shadowPoints.push({x:10,z:1.62,rx:1.8,rz:1});box(10,.46,1.50,3.6,.91,1.45,'#737d80');box(10,.98,1.50,3.8,.16,1.62,'#b28a64',1);box(10,.59,2.25,2.96,.49,.025,'#a3aaa9');box(10,.62,2.27,2.68,.016,.018,'#677175');cylinder(10,1.10,1.55,.62,.65,.16,'#b2b6b5');cylinder(10,1.21,1.55,.48,.53,.16,'#282e33');ellipse(10,1.38,1.55,.47,.22,.47,'#e63539',3,28,12);obstacle(10,1.50,3.8,1.6)}
+// Everyday personal belongings, paperwork and functional furniture in the two private offices.
+function livedInOffice(carla,l,r,accent,dark,wood,champagne){
+ const ink='#56616b',paper='#f2eee5',metal='#727b7d',leather=carla?'#9b615c':'#586a65';
+ function notebook(x,y,z,w,d,col,ang=0,open=false){
+  const from=data.length;box(x,y+.017,z,w,.034,d,col);box(x,y+.037,z,w-.025,.014,d-.028,paper);
+  if(open){box(x,y+.049,z,w-.015,.010,d-.016,'#faf6e9');box(x,y+.054,z,.016,.009,d-.025,'#c7c0b4');for(let i=0;i<6;i++)for(const side of [-1,1])box(x+side*w*.24,y+.056,z-d*.32+i*d*.115,w*.32,.005,.009,ink)}
+  else{box(x,y+.05,z,w,.017,d,col);box(x-w*.39,y+.06,z,.019,.008,d-.025,champagne)}
+  rotateBatch(from,x,z,ang);
+ }
+ function sheet(x,y,z,w,d,ang=0,grid=false){
+  const from=data.length;box(x,y,z,w,.009,d,paper);
+  for(let i=0;i<6;i++)box(x,y+.006,z-d*.32+i*d*.10,w*.77,.004,.007,grid?'#92a7a5':'#a2a3a1');
+  if(grid)for(let i=0;i<4;i++)box(x-w*.38+i*w*.25,y+.007,z,.006,.003,d*.66,'#92a7a5');
+  rotateBatch(from,x,z,ang);
+ }
+ function mug(x,y,z,col){cylinder(x,y+.080,z,.068,.060,.16,col);cylinder(x,y+.162,z,.055,.055,.006,'#594333');rod([x+.065,y+.126,z],[x+.117,y+.114,z],.014,col);rod([x+.117,y+.114,z],[x+.117,y+.062,z],.014,col);rod([x+.117,y+.062,z],[x+.065,y+.044,z],.014,col)}
+ function lamp(x,y,z){
+  cylinder(x,y+.025,z,.18,.19,.05,metal);
+  rod([x,y+.05,z],[x-.03,y+.43,z],.022,metal);rod([x-.03,y+.43,z],[x+.20,y+.62,z+.02],.023,metal);
+  ellipse(x+.21,y+.61,z+.02,.17,.075,.14,carla?'#b88983':'#72968a');ellipse(x+.21,y+.568,z+.02,.129,.014,.108,'#fff0c8',3,12,6);
+ }
+ function frame(x,y,z,w,h,col,ang=0){const from=data.length;box(x,y+h/2,z,w,h,.043,champagne);box(x,y+h/2,z+.025,w*.83,h*.81,.012,paper);box(x,y+h*.63,z+.034,w*.68,h*.41,.008,col);box(x-w*.16,y+h*.42,z+.039,w*.16,h*.24,.008,'#d7c3a9');box(x+w*.16,y+h*.40,z+.038,w*.18,h*.19,.007,'#6e8d83');rotateBatch(from,x,z,ang)}
+ // Desk remains a working surface, not a showroom. Keep Carla's button and both nameplates unobstructed.
+ lamp(8.43,1.06,6.45);
+ sheet(8.49,1.065,7.40,.32,.40,-.12,carla);sheet(8.63,1.079,7.40,.30,.39,.19,carla);
+ notebook(11.13,1.105,6.85,.34,.28,carla?'#a16a79':'#637e83',-.12,true);
+ rod([11.00,1.175,6.79],[11.28,1.175,6.89],.012,ink);
+ cylinder(11.70,1.16,6.45,.085,.075,.20,leather);
+ for(let i=0;i<4;i++)rod([11.66+i*.027,1.20,6.43],[11.63+i*.041,1.40+(i%2)*.05,6.40+i*.016],.009,['#354650','#b28d78','#456f83','#9a737c'][i]);
+ // Telephone, calculator and folder tray differ in each office.
+ if(carla){
+  let x=9.30,z=7.39;box(x,1.09,z,.27,.055,.34,'#454e52');box(x,1.121,z-.105,.22,.010,.082,'#a6bab0',4);for(let i=0;i<4;i++)for(let j=0;j<4;j++)box(x-.083+i*.055,1.127,z-.026+j*.049,.043,.012,.037,'#879394');
+  for(let i=0;i<3;i++){box(11.62,1.078+i*.038,7.10,.33,.032,.42,['#926979','#cbab93','#81918d'][i]);box(11.62,1.093+i*.038,7.115,.29,.020,.37,paper)}
+ }else{
+  notebook(10.43,1.062,7.18,.54,.42,'#52676b',-.13,true);sheet(10.39,1.124,7.17,.23,.29,.12,false);
+  box(11.62,1.10,7.09,.32,.076,.35,'#535a5c');for(let i=0;i<3;i++)for(let j=0;j<3;j++)box(11.54+i*.08,1.145,7.01+j*.07,.056,.012,.047,'#a8b0ad');
+  rod([11.48,1.15,7.25],[11.76,1.15,7.25],.045,'#333c40');
+ }
+ // Filled console cabinets: printer, folders, personal picture, small vase.
+ box(13.13,1.22,4.42,.78,.40,.48,'#d4d7d4');box(13.13,1.385,4.42,.72,.07,.45,'#adb5b6');box(13.13,1.21,4.674,.53,.105,.018,'#505d63');sheet(13.13,1.431,4.41,.30,.36,.06);
+ for(let i=0;i<5;i++){let x=14.02+i*.12;box(x,1.25,4.42,.106,.47,.40,['#879b99','#aba7ba','#c5b5a4','#667b85','#bba0a2'][i]);box(x,1.30,4.63,.068,.17,.012,paper)}
+ frame(12.38,1.015,4.49,.28,.34,carla?'#b695aa':'#8ba69a',.12);
+ // Right side credenza, a side-facing working cabinet with real drawers.
+ const cx=r-.48,cz=8.85;
+ box(cx,.46,cz,.61,.86,2.1,dark);box(cx,.94,cz,.69,.095,2.18,wood,1);obstacle(cx,cz,.69,2.18);shadowPoints.push({x:cx,z:cz,rx:.48,rz:1.15});
+ for(let i=0;i<3;i++){let zz=cz-.70+i*.70;box(cx-.322,.48,zz,.025,.75,.66,accent);box(cx-.348,.70,zz,.035,.025,.18,champagne)}
+ for(let i=0;i<3;i++)notebook(cx,.993+i*.054,cz-.57,.40,.52,['#c7a6a1','#748e83','#8d8193'][i],i*.08);
+ cylinder(cx,1.14,cz+.57,.105,.085,.29,'#c6b6a4');for(let i=0;i<5;i++){const a=i*1.8;rod([cx,1.28,cz+.57],[cx+Math.cos(a)*.12,1.59+(i%2)*.06,cz+.57+Math.sin(a)*.15],.012,'#708364');ellipse(cx+Math.cos(a)*.12,1.58+(i%2)*.06,cz+.57+Math.sin(a)*.15,.095,.035,.060,'#8ba080',2,9,5)}
+ // Personal pinboard (fixed flush against the left wall) with calendar, memos and reminders.
+ const bx=l+.13,bz=6.9;let from=data.length;
+ box(bx,2.08,bz,1.82,1.16,.06,champagne);box(bx,2.08,bz+.037,1.73,1.07,.027,'#b3a091');
+ for(let i=0;i<6;i++){let x=bx-.57+(i%3)*.51,y=2.35-Math.floor(i/3)*.48;box(x,y,bz+.056,.33,.37,.012,['#eee8df','#dfca8f','#cedbd4','#ead1cc','#e2e4e6','#eae1ca'][i]);for(let k=0;k<4;k++)box(x,y+.08-k*.05,bz+.065,.23,.008,.004,'#8f9590');ellipse(x,y+.146,bz+.068,.019,.019,.009,'#9b626a',0,8,4)}
+ rotateBatch(from,bx,bz,Math.PI/2);
+ // Clock above the sideboard: hands and tick marks on a physical wall clock.
+ const kx=r-.13,kz=10.6;from=data.length;ellipse(kx,2.62,kz,.30,.30,.045,champagne);ellipse(kx,2.62,kz+.045,.265,.265,.016,'#f3efe6',0,24,8);
+ for(let i=0;i<12;i++){let a=i*Math.PI/6;ellipse(kx+.22*Math.sin(a),2.62+.22*Math.cos(a),kz+.063,.014,.014,.006,ink,0,8,4)}
+ rod([kx,2.62,kz+.066],[kx-.115,2.70,kz+.066],.014,ink);rod([kx,2.62,kz+.068],[kx+.13,2.73,kz+.068],.009,ink);rotateBatch(from,kx,kz,-Math.PI/2);
+ // Lounge corner with a soft throw, handbag, another cup, a book and a warm standing light.
+ box(6.7,.023,11.38,3.8,.035,2.82,carla?'#e1c4c6':'#b9cbc0',7);
+ box(5.47,.67,10.38,.40,.08,.56,carla?'#e9d8bd':'#d6b2a1',2);box(5.40,.45,10.53,.39,.40,.075,carla?'#e9d8bd':'#d6b2a1',2);
+ for(let i=0;i<7;i++)rod([5.24+i*.055,.28,10.57],[5.23+i*.055,.22,10.58],.007,'#ebdfce');
+ box(7.43,.67,10.45,.33,.30,.29,leather,2);for(let side of [-1,1]){rod([7.43+side*.11,.79,10.45],[7.43+side*.10,.95,10.45],.025,leather)}rod([7.33,.95,10.45],[7.53,.95,10.45],.025,leather);
+ notebook(6.15,.46,11.48,.33,.42,carla?'#965e78':'#637b81',.24,true);mug(6.8,.46,11.54,'#ede2cc');
+ cylinder(8.02,.045,9.25,.20,.21,.08,metal);rod([8.02,.09,9.25],[8.02,1.80,9.25],.026,champagne);cylinder(8.02,1.84,9.25,.18,.34,.34,'#eee5d6',2);cylinder(8.02,1.667,9.25,.28,.28,.035,'#fff1c8',3);obstacle(8.02,9.25,.40,.40);
+ // Wastebasket next to the desk, with crumpled paper.
+ cylinder(12.14,.20,7.39,.20,.15,.38,'#858d8b');cylinder(12.14,.395,7.39,.176,.176,.012,'#474e4d');
+ for(let i=0;i<3;i++)ellipse(12.08+i*.055,.41,7.37+(i%2)*.06,.058,.035,.06,paper,0,8,5);obstacle(12.14,7.39,.40,.40);
+}
 function compactRoom(zone){
  data=[];glassData=[];corridorData=[];obstacles=[];shadowPoints=[];worldLabels=[];lights=[];
  const [w,d,h]=ROOM_SIZES[zone],l=10-w/2,r=10+w/2,b=8.55-d/2,f=8.55+d/2,door=OFFICE_DOORS[zone][0];
@@ -245,6 +313,7 @@ function compactRoom(zone){
   cabinet(13.45,4.38,2.65,accent);shelving(6.32,4.42,2.2);
   couch(6.43,10.25,carla?'#b98e99':'#8baa9f');box(6.43,.39,11.50,1.25,.12,.58,wood,1);for(const x of [6.00,6.86])box(x,.20,11.50,.075,.31,.40,champagne);obstacle(6.43,11.50,1.25,.58);
   start=data.length;decorPanel(r-.13,9.20,dark);rotateBatch(start,r-.13,9.20,-Math.PI/2);pot(5.15,7.9,.85);pot(14.78,11.9,1.05);pot(14.65,6.15,.74);pot(5.25,12.25,.68);
+  livedInOffice(carla,l,r,accent,dark,wood,champagne);
  }else if(bath){
   // Two porcelain basin bowls, stone vanity, chrome faucets and towel shelves.
   box(10,.024,6.53,3.55,.030,.84,'#bdc9c2',7);
