@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=44';
-import {officeLayout} from './office-layout.js?v=44';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=45';
+import {officeLayout} from './office-layout.js?v=45';
 import {makeOfficeVoice} from './voice.js?v=42';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -742,13 +742,37 @@ function avatarViewOpacity(opacity){
  for(const [mesh,casts] of a.userData.cameraMeshes)mesh.castShadow=casts&&opacity>.15;
  for(const m of a.userData.cameraMaterials){const transparent=opacity<.995;if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true}m.opacity=opacity;m.depthWrite=!transparent}
 }
+// On touch devices restore v32's slow angular follow and translation lag
+// in open space. A feathered proximity zone retains the current immediate,
+// wall-safe tracking near ordinary doors and the conference-room doors.
+function doorFollowWeight(){
+ if(!mobileRender||cameraEntry)return 1;
+ let weight=0;
+ for(const d of OFFICE_DOORS[zone]){
+  const k=doorCoordinates(d,a.position.x,a.position.z);
+  const depth=1-T.MathUtils.smoothstep(Math.abs(k.depth),3.0,5.1);
+  const lateral=1-T.MathUtils.smoothstep(Math.abs(k.lateral),1.85,3.15);
+  weight=Math.max(weight,depth*lateral);
+ }
+ if(zone==='hall'){
+  const depth=1-T.MathUtils.smoothstep(Math.abs(a.position.x),2.65,4.7);
+  const lateral=1-T.MathUtils.smoothstep(Math.abs(a.position.z),1.65,2.9);
+  weight=Math.max(weight,depth*lateral);
+ }
+ return weight;
+}
 function followCamera(dt,immediate=false){
- // Immediate third-person response: track the avatar's animated heading and
- // position on the same frame, with no extra camera interpolation.
- if(immediate){cameraTransition=null;cameraEntry=null;resetView();cameraYaw=a.rotation.y;cameraDistance=NaN;}
+ const doorWeight=doorFollowWeight();
+ if(immediate){cameraTransition=null;cameraEntry=null;resetView();cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;cameraDistance=NaN;}
  if(!manualLook){
-  cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;
-  cameraYaw=a.rotation.y;
+  if(doorWeight>=.99999){cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;cameraYaw=a.rotation.y;}
+  else if(dt>0){
+   const delta=Math.atan2(Math.sin(a.rotation.y-cameraYaw),Math.cos(a.rotation.y-cameraYaw));
+   const legacyTurn=Math.sign(delta)*Math.min(Math.abs(delta)*(1-Math.exp(-dt*3)),1.18*dt);
+   cameraYaw+=T.MathUtils.lerp(legacyTurn,delta,doorWeight);
+   const k=T.MathUtils.lerp(1-Math.exp(-dt*10),1,doorWeight);
+   cameraAnchorX+=(a.position.x-cameraAnchorX)*k;cameraAnchorZ+=(a.position.z-cameraAnchorZ)*k;
+  }
  }
 
  const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,roomScale=Math.min(1,b.w/20);
@@ -779,7 +803,7 @@ function followCamera(dt,immediate=false){
  if(bz>.0001)limit=Math.min(limit,(maxZ-baseZ)/bz);else if(bz<-.0001)limit=Math.min(limit,(minZ-baseZ)/bz);
  limit=Math.max(.035,limit);
  // Retract only as needed for a wall, then recover quickly without a jump.
- cameraDistance=immediate||!Number.isFinite(cameraDistance)?limit:Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*9)));
+ cameraDistance=immediate||!Number.isFinite(cameraDistance)?limit:Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*T.MathUtils.lerp(3.6,9,doorWeight))));
  let d=cameraDistance;
  let closeX=T.MathUtils.clamp(baseX+bx*d,minX,maxX),closeZ=T.MathUtils.clamp(baseZ+bz*d,minZ,maxZ);
  // Never steer toward a doorway or clamp the look target sideways near a wall.
