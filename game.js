@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=50';
-import {officeLayout} from './office-layout.js?v=50';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=51';
+import {officeLayout} from './office-layout.js?v=51';
 import {makeOfficeVoice} from './voice.js?v=42';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -671,7 +671,7 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
 let cutawayRoom=null,cutawayState={},conferenceFade=1;
-const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.96;let cameraTransition=null,cameraEntry=null;let cameraZoom=START_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
+const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null;let cameraZoom=START_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 function resetView(){manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
 function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
 function setZoom(value){cameraTransition=null;cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
