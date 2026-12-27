@@ -1,6 +1,6 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-const url=new URL('./assets/alice-rigged-v73.glb',import.meta.url);
+const url=new URL('./assets/alice-rodin-rigged.glb',import.meta.url);
 let source;
 const load=()=>source??=new GLTFLoader().loadAsync(url.href).catch(e=>{source=null;throw e;});
 export async function attachAlice(T,actor){
