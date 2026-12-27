@@ -1,6 +1,6 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-const url=new URL('./assets/alice-rigged-v72.glb',import.meta.url);
+const url=new URL('./assets/alice-rigged-v73.glb',import.meta.url);
 let source;
 const load=()=>source??=new GLTFLoader().loadAsync(url.href).catch(e=>{source=null;throw e;});
 export async function attachAlice(T,actor){
@@ -9,7 +9,7 @@ export async function attachAlice(T,actor){
  let gltf;try{gltf=await load()}finally{actor.userData.aliceLoading=false}if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(2.08);
  const meshes=[];
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;o.userData.aliceImported=true;o.material=o.material.clone();meshes.push(o)}});
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;o.userData.aliceImported=true;o.material=o.material.clone();if(o.material.map){o.material.map.anisotropy=4;o.material.map.needsUpdate=true;}meshes.push(o)}});
  const body=meshes.find(o=>o.isSkinnedMesh&&o.name==='Alice_Detail')??meshes.find(o=>o.isSkinnedMesh&&o.geometry.attributes.position.count>10000);
  if(!body)throw Error('Missing Alice skinned mesh');
  const mixer=new T.AnimationMixer(model),clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
