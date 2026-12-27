@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=31';
-import {officeLayout} from './office-layout.js?v=31';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=32';
+import {officeLayout} from './office-layout.js?v=32';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -299,16 +299,15 @@ function renderPortals(dt=0){
   const n=doorOut(p.d),center=doorCenter(p.d),cameraDepth=doorCoordinates(p.d,c.position.x,c.position.z).depth;
   const delta=center.clone().add(new T.Vector3(0,1.3,0)).sub(c.position);
   const external=outside===p.d&&cameraDepth>.015&&delta.length()<12;
+  // When the follow camera is still behind the player's entry, its view
+  // must be of the current room, not of the previous room's opaque wall.
+  if(external)continue;
   const opening=new T.Box3().setFromCenterAndSize(center.clone().addScaledVector(doorY,STANDARD_DOOR.openingTop/2),new T.Vector3(Math.abs(n.x)>.5?.40:STANDARD_DOOR.width+.30,STANDARD_DOOR.openingTop+.35,Math.abs(n.z)>.5?.40:STANDARD_DOOR.width+.30));
-  if(!external&&(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>28||!frustum.intersectsBox(opening)))continue;
+  if(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>28||!frustum.intersectsBox(opening))continue;
   if(!p.preview)buildDoorwayPreview(p,zone);
   const boundary=center.clone().addScaledVector(n,.0005);
   p.planes[0].setFromNormalAndCoplanarPoint(n,boundary);
-  if(external){
-   // During a walk through the threshold the camera can still be in the
-   // preceding room. Draw that room around it until it follows the player.
-   for(let i=1;i<5;i++)p.planes[i].copy(p.planes[0]);
-  }else{
+  {
    const right=new T.Vector3(n.z,0,-n.x),half=STANDARD_DOOR.openingHalf-.018,top=STANDARD_DOOR.openingTop-.018;
    const corners=[center.clone().addScaledVector(right,-half),center.clone().addScaledVector(right,half),center.clone().addScaledVector(right,half).addScaledVector(doorY,top),center.clone().addScaledVector(right,-half).addScaledVector(doorY,top)];
    const mid=center.clone().addScaledVector(doorY,top/2);
@@ -316,12 +315,9 @@ function renderPortals(dt=0){
   }
   // Update animation and transforms, with no secondary renderer or texture.
   for(const npc of p.destination.ambientPeople)updateAmbientPerson(npc,dt);
-  const tr=doorTransform(zone,p.d),localCam=tr.map(c.position),size=ROOM_SIZES[p.d.to];
   for(const {src,o,force} of p.pairs){
    o.position.copy(src.position);o.quaternion.copy(src.quaternion);o.scale.copy(src.scale);
    o.visible=force||src.visible;
-   if(external&&src.userData.wall){const w=src.userData.wall;o.visible=!(w==='left'&&localCam.x<-size[0]/2+.15||w==='right'&&localCam.x>size[0]/2-.15||w==='back'&&localCam.z<-size[1]/2+.15||w==='front'&&localCam.z>size[1]/2-.15);}
-   if(external&&src.userData.roof)o.visible=localCam.y<size[2]-.15;
   }
   // Keep the reciprocal door a single leaf, not two overlapping doors.
   p.preview.visible=true;
@@ -617,7 +613,8 @@ function crossDoor(d){
  // Preserve the actual camera pose and optical zoom across coordinate frames.
  // The camera glides to its normal following distance instead of snapping.
  const entryPose=tr.map(c.position),entryRot=c.quaternion.clone().premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),tr.angle));
- cameraTransition={offset:entryPose.clone().sub(pos),rotation:entryRot,lens:c.zoom,age:0,duration:1.55};
+ cameraTransition={offset:entryPose.clone().sub(pos),rotation:entryRot,lens:c.zoom,age:0,duration:.46};
+ cameraEntry=tr.back;
 
  activateRoom(d.to);a.position.copy(pos);a.rotation.y=heading;
  cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;
@@ -663,7 +660,7 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
 let cutawayRoom=null,cutawayState={},conferenceFade=1;
-const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraTransition=null;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
+const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraTransition=null,cameraEntry=null;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 function resetView(){manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
 function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
 function setZoom(value){cameraTransition=null;cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
@@ -699,11 +696,19 @@ function updateWallCutaway(dt=0,immediate=false){
   cutawayState[side]=distance<(hidden?.26:.15)||(distance<threshold&&facing>(hidden?-.22:-.10));
  }
  const outside=cameraDoorway();
+ if(cameraEntry){
+  const k=doorCoordinates(cameraEntry,c.position.x,c.position.z),n=doorOut(cameraEntry);
+  // Restore the door only once the rear camera has cleared the wall,
+  // or when the player deliberately looks back toward the doorway.
+  if(k.depth<-1.05||k.depth<-.25&&(fx*n.x+fz*n.z)>.35)cameraEntry=null;
+  else cutawayState[cameraEntry.side]=true;
+ }
+ if(outside)cutawayState[outside.side]=true;
  for(const o of roomGroup.children){
-  if(o.userData.wall)o.visible=!cutawayState[o.userData.wall]||!!(outside&&o.userData.doorId===outside.id);
+  if(o.userData.wall)o.visible=!cutawayState[o.userData.wall];
   if(o.userData.corridor)o.visible=!(cutawayState.right||cutawayState.front);
   if(o.userData.city)updateCityView(o,b);
-  if(o.userData.roof)o.visible=cameraZoom>=DEFAULT_ZOOM&&c.position.y<b.h-.15&&Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05;
+  if(o.userData.roof)o.visible=cameraZoom>=DEFAULT_ZOOM&&c.position.y<b.h-.15&&(!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
  }
  // Only fade the meeting-room divider when it lies directly between
  // the avatar and camera or the camera touches its frame. Never alter
@@ -730,7 +735,7 @@ function avatarViewOpacity(opacity){
 }
 function followCamera(dt,immediate=false){
  // Slow heading follow remains independent from walking speed.
- if(immediate){cameraTransition=null;resetView();cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z}
+ if(immediate){cameraTransition=null;cameraEntry=null;resetView();cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z}
  else if(dt>0&&!manualLook){
   const delta=Math.atan2(Math.sin(a.rotation.y-cameraYaw),Math.cos(a.rotation.y-cameraYaw));
   cameraYaw+=Math.sign(delta)*Math.min(Math.abs(delta)*(1-Math.exp(-dt*3)),1.18*dt);
@@ -775,6 +780,11 @@ function followCamera(dt,immediate=false){
  let closeY=Math.min(b.h-.36,targetH+Math.tan(pitch)*Math.max(.3,Math.hypot(targetX-closeX,targetZ-closeZ)));
  let lens=T.MathUtils.lerp(.62,1.02,smooth);
  lens=Math.max(.51,lens*Math.sqrt(Math.min(1,Math.max(.2,d)/desired)));
+ // A compact room has a shorter boom; compensate with equivalent wider
+ // optics rather than magnifying the character as soon as the room loads.
+ // Restore original high-detail optics progressively when zooming in.
+ const compactOptics=Math.pow(roomScale,.82);
+ lens*=T.MathUtils.lerp(compactOptics,1,smooth);
  const t=T.MathUtils.clamp((OVERVIEW_START-cameraZoom)/(OVERVIEW_START-MIN_ZOOM),0,1);
  c.up.set(0,1,0);
  if(t>0){
