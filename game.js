@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=51';
-import {officeLayout} from './office-layout.js?v=51';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=52';
+import {officeLayout} from './office-layout.js?v=52';
 import {makeOfficeVoice} from './voice.js?v=42';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -787,8 +787,14 @@ function followCamera(dt,immediate=false){
  let targetX=closeX-bx*(d+ahead),targetZ=closeZ-bz*(d+ahead);
  // The pitch is always oblique, never a bird's-eye angle. Retracting
  // the boom lowers the camera, with closer zooms near eye height.
- const pitch=T.MathUtils.degToRad(T.MathUtils.lerp(26,3.5,smooth));
- let closeY=Math.min(b.h-.36,targetH+Math.tan(pitch)*Math.max(.3,Math.hypot(targetX-closeX,targetZ-closeZ)));
+ // Lift the normal framing just a few degrees. If the ceiling already
+ // caps camera height, adjust the vertical aim so the lift still applies.
+ const previousPitch=T.MathUtils.degToRad(T.MathUtils.lerp(26,3.5,smooth));
+ const aimDistance=Math.max(.3,Math.hypot(targetX-closeX,targetZ-closeZ));
+ const previousHeight=Math.min(b.h-.36,targetH+Math.tan(previousPitch)*aimDistance);
+ const pitch=Math.atan2(previousHeight-targetH,aimDistance)+T.MathUtils.degToRad(T.MathUtils.lerp(3,1.5,smooth));
+ let closeY=Math.min(b.h-.36,targetH+Math.tan(pitch)*aimDistance);
+ const lookHeight=closeY-Math.tan(pitch)*aimDistance;
  let lens=T.MathUtils.lerp(.62,1.02,smooth);
  lens=Math.max(.51,lens*Math.sqrt(Math.min(1,Math.max(.2,d)/desired)));
  // A compact room has a shorter boom; compensate with equivalent wider
@@ -807,8 +813,8 @@ function followCamera(dt,immediate=false){
   for(const x of [-b.x-.2,b.x+.2])for(const y of [0,b.h+.05])for(const z of [-b.z-.2,b.z+.2]){v.set(x,y,z).project(c);bound=Math.max(bound,Math.abs(v.x)/.88,Math.abs(v.y)/.80)}
   lens=T.MathUtils.lerp(lens,1/bound,t);
   c.position.set(T.MathUtils.lerp(closeX,farX,t),T.MathUtils.lerp(closeY,farY,t),T.MathUtils.lerp(closeZ,farZ,t));
-  targetX*=1-t;targetZ*=1-t;c.lookAt(targetX,T.MathUtils.lerp(targetH,1,t),targetZ);
- }else{c.position.set(closeX,closeY,closeZ);c.lookAt(targetX,targetH,targetZ)}
+  targetX*=1-t;targetZ*=1-t;c.lookAt(targetX,T.MathUtils.lerp(lookHeight,1,t),targetZ);
+ }else{c.position.set(closeX,closeY,closeZ);c.lookAt(targetX,lookHeight,targetZ)}
  if(manualLook&&t===0){
   let xx=T.MathUtils.clamp(closeX+panX,-bxLim,bxLim),zz=T.MathUtils.clamp(closeZ+panZ,-bzLim,bzLim);
   if(zone==='hall'&&xx*closeX<0&&(!conferenceOpen||Math.abs(zz)>1.18))xx=Math.sign(closeX)*.12;
