@@ -4,7 +4,7 @@ import {officeLayout} from './office-layout.js?v=80';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=42';
-import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=85';
+import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=86';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
 let graphicsLost=false,lowGraphics=false;
@@ -590,9 +590,10 @@ function mirror(x,y,z,w,h,angle=0,wall='back'){
 // Directly applied lettering in the door finish, without a dark floating badge.
 function doorLettering(parent,text,x,y,z,w,h,face,target,dark=true){
  const cv=document.createElement('canvas');cv.width=1024;cv.height=Math.round(1024*h/w);const ctx=cv.getContext('2d');
- ctx.font='650 '+Math.round(cv.height*.70)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=dark?'#394844':'#f8f2e7';ctx.fillText(text,512,cv.height*.52,cv.width*.94);
- const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
- const m=new T.MeshStandardMaterial({map:tex,alphaTest:.16,roughness:.58,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:.13,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
+ if(mobileRender){ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);}
+ ctx.font='650 '+Math.round(cv.height*.70)+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=mobileRender?'#fff':dark?'#394844':'#f8f2e7';ctx.fillText(text,512,cv.height*.52,cv.width*.94);
+ const tex=new T.CanvasTexture(cv);tex.colorSpace=mobileRender?T.NoColorSpace:T.SRGBColorSpace;tex.anisotropy=Math.min(8,r.capabilities.getMaxAnisotropy());
+ const m=mobileRender?new T.MeshBasicMaterial({color:dark?0x394844:0xf8f2e7,alphaMap:tex,transparent:true,alphaTest:.015,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}):new T.MeshStandardMaterial({map:tex,alphaTest:.16,roughness:.58,emissive:0xffffff,emissiveMap:tex,emissiveIntensity:.13,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
  const mesh=new T.Mesh(new T.PlaneGeometry(w,h),m);mesh.position.set(x,y,z);mesh.rotation.y=face<0?Math.PI:0;mesh.userData.plaque=true;mesh.userData.target=target;parent.add(mesh);return mesh;
 }
 const doorFinishCache=new Map();
@@ -1035,7 +1036,7 @@ function crossDoor(d){
  const anchor=tr.map(new T.Vector3(cameraAnchorX,0,cameraAnchorZ));
  // Carry the held travel direction across rooms without a delayed camera turn.
  cameraTransition=null;
- cameraEntry=tr.back;chaseAssist=null;
+ cameraEntry=tr.back;chaseAssist=null;mobileChasePose=null;
 
  activateRoom(d.to);a.position.copy(pos);a.rotation.y=heading;
  cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;if(mobileRender){mobileCameraYaw+=tr.angle;mobileYawTarget+=tr.angle;}
@@ -1114,7 +1115,7 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
 let cutawayRoom=null,cutawayState={},conferenceFade=1,rearCutaway=false,rearFloor=null;
-const MIN_ZOOM=.12, MOBILE_WIDE_ZOOM=.30, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null,chaseAssist=null;let cameraZoom=START_ZOOM,mobileCameraYaw=a.rotation.y,mobileYawTarget=a.rotation.y,mobileOrbit=false,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
+const MIN_ZOOM=.12, MOBILE_WIDE_ZOOM=.30, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null,chaseAssist=null,mobileChasePose=null;let cameraZoom=START_ZOOM,mobileCameraYaw=a.rotation.y,mobileYawTarget=a.rotation.y,mobileOrbit=false,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 // Stationary portrait/orbit camera. Its zoom and yaw are local to this
 // mode; movement always resumes with the normal rear-follow camera.
 let portraitView=null;
@@ -1233,7 +1234,7 @@ function updateWallCutaway(dt=0,immediate=false){
   // away the camera-side wall to expose the room.
   const hidden=cutawayState[side],overview=!portraitView&&(mobileRender?cameraZoom<=MIN_ZOOM:cameraZoom<DEFAULT_ZOOM)&&!walkZoomReturn;
   const mobileWalk=mobileRender&&!portraitView&&!manualLook&&cameraZoom>MIN_ZOOM;
-  cutawayState[side]=mobileWalk?(distance<(hidden?.16:.09)&&facing>-.12):overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10)));
+  cutawayState[side]=mobileWalk?false:overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10)));
  }
  // In ordinary play no synthetic outside floor or cutaway is needed.
  if(rearFloor)rearFloor.visible=false;
@@ -1248,7 +1249,7 @@ function updateWallCutaway(dt=0,immediate=false){
   if(o.userData.corridor==='right')o.visible=!cutawayState.right;
   if(o.userData.corridor==='front')o.visible=!cutawayState.front;
   if(o.userData.city)updateCityView(o,b);
-  if(o.userData.roof)o.visible=!(mobileRender&&rearCutaway)&&(portraitView||(mobileRender?cameraZoom>MIN_ZOOM:cameraZoom>=DEFAULT_ZOOM))&&c.position.y<b.h-.15&&(rearCutaway||!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
+  if(o.userData.roof)o.visible=mobileRender&&!portraitView&&!manualLook&&cameraZoom>MIN_ZOOM?true:!(mobileRender&&rearCutaway)&&(portraitView||(mobileRender?cameraZoom>MIN_ZOOM:cameraZoom>=DEFAULT_ZOOM))&&c.position.y<b.h-.15&&(rearCutaway||!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
  }
  // Only fade the meeting-room divider when it lies directly between
  // the avatar and camera or the camera touches its frame. Never alter
@@ -1260,7 +1261,7 @@ function updateWallCutaway(dt=0,immediate=false){
   const inOpenDoor=conferenceOpen&&Math.abs(c.position.z)<1.08;
   const ax=a.position.x,az=a.position.z,cx=c.position.x,cz=c.position.z;
   const crosses=ax*cx<0&&Math.abs(ax-cx)>.12,intersectZ=crosses?az+(cz-az)*ax/(ax-cx):0;
-  let desired=mobileRender&&!portraitView&&crosses&&(!conferenceOpen||Math.abs(intersectZ)>1.08)?.14:1-(inOpenDoor?0:near*.30);
+  let desired=mobileRender&&!portraitView&&!manualLook&&cameraZoom>MIN_ZOOM?1:1-(inOpenDoor?0:near*.30);
   conferenceFade=immediate||dt===0?desired:T.MathUtils.lerp(conferenceFade,desired,1-Math.exp(-dt*12));
   if(!roomGroup.userData.partitionMeshes){roomGroup.userData.partitionMeshes=[];roomGroup.traverse(o=>{if(o.userData.partition&&o.isMesh)roomGroup.userData.partitionMeshes.push(o)})}
   for(const o of roomGroup.userData.partitionMeshes){
@@ -1282,20 +1283,23 @@ function followCamera(dt,immediate=false){
  // The avatar itself turns smoothly; the camera must follow that same
  // orientation without a second, independent angular or position delay.
  rearCutaway=false;
- if(immediate){cameraTransition=null;cameraEntry=null;chaseAssist=null;if(mobileRender)mobileYawTarget=mobileCameraYaw=a.rotation.y;resetView();}
- if(portraitView&&portraitCamera(dt)){$('zoomIn').disabled=portraitView.distance<=1.05;$('zoomOut').disabled=portraitView.distance>=5.8;return;}
+ if(immediate){cameraTransition=null;cameraEntry=null;chaseAssist=null;mobileChasePose=null;if(mobileRender)mobileYawTarget=mobileCameraYaw=a.rotation.y;resetView();}
+ if(portraitView&&portraitCamera(dt)){mobileChasePose=null;$('zoomIn').disabled=portraitView.distance<=1.05;$('zoomOut').disabled=portraitView.distance>=5.8;return;}
  if(mobileRender&&!manualLook&&cameraZoom>MIN_ZOOM){
   const b=bounds(),aPos=a.position;
   // Match the avatar's already-smoothed rotation, with no second camera lag.
   mobileCameraYaw=mobileOrbit?smoothAngle(mobileCameraYaw,mobileYawTarget,Math.min(.10,dt)):a.rotation.y;
   if(!mobileOrbit)mobileYawTarget=mobileCameraYaw;
   cameraYaw=mobileCameraYaw;cameraAnchorX=aPos.x;cameraAnchorZ=aPos.z;chaseAssist=null;
-  const pose=mobileCameraPose({x:aPos.x,z:aPos.z,yaw:mobileCameraYaw,w:b.w,d:b.d,h:b.h,zoom:cameraZoom,aspect:c.aspect,zone,conferenceOpen});
+  const previous=mobileChasePose?.zone===zone?mobileChasePose:null;
+  const pose=mobileCameraPose({x:aPos.x,z:aPos.z,yaw:mobileCameraYaw,w:b.w,d:b.d,h:b.h,zoom:cameraZoom,aspect:c.aspect,zone,conferenceOpen,previousSlide:previous?.slide??0,previousSide:previous?.cameraSide??0,dt});
+  mobileChasePose={zone,zoom:cameraZoom,slide:pose.slide,cameraSide:pose.cameraSide};
   c.up.set(0,1,0);c.position.set(pose.px,pose.py,pose.pz);c.lookAt(pose.targetX,pose.targetY,pose.targetZ);
   if(c.zoom!==pose.lens){c.zoom=pose.lens;c.updateProjectionMatrix();}
   c.updateMatrixWorld(true);viewYaw=mobileCameraYaw;cameraDistance=pose.boom;edgeBlend=0;
   avatarViewOpacity(1);updateWallCutaway(dt,immediate);return;
  }
+ if(mobileRender)mobileChasePose=null;
  if(!manualLook){if(mobileRender&&!mobileOrbit)mobileYawTarget=mobileCameraYaw=a.rotation.y;cameraYaw=mobileRender?mobileCameraYaw:a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;}
  const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,roomScale=Math.min(1,b.w/20);
  const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
