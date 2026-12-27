@@ -4,18 +4,20 @@ import {officeLayout} from './office-layout.js?v=80';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=42';
-import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose} from './mobile-controls.js?v=82';
+import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=83';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
 let graphicsLost=false,lowGraphics=false;
-const mobileRender=(globalThis.navigator?.maxTouchPoints||0)>0&&Math.min(innerWidth,innerHeight)<900;
+const mobileRender=(matchMedia('(pointer:coarse)').matches||(globalThis.navigator?.maxTouchPoints||0)>0)&&Math.min(innerWidth,innerHeight)<900;
+const mobilePixels=()=>Math.min(devicePixelRatio,1.65,Math.sqrt(1500000/(innerWidth*innerHeight)));
+const mobileFloor=()=>Math.min(devicePixelRatio,1.0);
 function graphicsMessage(message){
  const panel=$('graphicsError');if(!panel)return;
  $('graphicsMessage').textContent=message;panel.hidden=!message;
 }
 function createRenderer(){
  const safe=new URLSearchParams(globalThis.location?.search||'').get('safe3d')==='1';
- const normal={antialias:!mobileRender,powerPreference:'high-performance'};
+ const normal={antialias:true,powerPreference:'high-performance'};
  const light={antialias:false,powerPreference:'default'};
  const low={antialias:false,powerPreference:'low-power'};
  const choices=safe?[low,light,normal]:[normal,light,low];
@@ -42,14 +44,14 @@ function createRenderer(){
 }
 const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,125),r=createRenderer();
 const depthLighting=makeDepthLighting(T,r,!lowGraphics&&!mobileRender);
-let renderRatio=Math.min(devicePixelRatio,lowGraphics?.85:mobileRender?.98:1.5),frameAverage=1/60,qualityCount=0,qualityTime=0,lastShadow=-Infinity;
-r.setSize(innerWidth,innerHeight);r.setPixelRatio(renderRatio);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;if(mobileRender||lowGraphics){r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;}r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=.98;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
+let renderRatio=Math.min(devicePixelRatio,lowGraphics?.9:mobileRender?Math.min(1.45,mobilePixels()):1.5),frameAverage=1/60,qualityCount=0,qualityTime=0,lastShadow=-Infinity;
+r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;if(mobileRender||lowGraphics){r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;}r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=mobileRender?1.04:.98;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
 r.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();graphicsLost=true;graphicsMessage('La grafica 3D si è interrotta. Sto aspettando il ripristino…');});
 r.domElement.addEventListener('webglcontextrestored',()=>{graphicsLost=false;graphicsMessage('');});
 
 // Warm cinematic key, neutral daylight fill and softer contact shading.
 s.add(new T.HemisphereLight(0xf1f1ea,0xa99b86,.76));
-const sun=new T.DirectionalLight(0xffe6c6,1.88);sun.position.set(-9,12,-6);sun.castShadow=true;const shadowSize=lowGraphics?512:mobileRender?768:1536;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.normalBias=.008;sun.shadow.bias=-.00006;sun.shadow.radius=3.6;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
+const sun=new T.DirectionalLight(0xffe6c6,1.88);sun.position.set(-9,12,-6);sun.castShadow=true;const shadowSize=lowGraphics?512:mobileRender?1024:1536;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.normalBias=.008;sun.shadow.bias=-.00006;sun.shadow.radius=3.6;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
 const windowFill=new T.DirectionalLight(0xcce3ff,.55);windowFill.position.set(-12,6,-7);s.add(windowFill);
 const softFill=new T.DirectionalLight(0xffdbb9,.20);softFill.position.set(6,5,-4);s.add(softFill);
 // Three reusable local luminaires: warm pools under the ceiling and by the seating.
@@ -64,12 +66,12 @@ function lightRoom(id){
 // polished surfaces a real range of reflections instead of a uniform shine.
 // Keep the low-power mobile path unchanged, and gracefully keep direct light
 // if the device cannot generate a PMREM.
-if(!lowGraphics&&!mobileRender){
+if(!lowGraphics){
  try{
   const probe=new T.Scene();probe.background=new T.Color(0xa6b6bd);
   const lightPanel=(w,h,x,y,z,color,intensity)=>{const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color,toneMapped:false,side:T.DoubleSide}));m.material.color.multiplyScalar(intensity);m.position.set(x,y,z);m.lookAt(0,0,0);probe.add(m);};
   lightPanel(7,4,-6,2,-2,0xe3f0ff,2.0);lightPanel(5,3,4,4,3,0xffe6c4,1.25);lightPanel(5,5,0,-5,0,0xb28b66,.52);
-  const gen=new T.PMREMGenerator(r),rt=gen.fromScene(probe,.08,.1,30);s.environment=rt.texture;s.environmentIntensity=.33;gen.dispose();probe.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});
+  const gen=new T.PMREMGenerator(r),rt=gen.fromScene(probe,.08,.1,30);s.environment=rt.texture;s.environmentIntensity=mobileRender?.38:.33;gen.dispose();probe.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose();}});
  }catch(err){console.warn('Reflections skipped in this graphics mode',err);}
 }
 let roomGroup=new T.Group();s.add(roomGroup);const materials=new Map(),geometries=new Map();
@@ -114,7 +116,7 @@ function prop(id,name,x,z,type,more={}){targets.push({id,name,x,z,type,...more})
 // with cathedral grain, subtle knots, pores and fine bevels between boards.
 function materialRng(seed){return()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};}
 function textureCanvas(w,h){const cv=document.createElement('canvas');cv.width=w;cv.height=h;return cv;}
-function canvasMap(cv){const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=lowGraphics?2:4;return tex;}
+function canvasMap(cv){const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.anisotropy=Math.min(r.capabilities.getMaxAnisotropy(),lowGraphics?2:mobileRender?8:4);return tex;}
 let woodMap,woodRelief;
 function parquetTexture(){
  if(woodMap)return woodMap;
@@ -329,8 +331,8 @@ function updateCityView(group,b){
  // The city is visible through actual windows, not through an opaque wall
  // temporarily cut away for third-person camera clearance.
  if(zone==='dive'&&cutawayState.front)cityWindowPlane.setComponents(0,0,-1,b.z+.1);
- else if(cameraZoom>=DEFAULT_ZOOM&&zone==='hall')cityWindowPlane.setComponents(1,0,0,-b.x-.1);
- else if(cameraZoom>=DEFAULT_ZOOM&&['boss','carla','room4'].includes(zone))cityWindowPlane.setComponents(0,0,-1,-b.z-.1);
+ else if((mobileRender?cameraZoom>MIN_ZOOM:cameraZoom>=DEFAULT_ZOOM)&&zone==='hall')cityWindowPlane.setComponents(1,0,0,-b.x-.1);
+ else if((mobileRender?cameraZoom>MIN_ZOOM:cameraZoom>=DEFAULT_ZOOM)&&['boss','carla','room4'].includes(zone))cityWindowPlane.setComponents(0,0,-1,-b.z-.1);
  else cityWindowPlane.setComponents(0,1,0,1000);
 }
 function cityExterior(){
@@ -343,7 +345,7 @@ function cityExterior(){
   const skyMap=new T.CanvasTexture(cv);skyMap.colorSpace=T.SRGBColorSpace;
   const sky=new T.Mesh(new T.SphereGeometry(76,24,12),new T.MeshBasicMaterial({map:skyMap,side:T.BackSide,depthWrite:false,toneMapped:false}));sky.renderOrder=-10;cityGroup.add(sky);
   let seed=8127;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
-  const towers=[],caps=[],panes=[],frames=[],d=new T.Object3D();
+  const towers=[],caps=[],panes=[],frames=[],facades=[[],[]],d=new T.Object3D();
   const palette=[0x87908e,0x9a9e99,0xb5b0a5,0x7d919e,0xb2b7b9,0x9c9587,0xa7a0a0];
   // Streets divide the surrounding blocks; no building intrudes into the office.
   for(let ix=-5;ix<=4;ix++)for(let iz=-5;iz<=4;iz++){
@@ -355,6 +357,12 @@ function cityExterior(){
    towers.push([x,y,z,w,h,dep,tint]);caps.push([x,y+h/2+.065,z,w+.14,.13,dep+.14,tint.clone().multiplyScalar(.82)]);
    if(rand()>.36)caps.push([x+w*.15,y+h/2+.46,z-dep*.15,w*.28,.8,dep*.27,tint.clone().multiplyScalar(.84)]);
    const office=rand()>.42,spacing=office?1.18:1.08,floors=Math.floor(h/spacing),cols=Math.max(2,Math.floor(w/(office?.59:.84))),rows=Math.max(2,Math.floor(dep/(office?.59:.84)));
+   // Mobile skyline facades use mipmapped textures rather than thousands of window cubes.
+   if(mobileRender){
+    const panels=facades[office?1:0],shade=tint.clone().lerp(new T.Color(0xffffff),.42);
+    panels.push([x,y,z+dep/2+.025,w,h,0,shade],[x,y,z-dep/2-.025,w,h,Math.PI,shade],[x+w/2+.025,y,z,dep,h,Math.PI/2,shade],[x-w/2-.025,y,z,dep,h,-Math.PI/2,shade]);
+    continue;
+   }
    const border=tint.clone().multiplyScalar(office?.67:.83),glazing=office?[0x486573,0x62818d,0x9ab5bd,0x718c9a]:[0x4a6978,0x627d85,0x7d939a,0x8c9fa2];
    for(let floor=1;floor<floors;floor++){
     const yy=-12+floor*spacing,lift=office?.74:.64;
@@ -371,7 +379,26 @@ function cityExterior(){
   }
   const geo=new T.BoxGeometry(1,1,1);
   function batch(items,mat){mat.clippingPlanes=[skylinePlane,cityWindowPlane];const mesh=new T.InstancedMesh(geo,mat,items.length);for(let i=0;i<items.length;i++){const [x,y,z,w,h,dep,col]=items[i];d.position.set(x,y,z);d.scale.set(w,h,dep);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,col)}mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;cityGroup.add(mesh)}
-  batch(towers,new T.MeshStandardMaterial({roughness:.88,color:0xffffff}));batch(caps,new T.MeshStandardMaterial({roughness:.9,color:0xffffff}));batch(frames,new T.MeshStandardMaterial({roughness:.85,color:0xffffff}));batch(panes,new T.MeshStandardMaterial({color:0xffffff,roughness:.23,metalness:.22,envMapIntensity:.30,emissive:0x21333c,emissiveIntensity:.13}));
+  batch(towers,new T.MeshStandardMaterial({roughness:.88,color:0xffffff}));batch(caps,new T.MeshStandardMaterial({roughness:.9,color:0xffffff}));
+  if(mobileRender){
+   for(let kind=0;kind<2;kind++){
+    const cv=textureCanvas(256,768),ctx=cv.getContext('2d'),rnd=materialRng(976+kind);
+    ctx.fillStyle=kind?'#aab5bc':'#b4b1a9';ctx.fillRect(0,0,256,768);
+    const cols=kind?7:5,rows=21,dx=256/cols,dy=768/rows;
+    for(let i=0;i<rows;i++)for(let j=0;j<cols;j++){
+     const x=j*dx,y=i*dy,grad=ctx.createLinearGradient(x,y,x+dx,y+dy);
+     grad.addColorStop(0,rnd()>.94?'#d9c8a9':'#557584');grad.addColorStop(1,'#91a7ab');
+     ctx.fillStyle=grad;ctx.fillRect(x+dx*.13,y+dy*.11,dx*.74,dy*.70);
+     ctx.fillStyle='#e2e0d7';ctx.fillRect(x+dx*.09,y+dy*.84,dx*.82,dy*.05);
+    }
+    const tex=canvasMap(cv),mat=new T.MeshBasicMaterial({map:tex,color:0xffffff,clippingPlanes:[skylinePlane,cityWindowPlane]});
+    const mesh=new T.InstancedMesh(new T.PlaneGeometry(1,1),mat,facades[kind].length);
+    for(let i=0;i<facades[kind].length;i++){const [x,y,z,w,h,ang,col]=facades[kind][i];d.position.set(x,y,z);d.rotation.set(0,ang,0);d.scale.set(w,h,1);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,col);}
+    mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;cityGroup.add(mesh);
+   }
+  }else{
+   batch(frames,new T.MeshStandardMaterial({roughness:.85,color:0xffffff}));batch(panes,new T.MeshStandardMaterial({color:0xffffff,roughness:.23,metalness:.22,envMapIntensity:.30,emissive:0x21333c,emissiveIntensity:.13}));
+  }
  }
  roomGroup.add(cityGroup);
 }
@@ -454,7 +481,7 @@ function buildDoorwayPreview(p,from){
  for(const child of dest.group.children)cloneNode(child,root);
  // The city is shared between rooms; clone only its geometry, never move
  // the active skyline or switch the visibility of the active room.
- if(p.d.to!=='room3'&&cityGroup){const skyline=new T.Group();root.add(skyline);for(const child of cityGroup.children)cloneNode(child,skyline,true);}
+ if(!mobileRender&&p.d.to!=='room3'&&cityGroup){const skyline=new T.Group();root.add(skyline);for(const child of cityGroup.children)cloneNode(child,skyline,true);}
  return root;
 }
 function captureRoom(){return {group:roomGroup,targets,obs,doorVisuals,doorPortals,conferenceDoor,conferenceOpen,conferenceAngle,conferenceBlock,ambientPeople}}
@@ -471,7 +498,7 @@ function activateRoom(to){
  const state=ensureRoom(to);
  old.group.visible=false;zone=to;restoreRoom(state);state.group.visible=true;
  if(zone!=='room3'&&cityGroup)roomGroup.add(cityGroup);
- lightRoom(zone);
+ lightRoom(zone);r.shadowMap.needsUpdate=true;
  if(cityGroup)cityGroup.visible=zone!=='room3';
  for(const d of OFFICE_DOORS[zone])for(const v of doorVisuals.get(d.id)||[])v.pivot.rotation.y=v.side*doorAngle(d);
  $('zone').textContent=OFFICE_ZONES[zone];
@@ -489,7 +516,7 @@ function renderPortals(dt=0){
   const delta=center.clone().add(new T.Vector3(0,1.3,0)).sub(c.position);
   const external=false;
   const opening=new T.Box3().setFromCenterAndSize(center.clone().addScaledVector(doorY,STANDARD_DOOR.openingTop/2),new T.Vector3(Math.abs(n.x)>.5?.40:STANDARD_DOOR.width+.30,STANDARD_DOOR.openingTop+.35,Math.abs(n.z)>.5?.40:STANDARD_DOOR.width+.30));
-  if(!external&&(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>28||!frustum.intersectsBox(opening)))continue;
+  if(!external&&(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>(mobileRender?13:28)||!frustum.intersectsBox(opening)))continue;
   if(!p.preview)buildDoorwayPreview(p,zone);
   p.external=external;p.returns.visible=external;
   const boundary=center.clone().addScaledVector(n,-.002);
@@ -548,8 +575,8 @@ function mirror(x,y,z,w,h,angle=0,wall='back'){
  const mesh=new T.Mesh(new T.PlaneGeometry(w,h),mat);mesh.position.z=.044;mesh.userData.mirrorTarget=rt;group.add(mesh);
  let last=-Infinity,lastPos=new T.Vector3(Infinity,Infinity,Infinity),lastRot=new T.Quaternion(),lastZoom=-1;
  mesh.onBeforeRender=(renderer,scene,cam)=>{
-  if(reflectionActive||cam!==c||cameraZoom<DEFAULT_ZOOM)return;
-  const elapsed=performance.now()-last,moved=lastPos.distanceToSquared(cam.position)>.000025||lastRot.angleTo(cam.quaternion)>.003||Math.abs(lastZoom-cam.zoom)>.002;if(elapsed<125||(!moved&&elapsed<250))return;
+  if(reflectionActive||cam!==c||(mobileRender?cameraZoom<=MIN_ZOOM:cameraZoom<DEFAULT_ZOOM))return;
+  const elapsed=performance.now()-last,moved=lastPos.distanceToSquared(cam.position)>.000025||lastRot.angleTo(cam.quaternion)>.003||Math.abs(lastZoom-cam.zoom)>.002;if(elapsed<(mobileRender?350:125)||(!moved&&elapsed<(mobileRender?700:250)))return;
   const p=new T.Vector3(),n=new T.Vector3(0,0,1),q=new T.Quaternion();mesh.getWorldPosition(p);mesh.getWorldQuaternion(q);n.applyQuaternion(q);
   const from=cam.position.clone().sub(p);if(from.dot(n)<=0)return;
   last=performance.now();lastPos.copy(cam.position);lastRot.copy(cam.quaternion);lastZoom=cam.zoom;const dir=new T.Vector3();cam.getWorldDirection(dir);virtual.copy(cam,false);virtual.position.copy(cam.position).addScaledVector(n,-2*from.dot(n));virtual.up.set(0,1,0).reflect(n);virtual.lookAt(virtual.position.clone().add(dir.reflect(n)));virtual.updateMatrixWorld(true);matrix.multiplyMatrices(virtual.projectionMatrix,virtual.matrixWorldInverse);
@@ -1011,7 +1038,7 @@ function crossDoor(d){
  cameraEntry=tr.back;chaseAssist=null;
 
  activateRoom(d.to);a.position.copy(pos);a.rotation.y=heading;
- cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;if(mobileRender)mobileCameraYaw+=tr.angle;
+ cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;if(mobileRender){mobileCameraYaw+=tr.angle;mobileYawTarget+=tr.angle;}
  if(joyYaw!==null)joyYaw+=tr.angle;if(keyYaw!==null)keyYaw+=tr.angle;
  if(manualLook)resetView();ready=false;seated=null;path=[];target=null;
  renderUI();sync();
@@ -1041,12 +1068,12 @@ let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null,joySource=null;
 const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?MOBILE_DEADZONE:.12;
 function resetJoy(){joyId=null;joySource=null;joyX=joyY=0;joyYaw=null;stick.style.transform='translate(-50%,-50%)'}
 function joyMove(e){
- const b=joy.getBoundingClientRect(),displayRadius=b.width/2*.62,inputRadius=b.width/2*(mobileRender?.50:.62);
+ const b=joy.getBoundingClientRect(),displayRadius=b.width/2*.57,inputRadius=b.width/2*(mobileRender?.47:.62);
  const dx=(e.clientX-b.left-b.width/2)/inputRadius,dy=(e.clientY-b.top-b.height/2)/inputRadius,mag=Math.max(1,Math.hypot(dx,dy));
  joyX=dx/mag;joyY=dy/mag;
  stick.style.transform='translate(calc(-50% + '+joyX*displayRadius+'px),calc(-50% + '+joyY*displayRadius+'px))';
 }
-function beginJoy(id,source,e){if(modal||joyId!==null)return false;joyId=id;joySource=source;joyYaw=mobileRender?mobileCameraYaw:portraitView?a.rotation.y:viewYaw;joyMove(e);return true;}
+function beginJoy(id,source,e){if(modal||joyId!==null)return false;joyId=id;joySource=source;joyYaw=mobileRender?mobileCameraYaw:portraitView?a.rotation.y:viewYaw;if(mobileRender)mobileYawTarget=mobileCameraYaw;joyMove(e);return true;}
 const nativeTouchJoy=mobileRender&&typeof globalThis.TouchEvent!=='undefined';
 joy.onpointerdown=e=>{
  if(nativeTouchJoy&&e.pointerType==='touch')return;
@@ -1081,12 +1108,12 @@ addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true}});
 $('near').onclick=()=>seated?stand():use(near);
-const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();function tapWorld(e){if(modal||pendingDoor)return;ray.setFromCamera(new T.Vector2(e.clientX/innerWidth*2-1,-e.clientY/innerHeight*2+1),c);let hits=ray.intersectObjects(roomGroup.children,true);for(const hit of hits){const o=hit.object;if(!o.visible||o.userData.city||o.parent?.userData.city||(o.material?.transparent&&o.userData.target?.type!=='door'))continue;let visible=true;for(let p=o.parent;p;p=p.parent)if(!p.visible)visible=false;if(!visible)continue;if(o.userData.target&&(o.userData.plaque||o.userData.target.type==='door')){const q=o.userData.target;go(q);return}break}if(ray.ray.intersectPlane(plane,point)&&Math.abs(point.x)<bounds().x&&Math.abs(point.z)<bounds().z){let q=targets.filter(t=>Math.hypot(t.x-point.x,t.z-point.z)<.8).sort((a,b)=>Math.hypot(a.x-point.x,a.z-point.z)-Math.hypot(b.x-point.x,b.z-point.z))[0];if(q)go(q);else if(valid(point.x,point.z))go({x:point.x,z:point.z,type:'walk'})}};
+const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();function tapWorld(e){if(modal||pendingDoor)return;ray.setFromCamera(new T.Vector2(e.clientX/r.domElement.clientWidth*2-1,-e.clientY/r.domElement.clientHeight*2+1),c);let hits=ray.intersectObjects(roomGroup.children,true);for(const hit of hits){const o=hit.object;if(!o.visible||o.userData.city||o.parent?.userData.city||(o.material?.transparent&&o.userData.target?.type!=='door'))continue;let visible=true;for(let p=o.parent;p;p=p.parent)if(!p.visible)visible=false;if(!visible)continue;if(o.userData.target&&(o.userData.plaque||o.userData.target.type==='door')){const q=o.userData.target;go(q);return}break}if(ray.ray.intersectPlane(plane,point)&&Math.abs(point.x)<bounds().x&&Math.abs(point.z)<bounds().z){let q=targets.filter(t=>Math.hypot(t.x-point.x,t.z-point.z)<.8).sort((a,b)=>Math.hypot(a.x-point.x,a.z-point.z)-Math.hypot(b.x-point.x,b.z-point.z))[0];if(q)go(q);else if(valid(point.x,point.z))go({x:point.x,z:point.z,type:'walk'})}};
 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
 let cutawayRoom=null,cutawayState={},conferenceFade=1,rearCutaway=false,rearFloor=null;
-const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null,chaseAssist=null;let cameraZoom=START_ZOOM,mobileCameraYaw=a.rotation.y,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
+const MIN_ZOOM=.12, MOBILE_WIDE_ZOOM=.30, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null,chaseAssist=null;let cameraZoom=START_ZOOM,mobileCameraYaw=a.rotation.y,mobileYawTarget=a.rotation.y,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 // Stationary portrait/orbit camera. Its zoom and yaw are local to this
 // mode; movement always resumes with the normal rear-follow camera.
 let portraitView=null;
@@ -1156,14 +1183,14 @@ $('portraitView').onclick=()=>{if(portraitView){endPortraitView();followCamera(0
 function resetView(){endPortraitView();manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
 function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
 let walkZoomReturn=null;
-function refreshZoomControls(){$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM))}
-function setZoom(value){walkZoomReturn=null;cameraTransition=null;cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();refreshZoomControls();followCamera(0,false)}
+function refreshZoomControls(){$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=(mobileRender?MOBILE_WIDE_ZOOM:MIN_ZOOM);$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM))}
+function setZoom(value,roomOverview=false){walkZoomReturn=null;cameraTransition=null;cameraZoom=T.MathUtils.clamp(value,mobileRender&&!roomOverview?MOBILE_WIDE_ZOOM:MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();refreshZoomControls();followCamera(0,false)}
 // A manual zoom is an inspection only. When walking resumes, restore the
 // existing device-specific framing in a short smooth transition.
 function restoreWalkingZoom(dt,walking){
  if(mobileRender&&walking){
   walkZoomReturn=null;
-  if(cameraZoom<DEFAULT_ZOOM){cameraZoom=DEFAULT_ZOOM;previousZoom=DEFAULT_ZOOM;refreshZoomControls();}
+  if(cameraZoom<=MIN_ZOOM){cameraZoom=DEFAULT_ZOOM;previousZoom=DEFAULT_ZOOM;refreshZoomControls();}
   return;
  }
  if(walking&&!walkZoomReturn&&Math.abs(cameraZoom-START_ZOOM)>.00001){
@@ -1180,23 +1207,23 @@ function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-
 r.domElement.onpointerdown=e=>{if(modal||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom,portraitDistance:portraitView?.distance,midX:(Array.from(worldPointers.values())[0].x+e.clientX)/2,midY:(Array.from(worldPointers.values())[0].y+e.clientY)/2,panX,panZ,panY}}};
 r.domElement.onpointermove=e=>{
  const p=worldPointers.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
- if(Math.hypot(p.x-p.sx,p.y-p.sy)>8)skipTap=true;
+ if(Math.hypot(p.x-p.sx,p.y-p.sy)>(mobileRender?12:8))skipTap=true;
  if(pinch&&worldPointers.size===2){
   const [a,b]=worldPointers.values(),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dist=pinchDistance(),change=Math.abs(dist-pinch.distance);
   if(portraitView){portraitView.distance=T.MathUtils.clamp((pinch.portraitDistance??portraitView.distance)*pinch.distance/Math.max(1,pinchDistance()),1.05,5.8);portraitView.dirty=true;followCamera(0);return;}
   setZoom(pinch.zoom*pinchDistance()/pinch.distance);
   const mxDelta=mx-pinch.midX,myDelta=my-pinch.midY,mag=Math.hypot(mxDelta,myDelta),threshold=Math.max(2,change*.56);
-  if(cameraZoom>DEFAULT_ZOOM&&(mag>threshold||pinch.panning)){if(mag>threshold){startLook();pinch.panning=true}const k=.009*Math.max(0,1-threshold/Math.max(1,mag));panX=T.MathUtils.clamp(pinch.panX+Math.cos(lookYaw)*mxDelta*k,-4,4);panZ=T.MathUtils.clamp(pinch.panZ-Math.sin(lookYaw)*mxDelta*k,-4,4);panY=T.MathUtils.clamp(pinch.panY+myDelta*k,-1.7,1.7);followCamera(0)}
+  if(!mobileRender&&cameraZoom>DEFAULT_ZOOM&&(mag>threshold||pinch.panning)){if(mag>threshold){startLook();pinch.panning=true}const k=.009*Math.max(0,1-threshold/Math.max(1,mag));panX=T.MathUtils.clamp(pinch.panX+Math.cos(lookYaw)*mxDelta*k,-4,4);panZ=T.MathUtils.clamp(pinch.panZ-Math.sin(lookYaw)*mxDelta*k,-4,4);panY=T.MathUtils.clamp(pinch.panY+myDelta*k,-1.7,1.7);followCamera(0)}
  }else if(skipTap&&portraitView&&worldPointers.size===1){portraitView.yaw-=dx*.009;portraitView.pitch=T.MathUtils.clamp(portraitView.pitch+dy*.006,-.22,.67);portraitView.manual=true;portraitView.dirty=true;followCamera(0);
- }else if(skipTap&&mobileRender&&worldPointers.size===1&&cameraZoom>=DEFAULT_ZOOM){if(joyId===null){if(manualLook){mobileCameraYaw=lookYaw;resetView();}mobileCameraYaw-=dx*.0065;$('cameraReset').hidden=false;followCamera(0);}}else if(skipTap&&cameraZoom>DEFAULT_ZOOM&&worldPointers.size===1){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50);followCamera(0)}
+ }else if(skipTap&&mobileRender&&worldPointers.size===1&&cameraZoom>MIN_ZOOM){if(joyId===null){if(manualLook)resetView();mobileYawTarget-=dx*.0045;$('cameraReset').hidden=false;}}else if(skipTap&&cameraZoom>DEFAULT_ZOOM&&worldPointers.size===1){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50);followCamera(0)}
 };
-$('cameraReset').onclick=()=>{if(mobileRender)mobileCameraYaw=a.rotation.y;resetView();followCamera(0)};
+$('cameraReset').onclick=()=>{if(mobileRender)mobileYawTarget=mobileCameraYaw=a.rotation.y;resetView();followCamera(0)};
 
 function endPointer(e,cancel=false){if(!worldPointers.has(e.pointerId))return;const tap=!cancel&&!skipTap&&worldPointers.size===1;worldPointers.delete(e.pointerId);if(worldPointers.size<2)pinch=null;if(tap&&!portraitView)tapWorld(e)}
 r.domElement.onpointerup=e=>endPointer(e);
 r.domElement.onpointercancel=r.domElement.onlostpointercapture=e=>endPointer(e,true);
 r.domElement.addEventListener('wheel',e=>{if(modal)return;e.preventDefault();if(portraitView)portraitZoom(Math.exp(e.deltaY*.0015));else setZoom(cameraZoom*Math.exp(-e.deltaY*.0015))},{passive:false});
-$('zoomIn').onclick=()=>portraitView?portraitZoom(1/1.3):setZoom(cameraZoom*1.3);$('zoomOut').onclick=()=>portraitView?portraitZoom(1.3):setZoom(cameraZoom/1.3);$('zoomFit').onclick=()=>{if(portraitView)endPortraitView();if(cameraZoom<=MIN_ZOOM)setZoom(previousZoom);else{previousZoom=cameraZoom;setZoom(MIN_ZOOM)}};setZoom(cameraZoom);
+$('zoomIn').onclick=()=>portraitView?portraitZoom(1/1.3):setZoom(cameraZoom*1.3);$('zoomOut').onclick=()=>portraitView?portraitZoom(1.3):setZoom(cameraZoom/1.3);$('zoomFit').onclick=()=>{if(portraitView)endPortraitView();if(cameraZoom<=MIN_ZOOM)setZoom(previousZoom);else{previousZoom=cameraZoom;setZoom(MIN_ZOOM,true)}};setZoom(cameraZoom);
 
 // Camera-relative movement uses a fixed reference per gesture, so a held
 // direction never spins endlessly as the camera follows the avatar.
@@ -1208,11 +1235,13 @@ function updateWallCutaway(dt=0,immediate=false){
   // Ordinary third-person play always retains the actual walls, including
   // the shared doorway wall. Only an explicitly zoomed-out overview cuts
   // away the camera-side wall to expose the room.
-  const hidden=cutawayState[side],overview=!portraitView&&cameraZoom<DEFAULT_ZOOM&&!walkZoomReturn;
-  cutawayState[side]=overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10)));
+  const hidden=cutawayState[side],overview=!portraitView&&(mobileRender?cameraZoom<=MIN_ZOOM:cameraZoom<DEFAULT_ZOOM)&&!walkZoomReturn;
+  const mobileWalk=mobileRender&&!portraitView&&!manualLook&&cameraZoom>MIN_ZOOM;
+  cutawayState[side]=mobileWalk?(distance<(hidden?.16:.09)&&facing>-.12):overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10)));
  }
  // In ordinary play no synthetic outside floor or cutaway is needed.
  if(rearFloor)rearFloor.visible=false;
+ if(mobileRender&&!portraitView&&cameraZoom>MIN_ZOOM)rearCutaway=Object.values(cutawayState).some(Boolean);
  const outside=cameraDoorway();
  if(cameraEntry){
   const k=doorCoordinates(cameraEntry,c.position.x,c.position.z),n=doorOut(cameraEntry);
@@ -1223,7 +1252,7 @@ function updateWallCutaway(dt=0,immediate=false){
   if(o.userData.corridor==='right')o.visible=!cutawayState.right;
   if(o.userData.corridor==='front')o.visible=!cutawayState.front;
   if(o.userData.city)updateCityView(o,b);
-  if(o.userData.roof)o.visible=(portraitView||cameraZoom>=DEFAULT_ZOOM)&&c.position.y<b.h-.15&&(rearCutaway||!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
+  if(o.userData.roof)o.visible=!(mobileRender&&rearCutaway)&&(portraitView||(mobileRender?cameraZoom>MIN_ZOOM:cameraZoom>=DEFAULT_ZOOM))&&c.position.y<b.h-.15&&(rearCutaway||!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
  }
  // Only fade the meeting-room divider when it lies directly between
  // the avatar and camera or the camera touches its frame. Never alter
@@ -1233,7 +1262,9 @@ function updateWallCutaway(dt=0,immediate=false){
   // must not dissolve all its frames and fixed glass panels.
   const near=1-T.MathUtils.smoothstep(Math.abs(c.position.x),.04,.22);
   const inOpenDoor=conferenceOpen&&Math.abs(c.position.z)<1.08;
-  let desired=1-(inOpenDoor?0:near*.30);
+  const ax=a.position.x,az=a.position.z,cx=c.position.x,cz=c.position.z;
+  const crosses=ax*cx<0&&Math.abs(ax-cx)>.12,intersectZ=crosses?az+(cz-az)*ax/(ax-cx):0;
+  let desired=mobileRender&&!portraitView&&crosses&&(!conferenceOpen||Math.abs(intersectZ)>1.08)?.14:1-(inOpenDoor?0:near*.30);
   conferenceFade=immediate||dt===0?desired:T.MathUtils.lerp(conferenceFade,desired,1-Math.exp(-dt*12));
   if(!roomGroup.userData.partitionMeshes){roomGroup.userData.partitionMeshes=[];roomGroup.traverse(o=>{if(o.userData.partition&&o.isMesh)roomGroup.userData.partitionMeshes.push(o)})}
   for(const o of roomGroup.userData.partitionMeshes){
@@ -1255,12 +1286,13 @@ function followCamera(dt,immediate=false){
  // The avatar itself turns smoothly; the camera must follow that same
  // orientation without a second, independent angular or position delay.
  rearCutaway=false;
- if(immediate){cameraTransition=null;cameraEntry=null;chaseAssist=null;if(mobileRender)mobileCameraYaw=a.rotation.y;resetView();}
+ if(immediate){cameraTransition=null;cameraEntry=null;chaseAssist=null;if(mobileRender)mobileYawTarget=mobileCameraYaw=a.rotation.y;resetView();}
  if(portraitView&&portraitCamera(dt)){$('zoomIn').disabled=portraitView.distance<=1.05;$('zoomOut').disabled=portraitView.distance>=5.8;return;}
- if(mobileRender&&!manualLook&&cameraZoom>=DEFAULT_ZOOM){
+ if(mobileRender&&!manualLook&&cameraZoom>MIN_ZOOM){
   const b=bounds(),aPos=a.position;
+  mobileCameraYaw=immediate?mobileYawTarget:smoothAngle(mobileCameraYaw,mobileYawTarget,Math.min(.10,dt));
   cameraYaw=mobileCameraYaw;cameraAnchorX=aPos.x;cameraAnchorZ=aPos.z;chaseAssist=null;
-  const pose=mobileCameraPose({x:aPos.x,z:aPos.z,yaw:mobileCameraYaw,w:b.w,d:b.d,h:b.h,zoom:cameraZoom,zone,conferenceOpen});
+  const pose=mobileCameraPose({x:aPos.x,z:aPos.z,yaw:mobileCameraYaw,w:b.w,d:b.d,h:b.h,zoom:cameraZoom,aspect:c.aspect,zone,conferenceOpen});
   c.up.set(0,1,0);c.position.set(pose.px,pose.py,pose.pz);c.lookAt(pose.targetX,pose.targetY,pose.targetZ);
   if(c.zoom!==pose.lens){c.zoom=pose.lens;c.updateProjectionMatrix();}
   c.updateMatrixWorld(true);viewYaw=mobileCameraYaw;cameraDistance=pose.boom;edgeBlend=0;
@@ -1396,17 +1428,18 @@ function adaptRenderQuality(raw){
  const active=!!portraitView&&!lowGraphics;
  if(active!==portraitQuality){
   portraitQuality=active;
-  if(active){walkingRenderRatio=renderRatio;renderRatio=Math.min(devicePixelRatio,mobileRender?1.8:2);}
+  if(active){walkingRenderRatio=renderRatio;renderRatio=mobileRender?mobilePixels():Math.min(devicePixelRatio,2);}
   else renderRatio=walkingRenderRatio;
   r.setPixelRatio(renderRatio);frameAverage=1/60;qualityTime=0;qualityCount=0;
  }
- if(!mobileRender||raw<.003||raw>.4)return;
+ if(!mobileRender||raw<.003)return;
+ raw=Math.min(raw,.25);
  frameAverage+=.045*(raw-frameAverage);qualityTime+=raw;qualityCount++;
- if(qualityTime<1.4||qualityCount<12)return;
- const max=Math.min(devicePixelRatio,lowGraphics?.85:portraitQuality?1.6:1.15);
- const min=Math.min(max,portraitQuality?1.0:.68);let next=renderRatio;
- if(frameAverage>.030)next=Math.max(min,renderRatio-.13);
- else if(frameAverage<.019)next=Math.min(max,renderRatio+.06);
+ if(qualityTime<2.5||qualityCount<15)return;
+ const max=lowGraphics?Math.min(devicePixelRatio,.9):mobilePixels();
+ const min=Math.min(max,lowGraphics?.78:mobileFloor());let next=renderRatio;
+ if(frameAverage>.042)next=Math.max(min,renderRatio-.12);
+ else if(frameAverage<.024)next=Math.min(max,renderRatio+.08);
  if(Math.abs(next-renderRatio)>.025){renderRatio=next;r.setPixelRatio(renderRatio);}
  qualityTime=0;qualityCount=0;
 }
@@ -1430,5 +1463,5 @@ function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null
    if(passage&&doorCoordinates(passage,a.position.x,a.position.z).depth>=0){crossDoor(passage);break;}
   }
  }
-restoreWalkingZoom(dt,!!(x||z));if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?'Alzati · E':near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);if((mobileRender||lowGraphics)&&performance.now()-lastShadow>=(mobileRender?95:38)){r.shadowMap.needsUpdate=true;lastShadow=performance.now()}depthLighting.render(s,c,rawDt);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;}
-if(!lowGraphics)availableFurniture=await loadFurniture(mobileRender?6500:8000);buildRoom();renderUI();loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);r.setPixelRatio(renderRatio);followCamera(0)});addEventListener('pagehide',event=>{if(!event.persisted){try{depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
+restoreWalkingZoom(dt,!!(x||z));if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?(mobileRender?'Alzati':'Alzati · E'):near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);if((mobileRender||lowGraphics)&&performance.now()-lastShadow>=(mobileRender?160:38)){r.shadowMap.needsUpdate=true;lastShadow=performance.now()}depthLighting.render(s,c,rawDt);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;}
+if(!lowGraphics)availableFurniture=await loadFurniture(mobileRender?15000:8000);buildRoom();renderUI();$('startup').hidden=true;loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();if(mobileRender&&!lowGraphics)renderRatio=Math.min(mobilePixels(),Math.max(mobileFloor(),renderRatio));r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);followCamera(0)});addEventListener('pagehide',event=>{if(!event.persisted){try{depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
