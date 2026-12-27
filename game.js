@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=37';
-import {officeLayout} from './office-layout.js?v=37';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=38';
+import {officeLayout} from './office-layout.js?v=38';
 import {makeOfficeVoice} from './voice.js?v=37';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -10,13 +10,16 @@ function graphicsMessage(message){
  $('graphicsMessage').textContent=message;panel.hidden=!message;
 }
 function createRenderer(){try{return new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})}catch(err){graphicsMessage('Il motore 3D non è disponibile in questo browser. Apri il gioco in Chrome o riavvia la pagina.');throw err}}
-const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,125),r=createRenderer();r.setSize(innerWidth,innerHeight);r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.02;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
+const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,125),r=createRenderer();
+const mobileRender=(globalThis.navigator?.maxTouchPoints||0)>0&&Math.min(innerWidth,innerHeight)<900;
+let renderRatio=Math.min(devicePixelRatio,mobileRender?1.25:1.5),frameAverage=1/60,qualityCount=0,qualityTime=0,lastShadow=-Infinity;
+r.setSize(innerWidth,innerHeight);r.setPixelRatio(renderRatio);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;if(mobileRender){r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;}r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.02;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
 r.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();graphicsLost=true;graphicsMessage('La grafica 3D si è interrotta. Sto aspettando il ripristino…');});
 r.domElement.addEventListener('webglcontextrestored',()=>{graphicsLost=false;graphicsMessage('');});
 
 // Warm cinematic key, neutral daylight fill and softer contact shading.
 s.add(new T.HemisphereLight(0xfff5e9,0x89949c,1.35));
-const sun=new T.DirectionalLight(0xffeacf,2.25);sun.position.set(-7,13,5);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.035;sun.shadow.bias=-.00015;sun.shadow.radius=3;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
+const sun=new T.DirectionalLight(0xffeacf,2.25);sun.position.set(-7,13,5);sun.castShadow=true;sun.shadow.mapSize.set(mobileRender?1024:1536,mobileRender?1024:1536);sun.shadow.normalBias=.035;sun.shadow.bias=-.00015;sun.shadow.radius=3;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
 const windowFill=new T.DirectionalLight(0xc5ddff,.72);windowFill.position.set(-12,6,-7);s.add(windowFill);
 const softFill=new T.DirectionalLight(0xffd5b5,.38);softFill.position.set(6,5,-4);s.add(softFill);
 let roomGroup=new T.Group();s.add(roomGroup);const materials=new Map(),geometries=new Map();
@@ -616,7 +619,7 @@ function crossDoor(d){
  cameraEntry=tr.back;
 
  activateRoom(d.to);a.position.copy(pos);a.rotation.y=heading;
- cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;
+ cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;cameraDistance=NaN;
  if(joyYaw!==null)joyYaw+=tr.angle;if(keyYaw!==null)keyYaw+=tr.angle;
  if(manualLook)resetView();ready=false;seated=null;path=[];target=null;
  renderUI();sync();
@@ -635,7 +638,7 @@ function renderUI(){voice.refresh();$('listen').hidden=!voice.active;$('progress
 async function api(extra={}){const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,zone,x:a.position.x+10,y:a.position.z+8.55,heading:a.rotation.y,action:ready?'ready':action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}
 async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;if(busy){if(!force)return;while(busy)await new Promise(r=>setTimeout(r,60))}busy=true;try{let data=await api(extra);connected=true;others=data.players.filter(o=>o.player_id!==playerId);done=Object.fromEntries(data.done.filter(q=>q.task!=='button').map(q=>[q.task,true]));let was=pressed;pressed=data.done.some(q=>q.task==='button');renderUI();if(pressed&&!was&&joined)final();return data}catch(e){connected=false;renderUI();if(force)throw e}finally{busy=false}}
 async function leave(){voice.stop();if(mode==='online'&&joined)try{await api({leave:true})}catch{}joined=false;others=[];connected=false}
-function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'">'+q.name[0]+'</span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. I modelli 3D sono provvisori.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};pressed=soloPressed;setRole(selected);enterZone('dive',0,5.05);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;setRole(selected);enterZone('dive',0,5.05);await sync({join:true},true);joined=true;close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};pressed=soloPressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
+function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'">'+q.name[0]+'</span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. I modelli 3D sono provvisori.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};pressed=soloPressed;setRole(selected);enterZone('dive',0,5.05);resetStartingZoom();close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;setRole(selected);enterZone('dive',0,5.05);resetStartingZoom();await sync({join:true},true);joined=true;close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};pressed=soloPressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
 function mission(id){if(id==='carla'){carla();return}let q=roles[id],isDone=done[id],can=mode==='solo'||role===id;show('<div class="eyebrow">Postazione di '+q.name+'</div><h2>'+q.tag+'</h2><p>'+(isDone?'✓ Codice già recuperato dalla squadra.':!can?'Solo '+q.name+' può sbloccare il suo terminale. Aiutala a risolvere la prova!':q.q)+'</p>'+(!isDone&&can?(q.options?q.options.map(o=>'<button class="choice" data-answer="'+o+'">'+o+'</button>').join(''):'<label>Soluzione<input id="answer" autocomplete="off"></label><button id="submit" class="red">Verifica</button>')+'<div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);async function check(answer){let correct=false;if(mode==='solo'){correct=norm(answer)===q.answer;if(correct){done[id]=true;persist();renderUI()}}else{try{let data=await sync({solve:{task:id,answer}},true);correct=data.result==='correct'}catch(e){if($('feedback'))$('feedback').textContent=e.message;return}}if(correct){toast('✓ Codice di '+q.name+' recuperato!');mission(id)}else if($('feedback'))$('feedback').textContent='Non è quello giusto. Riprova con la squadra.'}document.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>check(b.dataset.answer));on('submit',()=>check($('answer').value));$('answer')?.addEventListener('keydown',e=>{if(e.key==='Enter')check(e.target.value)})}
 function carla(){if(pressed){final();return}let n=count();show('<div class="eyebrow">Ufficio di Carla</div><h2>'+(n===7?'Carla: ci siamo quasi!':'Carla: ragazze, aiutatemi!')+'</h2><p>«Il famoso pulsante non vuole saperne di funzionare. Mi servono i sette codici!»</p><p><b>'+n+' / 7 codici recuperati</b></p>'+(mode==='online'?'<p>Presenti nella sala di Carla: '+(others.filter(o=>o.zone==='carla').length+1)+' / 7</p>':'<p>Prova individuale: puoi completare tutte le postazioni.</p>')+(n===7?'<p>'+(mode==='online'?'Tutte devono essere nella sala e premere “Sono pronta”.':'Il sistema ora è pronto per il test del pulsante.')+'</p><div class="buttons">'+(mode==='online'?'<button class="gold" id="ready">Sono pronta</button>':'')+'<button class="red" id="press">Premi il pulsantone</button></div><div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);on('ready',async()=>{ready=true;try{await sync({},true);$('feedback').textContent='Pronta! Aspetta le altre.'}catch(e){$('feedback').textContent=e.message}});on('press',async()=>{if(mode==='solo'){pressed=true;persist();renderUI();final()}else{try{let d=await sync({press:true},true);if(d.result==='pressed')final();else if($('feedback'))$('feedback').textContent='Non ancora: servono tutte e sette, nella sala, pronte.'}catch(e){if($('feedback'))$('feedback').textContent=e.message}}})}
 function final(){show('<div class="eyebrow">Sistema stipendi · Operazione completata</div><h2>Bonifico eseguito!</h2><div class="screen" id="screen"><div><h2>🎉 Missione riuscita!</h2><p>La DIVA Crew ha salvato lo stipendio.</p><p>Il finale resta da definire con Sofia.</p></div></div><div class="buttons"><button class="red" id="reveal">Scopri</button><button id="close">Torna in ufficio</button></div>');on('reveal',()=>{$('screen').classList.add('open');$('reveal').disabled=true});on('close',close)}
@@ -660,9 +663,10 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 // never triggers tap-to-walk when either finger is lifted.
 let cutawayRoom=null,cutawayState={},conferenceFade=1;
 const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraTransition=null,cameraEntry=null;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
+function resetStartingZoom(){worldPointers.clear();pinch=null;skipTap=true;previousZoom=DEFAULT_ZOOM;setZoom(DEFAULT_ZOOM);followCamera(0,true)}
 function resetView(){manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
 function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
-function setZoom(value){cameraTransition=null;cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
+function setZoom(value){cameraTransition=null;cameraDistance=NaN;cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
 function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
 r.domElement.onpointerdown=e=>{if(modal||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom,midX:(Array.from(worldPointers.values())[0].x+e.clientX)/2,midY:(Array.from(worldPointers.values())[0].y+e.clientY)/2,panX,panZ,panY}}};
 r.domElement.onpointermove=e=>{
@@ -717,11 +721,12 @@ function updateWallCutaway(dt=0,immediate=false){
   const near=1-T.MathUtils.smoothstep(Math.abs(c.position.x),.13,.85);
   let desired=1-Math.max(near*.83,cross&&cameraZoom>=DEFAULT_ZOOM?.72:0);
   conferenceFade=immediate||dt===0?desired:T.MathUtils.lerp(conferenceFade,desired,1-Math.exp(-dt*12));
-  roomGroup.traverse(o=>{if(!o.userData.partition||!o.isMesh)return;
+  if(!roomGroup.userData.partitionMeshes){roomGroup.userData.partitionMeshes=[];roomGroup.traverse(o=>{if(o.userData.partition&&o.isMesh)roomGroup.userData.partitionMeshes.push(o)})}
+  for(const o of roomGroup.userData.partitionMeshes){
    const m=o.material,alpha=o.userData.baseOpacity*conferenceFade,transparent=o.userData.baseTransparent||conferenceFade<.985;
    if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true;}
    m.opacity=alpha;m.depthWrite=o.userData.baseDepthWrite&&!transparent;o.castShadow=!!o.userData.baseCastShadow&&!transparent;
-  });
+  }
  }
 }
 function avatarViewOpacity(opacity){
@@ -733,9 +738,13 @@ function avatarViewOpacity(opacity){
  for(const m of a.userData.cameraMaterials){const transparent=opacity<.995;if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true}m.opacity=opacity;m.depthWrite=!transparent}
 }
 function followCamera(dt,immediate=false){
- // Direct third-person tracking, with no second layer of camera lag.
- if(immediate){cameraTransition=null;cameraEntry=null;resetView();}
- if(!manualLook){cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;}
+ // The position follows the avatar without delay. Smooth only the angular
+ // turn and outward collision recovery, never the chosen optical zoom.
+ if(immediate){cameraTransition=null;cameraEntry=null;resetView();cameraYaw=a.rotation.y;cameraDistance=NaN;}
+ if(!manualLook){
+  cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;
+  if(dt>0&&!immediate){const error=Math.atan2(Math.sin(a.rotation.y-cameraYaw),Math.cos(a.rotation.y-cameraYaw));const step=T.MathUtils.clamp(error*(1-Math.exp(-dt*18)),-dt*4.8,dt*4.8);cameraYaw+=Math.abs(error)<.002?error:step;}
+ }
 
  const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,txLim=b.x-1.15,tzLim=b.z-1.15,roomScale=Math.min(1,b.w/20);
  const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
@@ -762,7 +771,7 @@ function followCamera(dt,immediate=false){
  if(bx>.0001)limit=Math.min(limit,(maxX-baseX)/bx);else if(bx<-.0001)limit=Math.min(limit,(minX-baseX)/bx);
  if(bz>.0001)limit=Math.min(limit,(maxZ-baseZ)/bz);else if(bz<-.0001)limit=Math.min(limit,(minZ-baseZ)/bz);
  limit=Math.max(.035,limit);
- cameraDistance=limit;
+ cameraDistance=!Number.isFinite(cameraDistance)||immediate?limit:Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*14)));
  let d=cameraDistance;
  let closeX=T.MathUtils.clamp(baseX+bx*d,minX,maxX),closeZ=T.MathUtils.clamp(baseZ+bz*d,minZ,maxZ);
  // Recenter the aim just inside the room rather than beyond its edge.
@@ -811,16 +820,26 @@ function followCamera(dt,immediate=false){
  edgeBlend=0;updateWallCutaway(dt,immediate);
 }
 const clock=new T.Clock();let lastPoll=0;
-function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;clock.getDelta();return;}let dt=Math.min(clock.getDelta(),.05),x=0,z=0,power=0;
+function adaptRenderQuality(raw){
+ if(!mobileRender||raw<.003||raw>.4)return;
+ frameAverage+=.045*(raw-frameAverage);qualityTime+=raw;qualityCount++;
+ if(qualityTime<2.1||qualityCount<25)return;
+ const max=Math.min(devicePixelRatio,1.25);let next=renderRatio;
+ if(frameAverage>.031)next=Math.max(Math.min(max,.78),renderRatio-.15);
+ else if(frameAverage<.019)next=Math.min(max,renderRatio+.08);
+ if(Math.abs(next-renderRatio)>.025){renderRatio=next;r.setPixelRatio(renderRatio);}
+ qualityTime=0;qualityCount=0;
+}
+function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;clock.getDelta();return;}let rawDt=clock.getDelta(),dt=Math.min(rawDt,.05),x=0,z=0,power=0;adaptRenderQuality(rawDt);
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
  let j=Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>.12?joyX:kx,dy=j>.12?-joyY:ky;if(j<=.12)yaw=keyYaw??a.rotation.y;
  if(!modal&&!pendingDoor&&Math.hypot(dx,dy)>.12){if(seated)stand();path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}
  else if(!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.14){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<1.5)use(dest)}x=z=0}}
- updateAutomaticDoors(dt);if(zone==='hall')$('zone').textContent=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';
+ updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
 
  let moving=false;
  if(x||z){if(manualLook)resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);a.rotation.y+=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y))*Math.min(1,dt*8);let speed=(keys.shift?4.3:3.0)*Math.max(.15,(power-.12)/.88),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}
   const passage=passAt(a.position.x,a.position.z);if(passage&&doorCoordinates(passage,a.position.x,a.position.z).depth>=0)crossDoor(passage);
  }
-if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];$('near').hidden=!seated&&!near||modal;$('near').textContent=seated?'Alzati · E':near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);resizeSigns();renderPortals(dt);r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}$('listen').hidden=!voice.active;voice.setListening(listen);document.querySelectorAll('audio').forEach(el=>el.muted=!listen)}
-buildRoom();renderUI();loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);r.setPixelRatio(Math.min(devicePixelRatio,1.5));followCamera(0)});addEventListener('pagehide',()=>{if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
+if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?'Alzati · E':near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);resizeSigns();renderPortals(dt);if(mobileRender&&performance.now()-lastShadow>=38){r.shadowMap.needsUpdate=true;lastShadow=performance.now()}r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;}
+buildRoom();renderUI();loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);r.setPixelRatio(renderRatio);followCamera(0)});addEventListener('pagehide',()=>{if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
