@@ -1,11 +1,12 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-const url=new URL('./assets/alice-rigged.glb',import.meta.url);
+const url=new URL('./assets/alice-rigged-v71.glb',import.meta.url);
 let source;
 const load=()=>source??=new GLTFLoader().loadAsync(url.href).catch(e=>{source=null;throw e;});
 export async function attachAlice(T,actor){
+ if(actor.userData.aliceModel||actor.userData.aliceLoading)return;actor.userData.aliceLoading=true;
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact);
- const gltf=await load();if(!actor.parent)return;
+ let gltf;try{gltf=await load()}finally{actor.userData.aliceLoading=false}if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(1.86);
  const meshes=[];
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;o.userData.aliceImported=true;o.material=o.material.clone();meshes.push(o)}});
@@ -23,9 +24,9 @@ export async function attachAlice(T,actor){
    const speed=dt>0?Math.hypot(actor.position.x-lastX,actor.position.z-lastZ)/dt:0;
    lastX=actor.position.x;lastZ=actor.position.z;
    const seated=action==='sit',k=1-Math.exp(-dt*13);
-   walkWeight=T.MathUtils.lerp(walkWeight,moving&&!seated?1:0,k);
+   walkWeight=T.MathUtils.lerp(walkWeight,moving&&!seated?1:0,1-Math.exp(-dt*9));
    sitWeight=T.MathUtils.lerp(sitWeight,seated?1:0,k);
-   pace=T.MathUtils.lerp(pace,T.MathUtils.clamp(speed/1.65,.55,2.1),k);
+   pace=T.MathUtils.lerp(pace,T.MathUtils.clamp(speed/2.1,.65,1.8),1-Math.exp(-dt*7));
    walk.setEffectiveTimeScale(pace);
    idle.setEffectiveWeight((1-walkWeight)*(1-sitWeight));
    walk.setEffectiveWeight(walkWeight*(1-sitWeight));sit.setEffectiveWeight(sitWeight);
