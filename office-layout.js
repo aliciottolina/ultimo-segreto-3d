@@ -1,7 +1,7 @@
 import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
-let roofStart=0,roofEnd=0,partition=[],partitionGlass=[],rugSurfaces=[];
+let roofStart=0,roofEnd=0,partition=[],partitionGlass=[],rugSurfaces=[],modelPlacements=[];
 let data=[],glassData=[],corridorData=[],obstacles=[],worldLabels=[],lights=[],shadowPoints=[];
 function V(p,n,col,m=0){data.push(...p,...n,...color(col),m)}
 function tri(a,b,c,col,m=0,n=null){n=n||unit(cross(sub(b,a),sub(c,a)));V(a,n,col,m);V(b,n,col,m);V(c,n,col,m)}
@@ -42,7 +42,7 @@ function cylinder(x,y,z,rt,rb,h,col,mat=0,steps=22){let top=y+h/2,bot=y-h/2;for(
 function rod(a,b,r,col){let dir=unit(sub(b,a)),u=unit(cross(dir,Math.abs(dir[1])>.9?[1,0,0]:[0,1,0])),v=cross(dir,u);for(let i=0;i<10;i++){let ang=i*Math.PI/5,ang2=ang+Math.PI/5,n=add(mul(u,Math.cos(ang)),mul(v,Math.sin(ang))),n2=add(mul(u,Math.cos(ang2)),mul(v,Math.sin(ang2)));let p=add(a,mul(n,r)),q=add(a,mul(n2,r)),rr=add(b,mul(n2,r)),s=add(b,mul(n,r));quad(p,q,rr,s,col,0,unit(add(n,n2)))}}
 const obstacle=(x,z,w,d)=>obstacles.push({x,z,w,d});
 // Rotate a small batch around a vertical pivot (monitor toe-in).
-function rotateBatch(from,x,z,a){let c=Math.cos(a),q=Math.sin(a);for(let i=from;i<data.length;i+=10){let dx=data[i]-x,dz=data[i+2]-z,nx=data[i+3],nz=data[i+5];data[i]=x+dx*c+dz*q;data[i+2]=z-dx*q+dz*c;data[i+3]=nx*c+nz*q;data[i+5]=-nx*q+nz*c}}
+function rotateBatch(from,x,z,a){let c=Math.cos(a),q=Math.sin(a);for(let i=from;i<data.length;i+=10){let dx=data[i]-x,dz=data[i+2]-z,nx=data[i+3],nz=data[i+5];data[i]=x+dx*c+dz*q;data[i+2]=z-dx*q+dz*c;data[i+3]=nx*c+nz*q;data[i+5]=-nx*q+nz*c}for(const m of modelPlacements)if(m.start>=from&&m.end<=data.length){const dx=m.x-x,dz=m.z-z;m.x=x+dx*c+dz*q;m.z=z-dx*q+dz*c;m.yaw+=a;}}
 function proportionBatch(from,x,z,sx,sy,sz){for(let i=from;i<data.length;i+=10){data[i]=x+(data[i]-x)*sx;data[i+1]*=sy;data[i+2]=z+(data[i+2]-z)*sz;const n=unit([data[i+3]/sx,data[i+4]/sy,data[i+5]/sz]);data[i+3]=n[0];data[i+4]=n[1];data[i+5]=n[2]}}
 function desk(r){
  const start=data.length;
@@ -120,6 +120,7 @@ function chair(x,z,col){const batch=data.length,frame='#263438',mesh='#34474a',s
  for(let i=0;i<6;i++)box(x-.265+i*.106,1.01,z+.185,.009,.59,.010,'#526467',2);tiltBatchX(from,.76,z+.23,.115);
  for(const k of [-1,1]){rod([x+k*.30,.56,z+.01],[x+k*.34,.80,z-.015],.027,frame);softBox(x+k*.355,.824,z-.01,.095,.07,.37,'#39494b',2,.029);}
  proportionBatch(batch,x,z,.94,.88,.94);
+ modelPlacements.push({kind:'chair',x,z,col,yaw:0,start:batch,end:data.length});
 }
 // Broad-leaf indoor plants: curved leaf blades with a central crease and
 // varied natural colours. Lower polygon cost than the old ellipsoid leaves.
@@ -134,6 +135,7 @@ function foliageLeaf(base,tip,w,col,twist=0){
  for(let j=0;j<6;j++){const a=j/6,b=(j+1)/6;for(const [l,r] of [[-1,-.08],[-.08,0],[0,.08],[.08,1]]){for(const [t,v] of [[a,l],[b,l],[b,r],[a,l],[b,r],[a,r]])vertex(t,v);}}
 }
 function plant(x,z,size=1){
+ const batch=data.length;
  shadowPoints.push({x,z,rx:.43*size,rz:.43*size});let h=.54*size,pot=['#b88767','#d4cbb6','#739187'][(Math.floor(x+z)%3+3)%3];
  cylinder(x,h/2,z,.30*size,.245*size,h,pot,13);cylinder(x,h-.026*size,z,.313*size,.313*size,.055*size,pot,13);cylinder(x,h+.007,z,.273*size,.273*size,.018,'#4d4438');
  const offset=(x*2.39+z*.77),palette=['#355d39','#477744','#5c8147','#2f593c','#6a914e','#416a3b'];
@@ -142,6 +144,7 @@ function plant(x,z,size=1){
   for(let k=1;k<=4;k++){const f=k/5,stem=add(base,mul(sub(tip,base),f)),ang=a+(k%2?1.12:-1.12)+Math.sin(i+k)*.33,length=(.22+.08*((i+k)%3))*size*(1.15-f*.27),end=add(stem,[Math.cos(ang)*length,(.065+Math.sin(i*1.9+k)*.068)*size,Math.sin(ang)*length]);foliageLeaf(stem,end,length*(.26+.04*Math.sin(i+k)),palette[(i+k)%palette.length],Math.sin(i*2+k)*.7);}
   foliageLeaf(tip,add(tip,[Math.cos(a)*.13*size,.14*size,Math.sin(a)*.13*size]),.057*size,palette[i%palette.length],.3);
  }
+ modelPlacements.push({kind:'plant',x,z,size,pot,yaw:0,start:batch,end:data.length});
 }
 // Smooth warm acoustic plaster, slim perimeter shadow gaps and modern linear luminaires.
 function finishedCeiling(w,d,h,large=false){
@@ -179,6 +182,7 @@ function shelving(x,z,w){
  obstacle(x,z,w,.5);
 }
 function couch(x,z,col='#596872'){
+ const batch=data.length;
  shadowPoints.push({x,z,rx:1.45,rz:.72});
  // Low timber plinth, upholstery with individually shaped rectangular seat
  // cushions, welt seams, softly inclined back and square accent pillows.
@@ -196,6 +200,7 @@ function couch(x,z,col='#596872'){
  // A folded woven throw on the outer arm, with a matching fringe.
  const q=x-1.155;box(q,.882,z+.025,.25,.016,.42,'#e5d7c2',2);box(q-.129,.750,z+.025,.017,.26,.42,'#e5d7c2',2);for(let j=0;j<7;j++)box(q-.14,.61,z-.15+j*.058,.020,.025,.022,'#c9b8a0',2);
  obstacle(x,z,2.6,1.1);
+ modelPlacements.push({kind:'sofa',x,z,col,yaw:0,start:batch,end:data.length});
 }
 function coffee(x=2.5,z=13){
  box(x,.49,z,2.7,.98,.75,'#c5b8a5');box(x,1.04,z,2.85,.13,.88,'#b88c57',1);
@@ -301,7 +306,7 @@ function buildRoom(roles){
  box(10,2.26,.19,4.7,1.26,.07,'#7c898c');box(10,2.26,.24,4.48,1.05,.03,'#d7dcda');
  for(let i=0;i<5;i++){box(8.15+i*.45,2.43-(i%2)*.24,.265,.29,.20,.01,['#e7d89e','#c5d6d5','#e6c8b3'][i%3]);}
  // Neutral call centre furnishing; no changes to mission coordinates.
- roles.forEach(desk);shelving(2.4,2.35,2.6);shelving(17.5,2.35,2.6);coffee();couch(17,13.4,'#688b85');couch(6.1,14.4,'#967698');box(16.7,.38,12.05,1.2,.08,.6,wood,1);for(let x of [16.2,17.2])box(x,.18,12.05,.07,.36,.47,frame);for(let j=0;j<3;j++)box(16.48,.438+j*.019,12.05,.32,.017,.22,['#ddd3bd','#8b9b8c','#ad7c80'][j]);cylinder(16.98,.49,12.12,.071,.061,.14,'#e5ded2',13);cylinder(16.98,.565,12.12,.055,.055,.006,'#684932');
+ roles.forEach(desk);shelving(2.4,2.35,2.6);shelving(17.5,2.35,2.6);coffee();couch(17,13.4,'#688b85');couch(6.1,14.4,'#967698');{const start=data.length;box(16.7,.38,12.05,1.2,.08,.6,wood,1);for(let x of [16.2,17.2])box(x,.18,12.05,.07,.36,.47,frame);modelPlacements.push({kind:'coffee-table',x:16.7,z:12.05,w:1.2,d:0.6,height:0.42,yaw:0,start,end:data.length});}for(let j=0;j<3;j++)box(16.48,.438+j*.019,12.05,.32,.017,.22,['#ddd3bd','#8b9b8c','#ad7c80'][j]);cylinder(16.98,.49,12.12,.071,.061,.14,'#e5ded2',13);cylinder(16.98,.565,12.12,.055,.055,.006,'#684932');
  [[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]].forEach(q=>plant(...q));
  // A subtle New Year's garland still hints at the celebration.
  for(let i=0;i<24;i++){let x=5.73+i*.37,y=3.12-.10*Math.sin(i*.68);ellipse(x,y,.19,.037,.045,.037,i%4===0?'#d18a67':'#e9d4a3',3,8,5);if(i>0)rod([x-.37,3.12-.10*Math.sin((i-1)*.68),.18],[x,y,.18],.008,'#555f55')}
@@ -434,7 +439,7 @@ function compactRoom(zone){
   proportionBatch(deskBatch,10,7,.88,.88,.94);
   start=data.length;chair(10,5.78,'#41494f');rotateBatch(start,10,5.78,Math.PI);obstacle(10,5.78,.78,.78);
   cabinet(13.45,4.38,2.65,accent);shelving(6.32,4.42,2.2);
-  couch(6.43,10.25,carla?'#b98e99':'#8baa9f');box(6.43,.39,11.50,1.25,.12,.58,wood,1);for(const x of [6.00,6.86])box(x,.20,11.50,.075,.31,.40,champagne);obstacle(6.43,11.50,1.25,.58);
+  couch(6.43,10.25,carla?'#b98e99':'#8baa9f');{const start=data.length;box(6.43,.39,11.50,1.25,.12,.58,wood,1);for(const x of [6.00,6.86])box(x,.20,11.50,.075,.31,.40,champagne);modelPlacements.push({kind:'coffee-table',x:6.43,z:11.5,w:1.25,d:0.58,height:0.45,yaw:0,start,end:data.length});}obstacle(6.43,11.50,1.25,.58);
   start=data.length;decorPanel(r-.13,9.20,dark);rotateBatch(start,r-.13,9.20,-Math.PI/2);pot(5.15,7.9,.85);pot(14.78,11.9,1.05);pot(14.65,6.15,.74);pot(5.25,12.25,.68);
   livedInOffice(carla,l,r,accent,dark,wood,champagne);
  }else if(bath){
@@ -454,7 +459,7 @@ function compactRoom(zone){
   box(10,.024,7.7,7.5,.04,5.55,'#c3c0b7',7);
   couch(7.15,6.4,'#74968b');couch(12.85,6.4,'#af849b');
   // Relax lounge central coffee table and reading materials.
-  ellipse(10,.44,8.18,.84,.075,.57,wood,1);cylinder(10,.22,8.18,.27,.39,.39,'#9b8e76');obstacle(10,8.18,1.68,1.14);
+  {const start=data.length;ellipse(10,.44,8.18,.84,.075,.57,wood,1);cylinder(10,.22,8.18,.27,.39,.39,'#9b8e76');modelPlacements.push({kind:'coffee-table',x:10,z:8.18,w:1.68,d:1.14,height:0.4775,yaw:0,start,end:data.length});}obstacle(10,8.18,1.68,1.14);
   for(let i=0;i<3;i++)box(9.87,.53+i*.025,8.12,.33,.023,.22,['#d5a5aa','#e8e4d7','#9eaeb1'][i]);cylinder(10.35,.57,8.26,.07,.065,.12,'#e9dfd0');
   coffee(12.95,10.83);cabinet(6.35,10.85,2.1,'#c4c6b8');shelving(10,4.66,1.9);pot(5.35,5.10,.75);pot(14.65,5.05,.78);pot(5.45,12.0,.83);pot(14.60,12.05,.78);
   box(5.04,2.03,8.73,.09,.94,1.84,'#bdad96');box(5.10,2.03,8.73,.035,.79,1.69,'#d8c6b9');box(5.13,2.14,8.45,.009,.38,.57,'#879d91');
@@ -635,7 +640,10 @@ function buildOtherRoom(zone){
  roofEnd=data.length/10;
 }
 
-export function officeLayout(zone, roles){
- partition=[];partitionGlass=[];rugSurfaces=[];if(zone==='dive')buildRoom(roles);else buildOtherRoom(zone);
- return {solid:data.slice(0,roofStart*10).concat(data.slice(roofEnd*10)),roof:data.slice(roofStart*10,roofEnd*10),glass:glassData,corridor:corridorData,partition,partitionGlass,obstacles,shadowPoints,rugSurfaces};
+export function officeLayout(zone, roles, available=new Set()){
+ partition=[];partitionGlass=[];rugSurfaces=[];modelPlacements=[];if(zone==='dive')buildRoom(roles);else buildOtherRoom(zone);
+ const models=modelPlacements.filter(m=>available.has(m.kind)).map(m=>({...m,fallback:data.slice(m.start,m.end)}));
+ const skip=[{start:roofStart*10,end:roofEnd*10},...models].sort((a,b)=>a.start-b.start);
+ let solid=[],cursor=0;for(const m of skip){if(m.start<cursor)throw Error('Overlapping furniture geometry');solid=solid.concat(data.slice(cursor,m.start));cursor=m.end;}solid=solid.concat(data.slice(cursor));
+ return {solid,roof:data.slice(roofStart*10,roofEnd*10),glass:glassData,corridor:corridorData,partition,partitionGlass,obstacles,shadowPoints,rugSurfaces,models};
 }
