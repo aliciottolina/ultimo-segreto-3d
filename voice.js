@@ -1,10 +1,13 @@
-/* Group voice: opt-in, room-scoped WebRTC audio mesh. Only connection metadata is
-   sent to the game server; audio tracks go directly between browsers. */
+import {makeVoiceRelay} from './voice-relay.js?v=35';
+/* Group voice: direct WebRTC where possible; ephemeral encrypted audio relay otherwise. */
 export function makeOfficeVoice({identity,notify}){
  const $=id=>document.getElementById(id);
  const btn=$('voiceBtn'),panel=$('voicePanel'),status=$('voiceStatus'),joinBtn=$('voiceJoin'),muteBtn=$('voiceMute'),leaveBtn=$('voiceLeave'),playBtn=$('voicePlayback');
- let session=null,secret=null,identityAtJoin=null,stream=null,muted=false,starting=false,active=false,timer=null,polling=false,cursor=0,outbox=[],peers=new Map(),members=[],audioCtx=null,meters=new Map(),meterTimer=null,playBlocked=false,failures=0,generation=0;
- const connectedCount=()=>[...peers.values()].filter(p=>p.pc.connectionState==='connected'||['connected','completed'].includes(p.pc.iceConnectionState)).length;
+ let session=null,secret=null,identityAtJoin=null,stream=null,muted=false,starting=false,active=false,timer=null,polling=false,cursor=0,outbox=[],peers=new Map(),members=[],audioCtx=null,meters=new Map(),meterTimer=null,playBlocked=false,failures=0,generation=0,relay=null,listening=true;
+ const direct=p=>p&& (p.pc.connectionState==='connected'||['connected','completed'].includes(p.pc.iceConnectionState));
+ const useRelay=id=>!!relay?.ready(id)&&!direct(peers.get(id));
+ const relayIds=()=>members.filter(m=>m.player_id!==identityAtJoin?.player&&useRelay(m.player_id)).map(m=>m.player_id);
+ const connectedCount=()=>members.filter(m=>m.player_id!==identityAtJoin?.player&&(direct(peers.get(m.player_id))||useRelay(m.player_id))).length;
  function refresh(){
   const id=identity();btn.hidden=!id.joined;
   btn.dataset.state=active?(muted?'muted':'on'):starting?'joining':'off';
@@ -15,7 +18,7 @@ export function makeOfficeVoice({identity,notify}){
   playBtn.hidden=!active||!playBlocked;
   if(!id.joined)panel.hidden=true;
   if(starting)status.textContent='Richiesta di accesso al microfono…';
-  else if(active){let n=members.length||1,linked=connectedCount();status.textContent=n===1?'Sei in chat. In attesa delle colleghe…':linked===n-1?'Connesse in voce: '+n+' · '+(muted?'microfono spento':'microfono acceso'):'Connesse '+(linked+1)+' su '+n+' · '+(failures?'riconnessione in corso':[...peers.values()].some(p=>Date.now()-p.created>18000)?'alcune reti potrebbero bloccare la voce':'collegamento delle altre…');}
+  else if(active){let n=members.length||1,linked=connectedCount();status.textContent=n===1?'Sei in chat. In attesa delle colleghe…':linked===n-1?'Connesse in voce: '+n+(relayIds().length?' · modalità compatibile':'')+' · '+(muted?'microfono spento':'microfono acceso'):'Connesse '+(linked+1)+' su '+n+' · '+(failures?'riconnessione in corso':[...peers.values()].some(p=>Date.now()-p.created>18000)?'alcune reti potrebbero bloccare la voce':'collegamento delle altre…');}
   else if(!id.online)status.textContent='Entra online nella stessa stanza delle colleghe per usare la voce.';
   else status.textContent='Attiva la voce per parlare con chi è nella tua stanza.';
  }
@@ -41,7 +44,7 @@ export function makeOfficeVoice({identity,notify}){
   const peer={id:member.player_id,session:member.session_id,pc,initiator:identityAtJoin.player<member.player_id,pending:[],chain:Promise.resolve(),audio:null,restarts:0,lastAttempt:0,created:Date.now(),offering:false};
   peers.set(peer.id,peer);for(const track of stream.getAudioTracks())pc.addTrack(track,stream);
   pc.onicecandidate=e=>{if(e.candidate)queue(peer,'ice',e.candidate.toJSON())};
-  pc.ontrack=e=>{let remote=e.streams[0]||new MediaStream([e.track]);if(!peer.audio){const audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;audio.hidden=true;document.body.appendChild(audio);peer.audio=audio}peer.audio.srcObject=remote;startMeter(peer.id,remote);playAudio(peer.audio)};
+  pc.ontrack=e=>{let remote=e.streams[0]||new MediaStream([e.track]);if(!peer.audio){const audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;audio.hidden=true;audio.muted=!listening;document.body.appendChild(audio);peer.audio=audio}peer.audio.srcObject=remote;startMeter(peer.id,remote);playAudio(peer.audio)};
   const changed=()=>{refresh();if(['failed','disconnected'].includes(pc.connectionState)||pc.iceConnectionState==='failed')peer.lastAttempt=Date.now()};
   pc.onconnectionstatechange=pc.oniceconnectionstatechange=changed;
   if(peer.initiator)offer(peer,false);
@@ -77,7 +80,7 @@ export function makeOfficeVoice({identity,notify}){
   }
  }
  function accept(data){
-  reconcile(data.members);
+  reconcile(data.members);relay?.reconcile(members);relay?.receive(data.relay,useRelay);
   for(const m of data.signals||[]){cursor=Math.max(cursor,m.id);const peer=peers.get(m.sender);if(!peer||peer.session!==m.sender_session)continue;peer.chain=peer.chain.then(()=>handle(peer,m)).catch(()=>{})}
   for(const peer of peers.values()){
    const bad=['failed','disconnected'].includes(peer.pc.connectionState)||peer.pc.iceConnectionState==='failed';
@@ -88,7 +91,7 @@ export function makeOfficeVoice({identity,notify}){
  async function poll(){
   if(!active||polling)return;const gen=generation,id=identity();if(!id.online||id.room!==identityAtJoin?.room||id.player!==identityAtJoin?.player){stop();return}
   polling=true;const sending=outbox.splice(0,40);
-  try{const data=await api('poll',{after:cursor,messages:sending});if(!active||gen!==generation)return;failures=0;accept(data)}
+  try{const packet=await relay?.outgoing(relayIds());if(gen!==generation)return;const data=await api('poll',{after:cursor,messages:sending,relay:packet});if(!active||gen!==generation)return;failures=0;accept(data)}
   catch(e){if(gen!==generation)return;outbox.unshift(...sending);failures++;if(e.code===403){stop();notify(e.message)}else if(failures===3)notify('Connessione vocale interrotta. Sto riprovando.')}
   finally{if(gen===generation)polling=false}
  }
@@ -101,7 +104,9 @@ export function makeOfficeVoice({identity,notify}){
    const mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
    if(gen!==generation||!identity().online||id.room!==identity().room){mic.getTracks().forEach(t=>t.stop());if(gen===generation)stop();return}
    stream=mic;identityAtJoin=id;session=newSession();secret=newSession();muted=false;cursor=0;outbox=[];failures=0;playBlocked=false;
-   const data=await api('join');if(gen!==generation){mic.getTracks().forEach(t=>t.stop());return}
+   if(audioCtx)try{relay=await makeVoiceRelay(audioCtx,stream,id.player,{isMuted:()=>muted,isListening:()=>listening,onPlaybackBlocked:()=>{playBlocked=true;refresh()}})}catch{}
+   if(gen!==generation){relay?.stop();return}
+   const data=await api('join',{publicKey:relay?.publicKey});if(gen!==generation){mic.getTracks().forEach(t=>t.stop());return}
    active=true;starting=false;startMeter(id.player,stream);meterTimer=setInterval(tickMeters,120);
    accept(data);timer=setInterval(poll,700);poll();notify('Chat vocale attiva.');
   }catch(e){if(gen!==generation)return;const permission=['NotAllowedError','PermissionDeniedError','SecurityError'].includes(e.name);stop();notify(permission?'Microfono non autorizzato. Apri il gioco nel browser e consenti il microfono.':e.name==='NotFoundError'?'Nessun microfono disponibile.':e.message||'Impossibile attivare la chat vocale.')}
@@ -111,12 +116,12 @@ export function makeOfficeVoice({identity,notify}){
  function stop(){
   generation++;let id=identityAtJoin,s=session,k=secret;if(id&&s&&k)api('leave',{},id,s,k).catch(()=>{});
   if(timer)clearInterval(timer);if(meterTimer)clearInterval(meterTimer);timer=meterTimer=null;
-  for(const peer of [...peers.values()])closePeer(peer);for(const id of [...meters.keys()])stopMeter(id);
+  relay?.stop();relay=null;for(const peer of [...peers.values()])closePeer(peer);for(const id of [...meters.keys()])stopMeter(id);
   if(stream)stream.getTracks().forEach(t=>t.stop());try{audioCtx?.close().catch(()=>{})}catch{}
   stream=null;audioCtx=null;session=secret=identityAtJoin=null;members=[];outbox=[];cursor=0;active=starting=polling=muted=playBlocked=false;failures=0;refresh();
  }
  joinBtn.onclick=start;muteBtn.onclick=toggleMute;leaveBtn.onclick=()=>{stop();notify('Hai lasciato la chat vocale.')};
  playBtn.onclick=async()=>{playBlocked=false;try{await audioCtx?.resume()}catch{}for(const p of peers.values())if(p.audio)await playAudio(p.audio);refresh()};
  addEventListener('pagehide',stop);
- return {refresh,stop,toggleMute,isSpeaking:id=>active&&!!meters.get(id)?.speaking,get active(){return active}};
+ return {refresh,stop,toggleMute,setListening:value=>{if(listening===value)return;listening=value;if(!value)relay?.flush();for(const p of peers.values())if(p.audio)p.audio.muted=!value},isSpeaking:id=>active&&!!meters.get(id)?.speaking,get active(){return active}};
 }
