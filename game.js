@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=45';
-import {officeLayout} from './office-layout.js?v=45';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=46';
+import {officeLayout} from './office-layout.js?v=46';
 import {makeOfficeVoice} from './voice.js?v=42';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -612,7 +612,7 @@ let a=makeActor(role);const remote=new Map();a.position.set(0,0,5.05);a.rotation
 function setRole(id){let old=a.position.clone(),rot=a.rotation.y;s.remove(a);role=id;a=makeActor(id);a.position.copy(old);a.rotation.y=rot;renderUI()}
 function animateActor(a,moving,dt,action=''){let d=a.userData;if(moving)d.phase+=dt*10;for(let l of d.limbs){let swing=moving?Math.sin(d.phase)*l.side*.52:0;l.leg.rotation.x=T.MathUtils.lerp(l.leg.rotation.x,action==='sit'?-1.35:swing,dt*12);l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,action==='coffee'&&l.side===1?-1.25:-swing*.75,dt*12)}a.position.y=action==='sit'?.0+.05:moving?Math.abs(Math.sin(d.phase))*.035:0}
 function valid(x,z,planning=false){const b=bounds(),inside=Math.abs(x)<b.x-.45&&Math.abs(z)<b.z-.50;return (inside||!!passAt(x,z))&&!obs.some(o=>!(planning&&o===conferenceBlock)&&Math.abs(x-o.x)<o.w/2+.24&&Math.abs(z-o.z)<o.d/2+.24)}
-function enterZone(to,x=0,z=5.95,heading=Math.PI){pendingDoor=null;activateRoom(to);const b=bounds();a.position.set(T.MathUtils.clamp(x,-b.x+.55,b.x-.55),0,T.MathUtils.clamp(z,-b.z+.55,b.z-.55));a.rotation.y=heading;resetJoy();ready=false;seated=null;path=[];target=null;followCamera(0,true);renderUI()}
+function enterZone(to,x=0,z=5.95,heading=Math.PI){pendingDoor=null;startupFollow=false;activateRoom(to);const b=bounds();a.position.set(T.MathUtils.clamp(x,-b.x+.55,b.x-.55),0,T.MathUtils.clamp(z,-b.z+.55,b.z-.55));a.rotation.y=heading;resetJoy();ready=false;seated=null;path=[];target=null;followCamera(0,true);renderUI()}
 function crossDoor(d){
  const from=zone,tr=doorTransform(from,d),pos=tr.map(a.position),heading=a.rotation.y+tr.angle;
  // Same world-space position and orientation expressed in the new room's local
@@ -667,8 +667,8 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
 let cutawayRoom=null,cutawayState={},conferenceFade=1;
-const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraTransition=null,cameraEntry=null;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6,boomRoomScale=1, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
-function resetStartingZoom(){worldPointers.clear();pinch=null;skipTap=true;previousZoom=DEFAULT_ZOOM;setZoom(DEFAULT_ZOOM);followCamera(0,true)}
+const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraTransition=null,cameraEntry=null,startupFollow=false;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6,boomRoomScale=1, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
+function resetStartingZoom(){worldPointers.clear();pinch=null;skipTap=true;previousZoom=DEFAULT_ZOOM;startupFollow=zone==='dive';setZoom(DEFAULT_ZOOM);followCamera(0,true)}
 function resetView(){manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
 function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
 function setZoom(value){cameraTransition=null;cameraDistance=NaN;cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
@@ -742,17 +742,26 @@ function avatarViewOpacity(opacity){
  for(const [mesh,casts] of a.userData.cameraMeshes)mesh.castShadow=casts&&opacity>.15;
  for(const m of a.userData.cameraMaterials){const transparent=opacity<.995;if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true}m.opacity=opacity;m.depthWrite=!transparent}
 }
-// On touch devices restore v32's slow angular follow and translation lag
-// in open space. A feathered proximity zone retains the current immediate,
+// Restore v32's slow angular follow and translation lag
+// on all devices in open space. A feathered proximity zone retains the current immediate,
 // wall-safe tracking near ordinary doors and the conference-room doors.
 function doorFollowWeight(){
- if(!mobileRender||cameraEntry)return 1;
+ if(cameraEntry)return 1;
  let weight=0;
  for(const d of OFFICE_DOORS[zone]){
   const k=doorCoordinates(d,a.position.x,a.position.z);
   const depth=1-T.MathUtils.smoothstep(Math.abs(k.depth),3.0,5.1);
   const lateral=1-T.MathUtils.smoothstep(Math.abs(k.lateral),1.85,3.15);
-  weight=Math.max(weight,depth*lateral);
+  let w=depth*lateral;
+  // At initial spawn the avatar faces INTO the office, away from the door.
+  // Allow the original close rear boom to expand as she begins walking.
+  // Turning back towards the door immediately restores the safe camera.
+  if(startupFollow&&zone==='dive'){
+   const inward=-Math.cos(a.rotation.y-doorYaw(d));
+   if(k.depth>=-3||k.depth<=-5.1||inward<=0)startupFollow=false;
+   else w*=1-T.MathUtils.smoothstep(inward,.1,.75)*T.MathUtils.smoothstep(-k.depth,3,3.5);
+  }
+  weight=Math.max(weight,w);
  }
  if(zone==='hall'){
   const depth=1-T.MathUtils.smoothstep(Math.abs(a.position.x),2.65,4.7);
@@ -811,6 +820,13 @@ function followCamera(dt,immediate=false){
  // horizontal direction is exactly the avatar's heading, even at a threshold.
  const ahead=T.MathUtils.lerp(1.6,3.8,smooth),targetH=T.MathUtils.lerp(1.18,1.58,smooth);
  let targetX=closeX-bx*(d+ahead),targetZ=closeZ-bz*(d+ahead);
+ // Original v32 framing in free space, blended into aligned door framing.
+ const legacyX=T.MathUtils.clamp(baseX-bx*ahead,-b.x+1.15,b.x-1.15),legacyZ=T.MathUtils.clamp(baseZ-bz*ahead,-b.z+1.15,b.z-1.15);
+ // Keep the modern aligned aim when the original target would move behind
+ // the camera or almost coincide with it.
+ const legacyAim=(legacyX-closeX)*(-bx)+(legacyZ-closeZ)*(-bz);
+ const aimWeight=1-(1-doorWeight)*T.MathUtils.smoothstep(legacyAim,.28,.8);
+ targetX=T.MathUtils.lerp(legacyX,targetX,aimWeight);targetZ=T.MathUtils.lerp(legacyZ,targetZ,aimWeight);
  // The pitch is always oblique, never a bird's-eye angle. Retracting
  // the boom lowers the camera, with closer zooms near eye height.
  const pitch=T.MathUtils.degToRad(T.MathUtils.lerp(26,3.5,smooth));
@@ -834,7 +850,7 @@ function followCamera(dt,immediate=false){
   const refD=8.6,refAim=refD+1.6,refH=Math.min(b.h-.36,1.18+Math.tan(T.MathUtils.degToRad(26))*refAim);
   const currentSpan=span(Math.max(.04,d),closeY,d+ahead);
   const stableLens=T.MathUtils.clamp(.62*span(refD,refH,refAim)/Math.max(.001,currentSpan),.16,1.2);
-  lens=T.MathUtils.lerp(stableLens,lens,T.MathUtils.smoothstep(u,.05,.44));
+  lens=T.MathUtils.lerp(lens,T.MathUtils.lerp(stableLens,lens,T.MathUtils.smoothstep(u,.05,.44)),doorWeight);
  }
  const t=T.MathUtils.clamp((OVERVIEW_START-cameraZoom)/(OVERVIEW_START-MIN_ZOOM),0,1);
  c.up.set(0,1,0);
@@ -861,7 +877,7 @@ function followCamera(dt,immediate=false){
 
  // The closer the collision camera gets to the avatar, the less the
  // avatar blocks the frame. Never alter another player's model.
- const opacity=1-Math.max(T.MathUtils.smoothstep(u,.57,.97),1-T.MathUtils.smoothstep(d,.25,1.05));
+ const opacity=1-Math.max(T.MathUtils.smoothstep(u,.57,.97),1-T.MathUtils.smoothstep(d,T.MathUtils.lerp(.55,.25,doorWeight),T.MathUtils.lerp(2.1,1.05,doorWeight)));
  avatarViewOpacity(T.MathUtils.lerp(opacity,1,t));
  edgeBlend=0;updateWallCutaway(dt,immediate);
 }
