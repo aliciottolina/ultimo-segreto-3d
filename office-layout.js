@@ -209,9 +209,10 @@ function buildRoom(roles){
  box(10,.012,16.0,20,.022,2.10,'#b78f6c',9);
  box(10,.014,2.0,6.0,.028,3.8,'#9ca99c',7);
  box(10,.019,8.4,3.0,.025,9.3,'#79968c',7);box(6.1,.022,14.4,3.9,.027,2.6,'#a57983',7);box(17,.022,13.1,3.9,.027,3.0,'#74988c',7);
- // The exterior wall is constructed around actual glass openings.
- exteriorWindows('x',[1.65,4.35,7.05,9.75,12.45,15.15],2.42,17.1);
- exteriorWindows('z',[1.50,4.06,15.94,18.50],2.28,20);
+ // Three exterior bays on the long wall and two on the rear wall: exactly
+ // half of the original openings. Warm, solid plaster fills the intervening bays.
+ exteriorWindows('x',[1.65,7.05,12.45],2.42,17.1);
+ exteriorWindows('z',[4.06,15.94],2.28,20);
  for(let x of [0,20]){box(x,.11,8.5,.13,.22,17.0,trim);box(x,5.58,8.5,.14,.18,17.0,frame)}
  box(10,.11,.04,20,.22,.11,trim);box(10,5.58,.04,20,.18,.12,frame);
  box(10,2.85,.055,8.7,5.48,.10,'#4e726b');for(let x=5.72;x<14.3;x+=.22)box(x,2.85,.125,.082,5.42,.045,'#b38962',1);box(10,3.30,.16,8.45,.07,.055,'#b6b8b2',12);
@@ -224,6 +225,9 @@ function buildRoom(roles){
   }
  }
  for(let z of [1.5,4.3,7.1,9.9,12.7,15.5]){
+  // The interior partition retains its two central glazed bays and original
+  // timber accents. Solid end panels remove unnecessary views and mullions.
+  if(z===1.5||z===15.5){box(20.025,2.85,z===1.5?1.50:15.60,.24,5.70,3.0,plaster);continue;}
   box(20.025,2.85,z-1.36,.18,5.70,.18,frame);
   box(20.025,2.85,z+1.36,.18,5.70,.18,frame);
   if(z===4.3||z===12.7){box(20.01,2.85,z,.18,5.46,2.56,wood,1);for(let k=-1;k<=1;k++)box(19.905,2.85,z+k*.68,.03,5.44,.023,'#927358')}
