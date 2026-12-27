@@ -735,7 +735,7 @@ function crossDoor(d){
 
  activateRoom(d.to);a.position.copy(pos);a.rotation.y=heading;
  cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;
- if(joyYaw!==null)joyYaw+=tr.angle;if(keyYaw!==null)keyYaw+=tr.angle;
+ if(joyYaw!==null)joyYaw+=tr.angle;if(joyReverse!==null)joyReverse+=tr.angle;if(keyYaw!==null)keyYaw+=tr.angle;
  if(manualLook)resetView();ready=false;seated=null;path=[];target=null;
  renderUI();sync();
 }
@@ -760,31 +760,30 @@ function final(){show('<div class="eyebrow">Sistema stipendi · Operazione compl
 $('lobby').onclick=lobby;$('tasks').onclick=()=>{show('<div class="eyebrow">Diario della missione</div><h2>Postazioni della squadra</h2>'+R.map(q=>'<button class="choice" data-go="'+q.id+'">'+q.icon+' '+q.name+' · '+(done[q.id]?'Codice recuperato':'Codice da recuperare')+'</button>').join('')+'<button class="choice" data-go="carla">🔴 Ufficio di Carla</button><div class="buttons"><button id="close">Chiudi</button></div>');on('close',close);document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{close();let id=b.dataset.go,dest=id==='carla'?'carla':'dive';let q=targets.find(q=>q.id===id)||targets.find(q=>q.type==='door'&&q.d.to===(zone==='hall'?dest:'hall'));if(q)go(q)})};
 $('help').onclick=()=>{show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. La visuale segue il personaggio. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ torna alla visuale normale; camminando la visuale torna a seguirti. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Alle postazioni premi E o Interagisci. Tocca Missioni per raggiungere la prossima postazione.</p><p>Online ogni personaggio recupera il proprio codice. Per il pulsantone servono tutti e sette i codici e tutte le DIVE pronte nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
-let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null,joySource=null,joyDirection=null;
+let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null,joySource=null,joyDirection=null,joyReverse=null;
 const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?.035:.12;
-function resetJoy(){joyId=null;joySource=null;joyDirection=null;joyX=joyY=0;joyYaw=null;stick.style.transform='translate(-50%,-50%)'}
+function resetJoy(){joyId=null;joySource=null;joyDirection=null;joyReverse=null;joyX=joyY=0;joyYaw=null;stick.style.transform='translate(-50%,-50%)'}
 function joyMove(e){
  const b=joy.getBoundingClientRect(),displayRadius=b.width/2*.62,inputRadius=b.width/2*(mobileRender?.36:.62);
  const dx=(e.clientX-b.left-b.width/2)/inputRadius,dy=(e.clientY-b.top-b.height/2)/inputRadius,mag=Math.max(1,Math.hypot(dx,dy));
- const priorDirection=Math.atan2(-joyX,-joyY);
  joyX=dx/mag;joyY=dy/mag;
- if(mobileRender){
-  const power=Math.hypot(joyX,joyY),direction=Math.atan2(-joyX,-joyY);
-  if(power<=JOY_DEADZONE){
-   // Recentering the stick with a held finger works just like releasing it.
-   joyDirection=null;joyYaw=viewYaw;
-  }else if(joyDirection===null){
-   joyYaw=viewYaw;joyDirection=direction;
-  }else if(power>.20){
-   const change=Math.abs(Math.atan2(Math.sin(direction-joyDirection),Math.cos(direction-joyDirection)));
-   // Re-anchor after a deliberate large direction change, only once the
-   // previous turn has settled. A steady stick never spins the camera.
-   const previousHeading=joyYaw+priorDirection;
-   const settled=Math.abs(Math.atan2(Math.sin(viewYaw-previousHeading),Math.cos(viewYaw-previousHeading)))<.35;
-   if(change>Math.PI/4&&settled){joyYaw=viewYaw;joyDirection=direction;}
-  }
- }
+ if(mobileRender&&Math.hypot(joyX,joyY)<=JOY_DEADZONE){joyDirection=null;joyReverse=null;}
  stick.style.transform='translate(calc(-50% + '+joyX*displayRadius+'px),calc(-50% + '+joyY*displayRadius+'px))';
+}
+// A mobile stick drives relative to the avatar, not the camera heading at
+// the start of the gesture. Holding a side continuously steers around a
+// corner; sliding back to the top immediately goes straight again.
+function mobileJoyHeading(dt){
+ const side=joyX,down=joyY;
+ // A deliberate pull straight back requests one U-turn, not endless spins.
+ if(down>.72&&Math.abs(side)<.24){
+  if(joyDirection!=='reverse'){joyDirection='reverse';joyReverse=a.rotation.y+Math.PI;}
+  const error=Math.atan2(Math.sin(joyReverse-a.rotation.y),Math.cos(joyReverse-a.rotation.y));
+  return a.rotation.y+Math.sign(error)*Math.min(Math.abs(error),2.65*dt);
+ }
+ joyDirection='steer';joyReverse=null;
+ const steer=Math.sign(side)*Math.max(0,Math.abs(side)-.08)/.92;
+ return a.rotation.y-steer*2.35*dt;
 }
 function beginJoy(id,source,e){if(modal||joyId!==null)return false;joyId=id;joySource=source;joyYaw=viewYaw;joyMove(e);return true;}
 const nativeTouchJoy=mobileRender&&typeof globalThis.TouchEvent!=='undefined';
@@ -1021,7 +1020,7 @@ function adaptRenderQuality(raw){
 function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;clock.getDelta();return;}let rawDt=clock.getDelta(),dt=Math.min(rawDt,.05),x=0,z=0,power=0;adaptRenderQuality(rawDt);
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
  let j=Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>JOY_DEADZONE?joyX:kx,dy=j>JOY_DEADZONE?-joyY:ky;if(j<=JOY_DEADZONE)yaw=keyYaw??a.rotation.y;
- if(!modal&&!pendingDoor&&Math.hypot(dx,dy)>JOY_DEADZONE){if(seated)stand();path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}
+ if(!modal&&!pendingDoor&&Math.hypot(dx,dy)>JOY_DEADZONE){if(seated)stand();path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));if(mobileRender&&j>JOY_DEADZONE){const heading=mobileJoyHeading(dt);a.rotation.y=heading;power*=1-.42*Math.abs(joyX);x=Math.sin(heading);z=Math.cos(heading);}else{x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}}
  else if(!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.14){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<1.5)use(dest)}x=z=0}}
  updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
 
