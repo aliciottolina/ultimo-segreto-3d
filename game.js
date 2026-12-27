@@ -872,8 +872,8 @@ function crossDoor(d){
 }
 function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
 function go(q){if(!q||pendingDoor)return;if(seated)stand();ready=false;if(distance(q)<1.15){if(q.type!=='walk')use(q);return}let step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5}),clear=i=>valid(p(i).x,p(i).z,true),start=cell(a.position.x,a.position.z),goal=cell(q.x,q.z);if(!clear(goal)){let best=Infinity;for(let i=0;i<N*M;i++)if(clear(i)){let v=p(i),d=Math.hypot(v.x-q.x,v.z-q.z);if(d<best){best=d;goal=i}}}let open=[start],came=new Map(),cost=new Map([[start,0]]),seen=new Set(),h=i=>Math.hypot(p(i).x-p(goal).x,p(i).z-p(goal).z);while(open.length){open.sort((a,b)=>cost.get(b)+h(b)-cost.get(a)-h(a));let i=open.pop();if(i===goal)break;if(seen.has(i))continue;seen.add(i);let ix=i%N,iz=Math.floor(i/N);for(let dx of [-1,0,1])for(let dz of [-1,0,1]){if(!dx&&!dz)continue;let nx=ix+dx,nz=iz+dz,j=nx+N*nz;if(nx<0||nx>=N||nz<0||nz>=M||!clear(j)||seen.has(j)||dx&&dz&&(!clear(i+dx)||!clear(i+dz*N)))continue;let n=cost.get(i)+Math.hypot(dx,dz);if(n<(cost.get(j)??Infinity)){cost.set(j,n);came.set(j,i);open.push(j)}}}if(!came.has(goal)&&start!==goal){toast('Il passaggio è bloccato.');return}path=[];for(let i=goal;i!==start&&came.has(i);i=came.get(i))path.unshift(p(i));target=q;if(!path.length){target=null;if(q.type!=='walk')use(q)}}
-function stand(){if(!seated)return;a.position.set(seated.x,0,seated.z);seated=null;action=''}
-let action='',actionUntil=0;function use(q){if(!q||pendingDoor)return;if(q.type==='door'||q.type==='conference')return;else if(q.type==='desk')mission(q.id);else if(q.type==='seat'){seated={x:q.x,z:q.z};a.position.set(q.sx,0,q.sz);a.rotation.y=q.heading??Math.PI;action='sit';toast('Ti sei seduta. Muoviti per alzarti.')}else if(q.type==='coffee'){action='coffee';actionUntil=performance.now()+4300;toast('☕ Hai preso un caffè!')}else toast(q.message||q.name)}
+function stand(){if(!seated)return;a.position.set(seated.x,0,seated.z);seated=null;action='';endPortraitView()}
+let action='',actionUntil=0;function use(q){if(!q||pendingDoor)return;if(q.type==='door'||q.type==='conference')return;else if(q.type==='desk')mission(q.id);else if(q.type==='seat'){seated={x:q.x,z:q.z};a.position.set(q.sx,0,q.sz);a.rotation.y=q.heading??Math.PI;action='sit';beginPortraitView(/divano/i.test(q.name)?'sofa':'seat');toast('Ti sei seduta. Muoviti per alzarti.')}else if(q.type==='coffee'){action='coffee';actionUntil=performance.now()+4300;beginPortraitView('coffee');toast('☕ Hai preso un caffè!')}else toast(q.message||q.name)}
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
 let modal=false;function show(html,wide=false){modal=true;keys={};keyYaw=null;resetJoy();$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
 function persist(){if(mode==='solo'){soloDone=done;soloPressed=pressed;localStorage.setItem('diva3d-solo',JSON.stringify({done,pressed}))}}
@@ -889,7 +889,7 @@ function mission(id){if(id==='carla'){carla();return}let q=roles[id],isDone=done
 function carla(){if(pressed){final();return}let n=count();show('<div class="eyebrow">Ufficio di Carla</div><h2>'+(n===7?'Carla: ci siamo quasi!':'Carla: ragazze, aiutatemi!')+'</h2><p>«Il famoso pulsante non vuole saperne di funzionare. Mi servono i sette codici!»</p><p><b>'+n+' / 7 codici recuperati</b></p>'+(mode==='online'?'<p>Presenti nella sala di Carla: '+(others.filter(o=>o.zone==='carla').length+1)+' / 7</p>':'<p>Prova individuale: puoi completare tutte le postazioni.</p>')+(n===7?'<p>'+(mode==='online'?'Tutte devono essere nella sala e premere “Sono pronta”.':'Il sistema ora è pronto per il test del pulsante.')+'</p><div class="buttons">'+(mode==='online'?'<button class="gold" id="ready">Sono pronta</button>':'')+'<button class="red" id="press">Premi il pulsantone</button></div><div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);on('ready',async()=>{ready=true;try{await sync({},true);$('feedback').textContent='Pronta! Aspetta le altre.'}catch(e){$('feedback').textContent=e.message}});on('press',async()=>{if(mode==='solo'){pressed=true;persist();renderUI();final()}else{try{let d=await sync({press:true},true);if(d.result==='pressed')final();else if($('feedback'))$('feedback').textContent='Non ancora: servono tutte e sette, nella sala, pronte.'}catch(e){if($('feedback'))$('feedback').textContent=e.message}}})}
 function final(){show('<div class="eyebrow">Sistema stipendi · Operazione completata</div><h2>Bonifico eseguito!</h2><div class="screen" id="screen"><div><h2>🎉 Missione riuscita!</h2><p>La DIVA Crew ha salvato lo stipendio.</p><p>Il finale resta da definire con Sofia.</p></div></div><div class="buttons"><button class="red" id="reveal">Scopri</button><button id="close">Torna in ufficio</button></div>');on('reveal',()=>{$('screen').classList.add('open');$('reveal').disabled=true});on('close',close)}
 $('lobby').onclick=lobby;$('tasks').onclick=()=>{show('<div class="eyebrow">Diario della missione</div><h2>Postazioni della squadra</h2>'+R.map(q=>'<button class="choice" data-go="'+q.id+'">'+q.icon+' '+q.name+' · '+(done[q.id]?'Codice recuperato':'Codice da recuperare')+'</button>').join('')+'<button class="choice" data-go="carla">🔴 Ufficio di Carla</button><div class="buttons"><button id="close">Chiudi</button></div>');on('close',close);document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{close();let id=b.dataset.go,dest=id==='carla'?'carla':'dive';let q=targets.find(q=>q.id===id)||targets.find(q=>q.type==='door'&&q.d.to===(zone==='hall'?dest:'hall'));if(q)go(q)})};
-$('help').onclick=()=>{show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. La visuale segue il personaggio. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ torna alla visuale normale; camminando la visuale torna a seguirti. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Alle postazioni premi E o Interagisci. Tocca Missioni per raggiungere la prossima postazione.</p><p>Online ogni personaggio recupera il proprio codice. Per il pulsantone servono tutti e sette i codici e tutte le DIVE pronte nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
+$('help').onclick=()=>{show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. La visuale segue il personaggio. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura; sedendoti si attiva una vista frontale. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ torna alla visuale normale; camminando la visuale torna a seguirti. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Alle postazioni premi E o Interagisci. Tocca Missioni per raggiungere la prossima postazione.</p><p>Online ogni personaggio recupera il proprio codice. Per il pulsantone servono tutti e sette i codici e tutte le DIVE pronte nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
 let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null,joySource=null,joyDirection=null,joyReverse=null;
 const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?.035:.12;
@@ -916,7 +916,7 @@ function mobileJoyHeading(dt){
  const steer=Math.sign(side)*Math.max(0,Math.abs(side)-.08)/.92;
  return a.rotation.y-steer*3.35*dt;
 }
-function beginJoy(id,source,e){if(modal||joyId!==null)return false;joyId=id;joySource=source;joyYaw=viewYaw;joyMove(e);return true;}
+function beginJoy(id,source,e){if(modal||joyId!==null)return false;joyId=id;joySource=source;joyYaw=portraitView?a.rotation.y:viewYaw;joyMove(e);return true;}
 const nativeTouchJoy=mobileRender&&typeof globalThis.TouchEvent!=='undefined';
 joy.onpointerdown=e=>{
  if(nativeTouchJoy&&e.pointerType==='touch')return;
@@ -946,7 +946,7 @@ if(nativeTouchJoy){
  const finish=e=>{if(joySource==='touch'&&getJoyTouch(e))resetJoy()};
  addEventListener('touchend',finish);addEventListener('touchcancel',finish);
 }
-addEventListener('keydown',e=>{if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
+addEventListener('keydown',e=>{if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=portraitView?a.rotation.y:viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k]))keyYaw=null});
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true}});
@@ -957,7 +957,73 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 // never triggers tap-to-walk when either finger is lifted.
 let cutawayRoom=null,cutawayState={},conferenceFade=1;
 const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null;let cameraZoom=START_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
-function resetView(){manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
+// Stationary portrait/orbit camera. Its zoom and yaw are local to this
+// mode; movement always resumes with the normal rear-follow camera.
+let portraitView=null;
+const portraitRay=new T.Raycaster();
+function endPortraitView(){
+ if(!portraitView)return;
+ portraitView=null;$('portraitView').setAttribute('aria-pressed','false');refreshZoomControls();
+}
+function nearbyCompanion(){
+ let best=null,dist=2.65;
+ for(const [id,b] of remote){const exists=others.some(o=>o.player_id===id&&o.zone===zone);if(!exists)continue;const d=Math.hypot(b.position.x-a.position.x,b.position.z-a.position.z);if(d>.45&&d<dist){best=b;dist=d}}
+ return best;
+}
+function beginPortraitView(kind='free'){
+ if(modal||pendingDoor)return;endPortraitView();manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true;
+ const companion=kind==='free'?nearbyCompanion():null;
+ let yaw=a.rotation.y+(kind==='seat'?.70:kind==='sofa'?.48:kind==='coffee'?.38:.12);
+ if(companion){kind='social';const dx=companion.position.x-a.position.x,dz=companion.position.z-a.position.z,side=Math.atan2(dx,dz)+Math.PI/2;const other=side+Math.PI;const score=q=>Math.cos(q-a.rotation.y)+Math.cos(q-companion.rotation.y);yaw=score(side)>score(other)?side:other}
+ portraitView={kind,yaw,pitch:kind==='seat'?.22:.14,distance:kind==='social'?4.4:kind==='sofa'?3.25:kind==='seat'?2.65:3.1,companion,dirty:true,lastCheck:0,position:null,look:null};
+ $('portraitView').setAttribute('aria-pressed','true');followCamera(0);
+}
+function portraitZoom(factor){if(!portraitView)return;portraitView.distance=T.MathUtils.clamp(portraitView.distance*factor,1.05,5.8);portraitView.dirty=true;followCamera(0)}
+function portraitCamera(dt){
+ const p=portraitView,b=bounds();
+ if(!p)return false;
+ if(p.companion&&(!Array.from(remote.values()).includes(p.companion)||Math.hypot(p.companion.position.x-a.position.x,p.companion.position.z-a.position.z)>4.1)){p.companion=null;p.kind='free';p.dirty=true}
+ const partner=p.companion,focus=new T.Vector3(a.position.x,action==='sit'?a.position.y+1.24:1.26,a.position.z);
+ if(partner){focus.x=(focus.x+partner.position.x)/2;focus.z=(focus.z+partner.position.z)/2;focus.y=(focus.y+partner.position.y+1.26)/2}
+ // Only recalculate collision rays on changes or at a modest rate in a
+ // multiplayer two-shot. Static scenes do not add a per-frame ray cast.
+ const now=performance.now();
+ if(p.dirty||!p.position||action==='sit'&&p.look&&Math.abs(focus.y-p.look.y)>.025||partner&&now-p.lastCheck>220){
+  roomGroup.updateMatrixWorld(true);
+  const evaluate=yaw=>{
+   const dx=Math.sin(yaw),dz=Math.cos(yaw),sy=Math.sin(p.pitch),cp=Math.cos(p.pitch);
+   let dist=p.distance;
+   if(dx>.0001)dist=Math.min(dist,(b.x-.24-focus.x)/(dx*cp));else if(dx<-.0001)dist=Math.min(dist,(-b.x+.24-focus.x)/(dx*cp));
+   if(dz>.0001)dist=Math.min(dist,(b.z-.24-focus.z)/(dz*cp));else if(dz<-.0001)dist=Math.min(dist,(-b.z+.24-focus.z)/(dz*cp));
+   if(zone==='hall'&&Math.abs(dx)>.001&&focus.x*dx<0){const cross=-focus.x/(dx*cp),z=focus.z+dz*cp*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))dist=Math.min(dist,Math.max(.35,cross-.24))}
+   dist=Math.max(.35,dist);
+   const v=new T.Vector3(dx*cp,sy,dz*cp).normalize();
+   // Check the existing room geometry rather than hiding a wall or desk.
+   portraitRay.set(focus,v);portraitRay.far=dist;portraitRay.near=.20;
+   for(const hit of portraitRay.intersectObjects(roomGroup.children,true)){
+    if(hit.object.userData.city||hit.object.material?.transparent||hit.object.userData.footContact)continue;
+    let visible=true;for(let o=hit.object;o&&o!==roomGroup;o=o.parent)if(!o.visible||o.userData.city){visible=false;break}
+    if(!visible)continue;
+    dist=Math.min(dist,Math.max(.30,hit.distance-.12));break;
+   }
+   const pos=focus.clone().addScaledVector(v,dist);pos.y=T.MathUtils.clamp(pos.y,.45,b.h-.38);return {pos,dist,yaw}
+  };
+  let best=evaluate(p.yaw);
+  // A monitor or a nearby wall can block the exact frontal angle. For
+  // automatic shots prefer a clear three-quarter view on either side.
+  if(p.kind!=='free'&&p.kind!=='social'&&best.dist<1.6&&!p.manual){
+   for(const delta of [-.65,.65,-1.15,1.15]){const v=evaluate(p.yaw+delta);if(v.dist>best.dist+.1)best=v}
+  }
+  p.position=best.pos;p.look=focus.clone();p.dirty=false;p.lastCheck=now;
+ }
+ c.position.copy(p.position);c.lookAt(p.look);c.zoom=1;c.updateProjectionMatrix();c.updateMatrixWorld(true);
+ // Leave world geometry solid; no new cutaway from this mode.
+ const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);
+ avatarViewOpacity(1);updateWallCutaway(dt,false);
+ return true;
+}
+$('portraitView').onclick=()=>{if(portraitView){endPortraitView();followCamera(0)}else if(Math.hypot(joyX,joyY)<=JOY_DEADZONE&&!path.length&&!Object.values(keys).some(Boolean))beginPortraitView()};
+function resetView(){endPortraitView();manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
 function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
 let walkZoomReturn=null;
 function refreshZoomControls(){$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM))}
@@ -976,24 +1042,26 @@ function restoreWalkingZoom(dt,walking){
  refreshZoomControls();
 }
 function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
-r.domElement.onpointerdown=e=>{if(modal||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom,midX:(Array.from(worldPointers.values())[0].x+e.clientX)/2,midY:(Array.from(worldPointers.values())[0].y+e.clientY)/2,panX,panZ,panY}}};
+r.domElement.onpointerdown=e=>{if(modal||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom,portraitDistance:portraitView?.distance,midX:(Array.from(worldPointers.values())[0].x+e.clientX)/2,midY:(Array.from(worldPointers.values())[0].y+e.clientY)/2,panX,panZ,panY}}};
 r.domElement.onpointermove=e=>{
  const p=worldPointers.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
  if(Math.hypot(p.x-p.sx,p.y-p.sy)>8)skipTap=true;
  if(pinch&&worldPointers.size===2){
   const [a,b]=worldPointers.values(),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dist=pinchDistance(),change=Math.abs(dist-pinch.distance);
+  if(portraitView){portraitView.distance=T.MathUtils.clamp((pinch.portraitDistance??portraitView.distance)*pinch.distance/Math.max(1,pinchDistance()),1.05,5.8);portraitView.dirty=true;followCamera(0);return;}
   setZoom(pinch.zoom*pinchDistance()/pinch.distance);
   const mxDelta=mx-pinch.midX,myDelta=my-pinch.midY,mag=Math.hypot(mxDelta,myDelta),threshold=Math.max(2,change*.56);
   if(cameraZoom>DEFAULT_ZOOM&&(mag>threshold||pinch.panning)){if(mag>threshold){startLook();pinch.panning=true}const k=.009*Math.max(0,1-threshold/Math.max(1,mag));panX=T.MathUtils.clamp(pinch.panX+Math.cos(lookYaw)*mxDelta*k,-4,4);panZ=T.MathUtils.clamp(pinch.panZ-Math.sin(lookYaw)*mxDelta*k,-4,4);panY=T.MathUtils.clamp(pinch.panY+myDelta*k,-1.7,1.7);followCamera(0)}
+ }else if(skipTap&&portraitView&&worldPointers.size===1){portraitView.yaw-=dx*.009;portraitView.pitch=T.MathUtils.clamp(portraitView.pitch+dy*.006,-.22,.67);portraitView.manual=true;portraitView.dirty=true;followCamera(0);
  }else if(skipTap&&cameraZoom>DEFAULT_ZOOM&&worldPointers.size===1){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50);followCamera(0)}
 };
 $('cameraReset').onclick=()=>{resetView();followCamera(0)};
 
-function endPointer(e,cancel=false){if(!worldPointers.has(e.pointerId))return;const tap=!cancel&&!skipTap&&worldPointers.size===1;worldPointers.delete(e.pointerId);if(worldPointers.size<2)pinch=null;if(tap)tapWorld(e)}
+function endPointer(e,cancel=false){if(!worldPointers.has(e.pointerId))return;const tap=!cancel&&!skipTap&&worldPointers.size===1;worldPointers.delete(e.pointerId);if(worldPointers.size<2)pinch=null;if(tap&&!portraitView)tapWorld(e)}
 r.domElement.onpointerup=e=>endPointer(e);
 r.domElement.onpointercancel=r.domElement.onlostpointercapture=e=>endPointer(e,true);
-r.domElement.addEventListener('wheel',e=>{if(modal)return;e.preventDefault();setZoom(cameraZoom*Math.exp(-e.deltaY*.0015))},{passive:false});
-$('zoomIn').onclick=()=>setZoom(cameraZoom*1.3);$('zoomOut').onclick=()=>setZoom(cameraZoom/1.3);$('zoomFit').onclick=()=>{if(cameraZoom<=MIN_ZOOM)setZoom(previousZoom);else{previousZoom=cameraZoom;setZoom(MIN_ZOOM)}};setZoom(cameraZoom);
+r.domElement.addEventListener('wheel',e=>{if(modal)return;e.preventDefault();if(portraitView)portraitZoom(Math.exp(e.deltaY*.0015));else setZoom(cameraZoom*Math.exp(-e.deltaY*.0015))},{passive:false});
+$('zoomIn').onclick=()=>portraitView?portraitZoom(1/1.3):setZoom(cameraZoom*1.3);$('zoomOut').onclick=()=>portraitView?portraitZoom(1.3):setZoom(cameraZoom/1.3);$('zoomFit').onclick=()=>{if(portraitView)endPortraitView();if(cameraZoom<=MIN_ZOOM)setZoom(previousZoom);else{previousZoom=cameraZoom;setZoom(MIN_ZOOM)}};setZoom(cameraZoom);
 
 // Camera-relative movement uses a fixed reference per gesture, so a held
 // direction never spins endlessly as the camera follows the avatar.
@@ -1005,7 +1073,7 @@ function updateWallCutaway(dt=0,immediate=false){
   // Ordinary third-person play always retains the actual walls, including
   // the shared doorway wall. Only an explicitly zoomed-out overview cuts
   // away the camera-side wall to expose the room.
-  const hidden=cutawayState[side],overview=cameraZoom<DEFAULT_ZOOM&&!walkZoomReturn;
+  const hidden=cutawayState[side],overview=!portraitView&&cameraZoom<DEFAULT_ZOOM&&!walkZoomReturn;
   cutawayState[side]=overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10)));
  }
  const outside=cameraDoorway();
@@ -1018,7 +1086,7 @@ function updateWallCutaway(dt=0,immediate=false){
   if(o.userData.corridor==='right')o.visible=!cutawayState.right;
   if(o.userData.corridor==='front')o.visible=!cutawayState.front;
   if(o.userData.city)updateCityView(o,b);
-  if(o.userData.roof)o.visible=cameraZoom>=DEFAULT_ZOOM&&c.position.y<b.h-.15&&(!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
+  if(o.userData.roof)o.visible=(portraitView||cameraZoom>=DEFAULT_ZOOM)&&c.position.y<b.h-.15&&(!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
  }
  // Only fade the meeting-room divider when it lies directly between
  // the avatar and camera or the camera touches its frame. Never alter
@@ -1050,6 +1118,7 @@ function followCamera(dt,immediate=false){
  // The avatar itself turns smoothly; the camera must follow that same
  // orientation without a second, independent angular or position delay.
  if(immediate){cameraTransition=null;cameraEntry=null;resetView();}
+ if(portraitView&&portraitCamera(dt)){$('zoomIn').disabled=portraitView.distance<=1.05;$('zoomOut').disabled=portraitView.distance>=5.8;return;}
  if(!manualLook){cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;}
  const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,roomScale=Math.min(1,b.w/20);
  const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
@@ -1170,8 +1239,9 @@ function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null
  else if(!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.14){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<1.5)use(dest)}x=z=0}}
  updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
 
+ $('portraitView').disabled=!!(x||z)||modal;
  let moving=false;
- if(x||z){if(manualLook)resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*8)),4.8*dt);let speed=(keys.shift?5.0:3.6)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12))),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}
+ if(x||z){if(portraitView||manualLook)resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*8)),4.8*dt);let speed=(keys.shift?5.0:3.6)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12))),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}
   const passage=passAt(a.position.x,a.position.z);if(passage&&doorCoordinates(passage,a.position.x,a.position.z).depth>=0)crossDoor(passage);
  }
 restoreWalkingZoom(dt,!!(x||z));if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?'Alzati · E':near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);resizeSigns();renderPortals(dt);if((mobileRender||lowGraphics)&&performance.now()-lastShadow>=38){r.shadowMap.needsUpdate=true;lastShadow=performance.now()}r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;}
