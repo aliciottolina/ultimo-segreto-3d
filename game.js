@@ -4,16 +4,18 @@ import {officeLayout} from './office-layout.js?v=80';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=42';
+import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose} from './mobile-controls.js?v=82';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
 let graphicsLost=false,lowGraphics=false;
+const mobileRender=(globalThis.navigator?.maxTouchPoints||0)>0&&Math.min(innerWidth,innerHeight)<900;
 function graphicsMessage(message){
  const panel=$('graphicsError');if(!panel)return;
  $('graphicsMessage').textContent=message;panel.hidden=!message;
 }
 function createRenderer(){
  const safe=new URLSearchParams(globalThis.location?.search||'').get('safe3d')==='1';
- const normal={antialias:true,powerPreference:'high-performance'};
+ const normal={antialias:!mobileRender,powerPreference:'high-performance'};
  const light={antialias:false,powerPreference:'default'};
  const low={antialias:false,powerPreference:'low-power'};
  const choices=safe?[low,light,normal]:[normal,light,low];
@@ -27,7 +29,7 @@ function createRenderer(){
    context=canvas.getContext('webgl2',{alpha:true,depth:true,stencil:false,premultipliedAlpha:true,preserveDrawingBuffer:false,failIfMajorPerformanceCaveat:false,...options});
    if(!context||context.isContextLost?.())throw new Error('WebGL2 context unavailable');
    const renderer=new T.WebGLRenderer({canvas,context,...options,failIfMajorPerformanceCaveat:false});
-   lowGraphics=!options.antialias;
+   lowGraphics=options!==normal;
    return renderer;
   }catch(err){
    lastError=err;
@@ -39,16 +41,15 @@ function createRenderer(){
  throw lastError||new Error('WebGL2 non disponibile');
 }
 const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,125),r=createRenderer();
-const mobileRender=(globalThis.navigator?.maxTouchPoints||0)>0&&Math.min(innerWidth,innerHeight)<900;
 const depthLighting=makeDepthLighting(T,r,!lowGraphics&&!mobileRender);
-let renderRatio=Math.min(devicePixelRatio,lowGraphics?.85:mobileRender?1.25:1.5),frameAverage=1/60,qualityCount=0,qualityTime=0,lastShadow=-Infinity;
+let renderRatio=Math.min(devicePixelRatio,lowGraphics?.85:mobileRender?.98:1.5),frameAverage=1/60,qualityCount=0,qualityTime=0,lastShadow=-Infinity;
 r.setSize(innerWidth,innerHeight);r.setPixelRatio(renderRatio);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;if(mobileRender||lowGraphics){r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;}r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=.98;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
 r.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();graphicsLost=true;graphicsMessage('La grafica 3D si è interrotta. Sto aspettando il ripristino…');});
 r.domElement.addEventListener('webglcontextrestored',()=>{graphicsLost=false;graphicsMessage('');});
 
 // Warm cinematic key, neutral daylight fill and softer contact shading.
 s.add(new T.HemisphereLight(0xf1f1ea,0xa99b86,.76));
-const sun=new T.DirectionalLight(0xffe6c6,1.88);sun.position.set(-9,12,-6);sun.castShadow=true;const shadowSize=lowGraphics?512:mobileRender?1024:1536;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.normalBias=.008;sun.shadow.bias=-.00006;sun.shadow.radius=3.6;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
+const sun=new T.DirectionalLight(0xffe6c6,1.88);sun.position.set(-9,12,-6);sun.castShadow=true;const shadowSize=lowGraphics?512:mobileRender?768:1536;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.normalBias=.008;sun.shadow.bias=-.00006;sun.shadow.radius=3.6;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
 const windowFill=new T.DirectionalLight(0xcce3ff,.55);windowFill.position.set(-12,6,-7);s.add(windowFill);
 const softFill=new T.DirectionalLight(0xffdbb9,.20);softFill.position.set(6,5,-4);s.add(softFill);
 // Three reusable local luminaires: warm pools under the ceiling and by the seating.
@@ -1010,8 +1011,8 @@ function crossDoor(d){
  cameraEntry=tr.back;chaseAssist=null;
 
  activateRoom(d.to);a.position.copy(pos);a.rotation.y=heading;
- cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;
- if(joyYaw!==null)joyYaw+=tr.angle;if(joyReverse!==null)joyReverse+=tr.angle;if(keyYaw!==null)keyYaw+=tr.angle;
+ cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;if(mobileRender)mobileCameraYaw+=tr.angle;
+ if(joyYaw!==null)joyYaw+=tr.angle;if(keyYaw!==null)keyYaw+=tr.angle;
  if(manualLook)resetView();ready=false;seated=null;path=[];target=null;
  renderUI();sync();
 }
@@ -1034,34 +1035,18 @@ function mission(id){if(id==='carla'){carla();return}let q=roles[id],isDone=done
 function carla(){if(pressed){final();return}let n=count();show('<div class="eyebrow">Ufficio di Carla</div><h2>'+(n===7?'Carla: ci siamo quasi!':'Carla: ragazze, aiutatemi!')+'</h2><p>«Il famoso pulsante non vuole saperne di funzionare. Mi servono i sette codici!»</p><p><b>'+n+' / 7 codici recuperati</b></p>'+(mode==='online'?'<p>Presenti nella sala di Carla: '+(others.filter(o=>o.zone==='carla').length+1)+' / 7</p>':'<p>Prova individuale: puoi completare tutte le postazioni.</p>')+(n===7?'<p>'+(mode==='online'?'Tutte devono essere nella sala e premere “Sono pronta”.':'Il sistema ora è pronto per il test del pulsante.')+'</p><div class="buttons">'+(mode==='online'?'<button class="gold" id="ready">Sono pronta</button>':'')+'<button class="red" id="press">Premi il pulsantone</button></div><div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);on('ready',async()=>{ready=true;try{await sync({},true);$('feedback').textContent='Pronta! Aspetta le altre.'}catch(e){$('feedback').textContent=e.message}});on('press',async()=>{if(mode==='solo'){pressed=true;persist();renderUI();final()}else{try{let d=await sync({press:true},true);if(d.result==='pressed')final();else if($('feedback'))$('feedback').textContent='Non ancora: servono tutte e sette, nella sala, pronte.'}catch(e){if($('feedback'))$('feedback').textContent=e.message}}})}
 function final(){show('<div class="eyebrow">Sistema stipendi · Operazione completata</div><h2>Bonifico eseguito!</h2><div class="screen" id="screen"><div><h2>🎉 Missione riuscita!</h2><p>La DIVA Crew ha salvato lo stipendio.</p><p>Il finale resta da definire con Sofia.</p></div></div><div class="buttons"><button class="red" id="reveal">Scopri</button><button id="close">Torna in ufficio</button></div>');on('reveal',()=>{$('screen').classList.add('open');$('reveal').disabled=true});on('close',close)}
 $('lobby').onclick=lobby;$('tasks').onclick=()=>{show('<div class="eyebrow">Diario della missione</div><h2>Postazioni della squadra</h2>'+R.map(q=>'<button class="choice" data-go="'+q.id+'">'+q.icon+' '+q.name+' · '+(done[q.id]?'Codice recuperato':'Codice da recuperare')+'</button>').join('')+'<button class="choice" data-go="carla">🔴 Ufficio di Carla</button><div class="buttons"><button id="close">Chiudi</button></div>');on('close',close);document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{close();let id=b.dataset.go,dest=id==='carla'?'carla':'dive';let q=targets.find(q=>q.id===id)||targets.find(q=>q.type==='door'&&q.d.to===(zone==='hall'?dest:'hall'));if(q)go(q)})};
-$('help').onclick=()=>{show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. La visuale segue il personaggio. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura; sedendoti si attiva una vista frontale. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ torna alla visuale normale; camminando la visuale torna a seguirti. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Alle postazioni premi E o Interagisci. Tocca Missioni per raggiungere la prossima postazione.</p><p>Online ogni personaggio recupera il proprio codice. Per il pulsantone servono tutti e sette i codici e tutte le DIVE pronte nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
+$('help').onclick=()=>{show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura; sedendoti si attiva una vista frontale. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Alle postazioni premi E o Interagisci. Tocca Missioni per raggiungere la prossima postazione.</p><p>Online ogni personaggio recupera il proprio codice. Per il pulsantone servono tutti e sette i codici e tutte le DIVE pronte nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
-let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null,joySource=null,joyDirection=null,joyReverse=null;
-const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?.035:.12;
-function resetJoy(){joyId=null;joySource=null;joyDirection=null;joyReverse=null;joyX=joyY=0;joyYaw=null;stick.style.transform='translate(-50%,-50%)'}
+let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null,joySource=null;
+const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?MOBILE_DEADZONE:.12;
+function resetJoy(){joyId=null;joySource=null;joyX=joyY=0;joyYaw=null;stick.style.transform='translate(-50%,-50%)'}
 function joyMove(e){
- const b=joy.getBoundingClientRect(),displayRadius=b.width/2*.62,inputRadius=b.width/2*(mobileRender?.36:.62);
+ const b=joy.getBoundingClientRect(),displayRadius=b.width/2*.62,inputRadius=b.width/2*(mobileRender?.50:.62);
  const dx=(e.clientX-b.left-b.width/2)/inputRadius,dy=(e.clientY-b.top-b.height/2)/inputRadius,mag=Math.max(1,Math.hypot(dx,dy));
  joyX=dx/mag;joyY=dy/mag;
- if(mobileRender&&Math.hypot(joyX,joyY)<=JOY_DEADZONE){joyDirection=null;joyReverse=null;}
  stick.style.transform='translate(calc(-50% + '+joyX*displayRadius+'px),calc(-50% + '+joyY*displayRadius+'px))';
 }
-// A mobile stick drives relative to the avatar, not the camera heading at
-// the start of the gesture. Holding a side continuously steers around a
-// corner; sliding back to the top immediately goes straight again.
-function mobileJoyHeading(dt){
- const side=joyX,down=joyY;
- // A deliberate pull straight back requests one U-turn, not endless spins.
- if(down>.72&&Math.abs(side)<.24){
-  if(joyDirection!=='reverse'){joyDirection='reverse';joyReverse=a.rotation.y+Math.PI;}
-  const error=Math.atan2(Math.sin(joyReverse-a.rotation.y),Math.cos(joyReverse-a.rotation.y));
-  return a.rotation.y+Math.sign(error)*Math.min(Math.abs(error),3.85*dt);
- }
- joyDirection='steer';joyReverse=null;
- const steer=Math.sign(side)*Math.max(0,Math.abs(side)-.08)/.92;
- return a.rotation.y-steer*3.35*dt;
-}
-function beginJoy(id,source,e){if(modal||joyId!==null)return false;joyId=id;joySource=source;joyYaw=portraitView?a.rotation.y:viewYaw;joyMove(e);return true;}
+function beginJoy(id,source,e){if(modal||joyId!==null)return false;joyId=id;joySource=source;joyYaw=mobileRender?mobileCameraYaw:portraitView?a.rotation.y:viewYaw;joyMove(e);return true;}
 const nativeTouchJoy=mobileRender&&typeof globalThis.TouchEvent!=='undefined';
 joy.onpointerdown=e=>{
  if(nativeTouchJoy&&e.pointerType==='touch')return;
@@ -1101,7 +1086,7 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
 let cutawayRoom=null,cutawayState={},conferenceFade=1,rearCutaway=false,rearFloor=null;
-const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null,chaseAssist=null;let cameraZoom=START_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
+const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null,chaseAssist=null;let cameraZoom=START_ZOOM,mobileCameraYaw=a.rotation.y,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 // Stationary portrait/orbit camera. Its zoom and yaw are local to this
 // mode; movement always resumes with the normal rear-follow camera.
 let portraitView=null;
@@ -1176,6 +1161,11 @@ function setZoom(value){walkZoomReturn=null;cameraTransition=null;cameraZoom=T.M
 // A manual zoom is an inspection only. When walking resumes, restore the
 // existing device-specific framing in a short smooth transition.
 function restoreWalkingZoom(dt,walking){
+ if(mobileRender&&walking){
+  walkZoomReturn=null;
+  if(cameraZoom<DEFAULT_ZOOM){cameraZoom=DEFAULT_ZOOM;previousZoom=DEFAULT_ZOOM;refreshZoomControls();}
+  return;
+ }
  if(walking&&!walkZoomReturn&&Math.abs(cameraZoom-START_ZOOM)>.00001){
   walkZoomReturn={from:cameraZoom,elapsed:0};previousZoom=START_ZOOM;cameraTransition=null;
  }
@@ -1198,9 +1188,9 @@ r.domElement.onpointermove=e=>{
   const mxDelta=mx-pinch.midX,myDelta=my-pinch.midY,mag=Math.hypot(mxDelta,myDelta),threshold=Math.max(2,change*.56);
   if(cameraZoom>DEFAULT_ZOOM&&(mag>threshold||pinch.panning)){if(mag>threshold){startLook();pinch.panning=true}const k=.009*Math.max(0,1-threshold/Math.max(1,mag));panX=T.MathUtils.clamp(pinch.panX+Math.cos(lookYaw)*mxDelta*k,-4,4);panZ=T.MathUtils.clamp(pinch.panZ-Math.sin(lookYaw)*mxDelta*k,-4,4);panY=T.MathUtils.clamp(pinch.panY+myDelta*k,-1.7,1.7);followCamera(0)}
  }else if(skipTap&&portraitView&&worldPointers.size===1){portraitView.yaw-=dx*.009;portraitView.pitch=T.MathUtils.clamp(portraitView.pitch+dy*.006,-.22,.67);portraitView.manual=true;portraitView.dirty=true;followCamera(0);
- }else if(skipTap&&cameraZoom>DEFAULT_ZOOM&&worldPointers.size===1){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50);followCamera(0)}
+ }else if(skipTap&&mobileRender&&worldPointers.size===1&&cameraZoom>=DEFAULT_ZOOM){if(joyId===null){if(manualLook){mobileCameraYaw=lookYaw;resetView();}mobileCameraYaw-=dx*.0065;$('cameraReset').hidden=false;followCamera(0);}}else if(skipTap&&cameraZoom>DEFAULT_ZOOM&&worldPointers.size===1){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50);followCamera(0)}
 };
-$('cameraReset').onclick=()=>{resetView();followCamera(0)};
+$('cameraReset').onclick=()=>{if(mobileRender)mobileCameraYaw=a.rotation.y;resetView();followCamera(0)};
 
 function endPointer(e,cancel=false){if(!worldPointers.has(e.pointerId))return;const tap=!cancel&&!skipTap&&worldPointers.size===1;worldPointers.delete(e.pointerId);if(worldPointers.size<2)pinch=null;if(tap&&!portraitView)tapWorld(e)}
 r.domElement.onpointerup=e=>endPointer(e);
@@ -1265,9 +1255,18 @@ function followCamera(dt,immediate=false){
  // The avatar itself turns smoothly; the camera must follow that same
  // orientation without a second, independent angular or position delay.
  rearCutaway=false;
- if(immediate){cameraTransition=null;cameraEntry=null;chaseAssist=null;resetView();}
+ if(immediate){cameraTransition=null;cameraEntry=null;chaseAssist=null;if(mobileRender)mobileCameraYaw=a.rotation.y;resetView();}
  if(portraitView&&portraitCamera(dt)){$('zoomIn').disabled=portraitView.distance<=1.05;$('zoomOut').disabled=portraitView.distance>=5.8;return;}
- if(!manualLook){cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;}
+ if(mobileRender&&!manualLook&&cameraZoom>=DEFAULT_ZOOM){
+  const b=bounds(),aPos=a.position;
+  cameraYaw=mobileCameraYaw;cameraAnchorX=aPos.x;cameraAnchorZ=aPos.z;chaseAssist=null;
+  const pose=mobileCameraPose({x:aPos.x,z:aPos.z,yaw:mobileCameraYaw,w:b.w,d:b.d,h:b.h,zoom:cameraZoom,zone,conferenceOpen});
+  c.up.set(0,1,0);c.position.set(pose.px,pose.py,pose.pz);c.lookAt(pose.targetX,pose.targetY,pose.targetZ);
+  if(c.zoom!==pose.lens){c.zoom=pose.lens;c.updateProjectionMatrix();}
+  c.updateMatrixWorld(true);viewYaw=mobileCameraYaw;cameraDistance=pose.boom;edgeBlend=0;
+  avatarViewOpacity(1);updateWallCutaway(dt,immediate);return;
+ }
+ if(!manualLook){cameraYaw=mobileRender?mobileCameraYaw:a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;}
  const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,roomScale=Math.min(1,b.w/20);
  const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
  const u=T.MathUtils.clamp(Math.log(cameraZoom/DEFAULT_ZOOM)/Math.log(2.4/DEFAULT_ZOOM),0,1),smooth=u*u*(3-2*u);
@@ -1403,25 +1402,33 @@ function adaptRenderQuality(raw){
  }
  if(!mobileRender||raw<.003||raw>.4)return;
  frameAverage+=.045*(raw-frameAverage);qualityTime+=raw;qualityCount++;
- if(qualityTime<2.1||qualityCount<25)return;
- const max=Math.min(devicePixelRatio,lowGraphics?.85:portraitQuality?1.9:1.25);
- const min=Math.min(max,portraitQuality?1.12:.78);let next=renderRatio;
- if(frameAverage>.031)next=Math.max(min,renderRatio-.15);
- else if(frameAverage<.019)next=Math.min(max,renderRatio+.08);
+ if(qualityTime<1.4||qualityCount<12)return;
+ const max=Math.min(devicePixelRatio,lowGraphics?.85:portraitQuality?1.6:1.15);
+ const min=Math.min(max,portraitQuality?1.0:.68);let next=renderRatio;
+ if(frameAverage>.030)next=Math.max(min,renderRatio-.13);
+ else if(frameAverage<.019)next=Math.min(max,renderRatio+.06);
  if(Math.abs(next-renderRatio)>.025){renderRatio=next;r.setPixelRatio(renderRatio);}
  qualityTime=0;qualityCount=0;
 }
-function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;clock.getDelta();return;}let rawDt=clock.getDelta(),dt=Math.min(rawDt,.05),x=0,z=0,power=0;adaptRenderQuality(rawDt);
+function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;clock.getDelta();return;}let rawDt=clock.getDelta(),dt=mobileRender?movementFrameTime(rawDt):Math.min(rawDt,.05),x=0,z=0,power=0,mobileSpeed=null;adaptRenderQuality(rawDt);
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
  let j=Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>JOY_DEADZONE?joyX:kx,dy=j>JOY_DEADZONE?-joyY:ky;if(j<=JOY_DEADZONE)yaw=keyYaw??a.rotation.y;
- if(!modal&&!pendingDoor&&Math.hypot(dx,dy)>JOY_DEADZONE){if(seated)stand();path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));if(mobileRender&&j>JOY_DEADZONE){const heading=mobileJoyHeading(dt);a.rotation.y=heading;power*=1-.42*Math.abs(joyX);x=Math.sin(heading);z=Math.cos(heading);}else{x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}}
+ if(!modal&&!pendingDoor&&Math.hypot(dx,dy)>JOY_DEADZONE){if(seated)stand();path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));if(mobileRender&&j>JOY_DEADZONE){const command=mobileMotion(joyX,joyY,yaw);x=command.x;z=command.z;mobileSpeed=command.speed;}else{x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}}
  else if(!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.14){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<1.5)use(dest)}x=z=0}}
  updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
 
  $('portraitView').disabled=!!(x||z)||modal;
  let moving=false;
- if(x||z){if(portraitView||manualLook)resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*8)),4.8*dt);let speed=(keys.shift?4.0:2.75)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12))),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}
-  const passage=passAt(a.position.x,a.position.z);if(passage&&doorCoordinates(passage,a.position.x,a.position.z).depth>=0)crossDoor(passage);
+ if(x||z){if(portraitView||manualLook)resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*(mobileRender?12:8))),(mobileRender?8.5:4.8)*dt);
+  const speed=mobileSpeed??(keys.shift?4.0:mobileRender?MOBILE_TOP_SPEED:2.75)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12)));
+  const steps=mobileRender?movementSubsteps(dt):1,step=dt/steps;
+  for(let i=0;i<steps;i++){
+   const nx=a.position.x+x*step*speed,nz=a.position.z+z*step*speed;
+   if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}
+   if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}
+   const passage=passAt(a.position.x,a.position.z);
+   if(passage&&doorCoordinates(passage,a.position.x,a.position.z).depth>=0){crossDoor(passage);break;}
+  }
  }
-restoreWalkingZoom(dt,!!(x||z));if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?'Alzati · E':near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);if((mobileRender||lowGraphics)&&performance.now()-lastShadow>=38){r.shadowMap.needsUpdate=true;lastShadow=performance.now()}depthLighting.render(s,c,rawDt);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;}
+restoreWalkingZoom(dt,!!(x||z));if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?'Alzati · E':near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);if((mobileRender||lowGraphics)&&performance.now()-lastShadow>=(mobileRender?95:38)){r.shadowMap.needsUpdate=true;lastShadow=performance.now()}depthLighting.render(s,c,rawDt);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;}
 if(!lowGraphics)availableFurniture=await loadFurniture(mobileRender?6500:8000);buildRoom();renderUI();loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);r.setPixelRatio(renderRatio);followCamera(0)});addEventListener('pagehide',event=>{if(!event.persisted){try{depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
