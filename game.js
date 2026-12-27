@@ -4,7 +4,7 @@ import {officeLayout} from './office-layout.js?v=80';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=42';
-import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=84';
+import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=85';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
 let graphicsLost=false,lowGraphics=false;
@@ -1057,7 +1057,7 @@ function renderUI(){voice.refresh();$('listen').hidden=!voice.active;$('progress
 async function api(extra={}){const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,zone,x:a.position.x+10,y:a.position.z+8.55,heading:a.rotation.y,action:ready?'ready':action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}
 async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;if(busy){if(!force)return;while(busy)await new Promise(r=>setTimeout(r,60))}busy=true;try{let data=await api(extra);connected=true;others=data.players.filter(o=>o.player_id!==playerId);done=Object.fromEntries(data.done.filter(q=>q.task!=='button').map(q=>[q.task,true]));let was=pressed;pressed=data.done.some(q=>q.task==='button');renderUI();if(pressed&&!was&&joined)final();return data}catch(e){connected=false;renderUI();if(force)throw e}finally{busy=false}}
 async function leave(){voice.stop();if(mode==='online'&&joined)try{await api({leave:true})}catch{}joined=false;others=[];connected=false}
-function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'"><img src="./avatars/'+q.id+'.webp" alt="" width="44" height="44"></span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. I modelli 3D sono provvisori.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};pressed=soloPressed;setRole(selected);enterZone('dive',0,5.05);if(!mobileRender)setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;setRole(selected);enterZone('dive',0,5.05);if(!mobileRender)setZoom(START_ZOOM);await sync({join:true},true);joined=true;close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};pressed=soloPressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
+function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'"><img src="./avatars/'+q.id+'.webp" alt="" width="44" height="44"></span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. I modelli 3D sono provvisori.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};pressed=soloPressed;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);await sync({join:true},true);joined=true;close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};pressed=soloPressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
 function mission(id){if(id==='carla'){carla();return}let q=roles[id],isDone=done[id],can=mode==='solo'||role===id;show('<div class="eyebrow">Postazione di '+q.name+'</div><h2>'+q.tag+'</h2><p>'+(isDone?'✓ Codice già recuperato dalla squadra.':!can?'Solo '+q.name+' può sbloccare il suo terminale. Aiutala a risolvere la prova!':q.q)+'</p>'+(!isDone&&can?(q.options?q.options.map(o=>'<button class="choice" data-answer="'+o+'">'+o+'</button>').join(''):'<label>Soluzione<input id="answer" autocomplete="off"></label><button id="submit" class="red">Verifica</button>')+'<div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);async function check(answer){let correct=false;if(mode==='solo'){correct=norm(answer)===q.answer;if(correct){done[id]=true;persist();renderUI()}}else{try{let data=await sync({solve:{task:id,answer}},true);correct=data.result==='correct'}catch(e){if($('feedback'))$('feedback').textContent=e.message;return}}if(correct){toast('✓ Codice di '+q.name+' recuperato!');mission(id)}else if($('feedback'))$('feedback').textContent='Non è quello giusto. Riprova con la squadra.'}document.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>check(b.dataset.answer));on('submit',()=>check($('answer').value));$('answer')?.addEventListener('keydown',e=>{if(e.key==='Enter')check(e.target.value)})}
 function carla(){if(pressed){final();return}let n=count();show('<div class="eyebrow">Ufficio di Carla</div><h2>'+(n===7?'Carla: ci siamo quasi!':'Carla: ragazze, aiutatemi!')+'</h2><p>«Il famoso pulsante non vuole saperne di funzionare. Mi servono i sette codici!»</p><p><b>'+n+' / 7 codici recuperati</b></p>'+(mode==='online'?'<p>Presenti nella sala di Carla: '+(others.filter(o=>o.zone==='carla').length+1)+' / 7</p>':'<p>Prova individuale: puoi completare tutte le postazioni.</p>')+(n===7?'<p>'+(mode==='online'?'Tutte devono essere nella sala e premere “Sono pronta”.':'Il sistema ora è pronto per il test del pulsante.')+'</p><div class="buttons">'+(mode==='online'?'<button class="gold" id="ready">Sono pronta</button>':'')+'<button class="red" id="press">Premi il pulsantone</button></div><div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);on('ready',async()=>{ready=true;try{await sync({},true);$('feedback').textContent='Pronta! Aspetta le altre.'}catch(e){$('feedback').textContent=e.message}});on('press',async()=>{if(mode==='solo'){pressed=true;persist();renderUI();final()}else{try{let d=await sync({press:true},true);if(d.result==='pressed')final();else if($('feedback'))$('feedback').textContent='Non ancora: servono tutte e sette, nella sala, pronte.'}catch(e){if($('feedback'))$('feedback').textContent=e.message}}})}
 function final(){show('<div class="eyebrow">Sistema stipendi · Operazione completata</div><h2>Bonifico eseguito!</h2><div class="screen" id="screen"><div><h2>🎉 Missione riuscita!</h2><p>La DIVA Crew ha salvato lo stipendio.</p><p>Il finale resta da definire con Sofia.</p></div></div><div class="buttons"><button class="red" id="reveal">Scopri</button><button id="close">Torna in ufficio</button></div>');on('reveal',()=>{$('screen').classList.add('open');$('reveal').disabled=true});on('close',close)}
@@ -1070,6 +1070,7 @@ function resetJoy(){joyId=null;joySource=null;joyX=joyY=0;joyYaw=null;stick.styl
 function joyMove(e){
  const b=joy.getBoundingClientRect(),displayRadius=b.width/2*.57,inputRadius=b.width/2*(mobileRender?.47:.62);
  const dx=(e.clientX-b.left-b.width/2)/inputRadius,dy=(e.clientY-b.top-b.height/2)/inputRadius,mag=Math.max(1,Math.hypot(dx,dy));
+ if(mobileRender&&Math.hypot(joyX,joyY)<=MOBILE_DEADZONE&&Math.hypot(dx,dy)>MOBILE_DEADZONE)joyYaw=mobileCameraYaw;
  joyX=dx/mag;joyY=dy/mag;
  stick.style.transform='translate(calc(-50% + '+joyX*displayRadius+'px),calc(-50% + '+joyY*displayRadius+'px))';
 }
@@ -1113,7 +1114,7 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
 let cutawayRoom=null,cutawayState={},conferenceFade=1,rearCutaway=false,rearFloor=null;
-const MIN_ZOOM=.12, MOBILE_WIDE_ZOOM=.30, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null,chaseAssist=null;let cameraZoom=START_ZOOM,mobileCameraYaw=a.rotation.y,mobileYawTarget=a.rotation.y,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
+const MIN_ZOOM=.12, MOBILE_WIDE_ZOOM=.30, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null,chaseAssist=null;let cameraZoom=START_ZOOM,mobileCameraYaw=a.rotation.y,mobileYawTarget=a.rotation.y,mobileOrbit=false,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 // Stationary portrait/orbit camera. Its zoom and yaw are local to this
 // mode; movement always resumes with the normal rear-follow camera.
 let portraitView=null;
@@ -1180,7 +1181,7 @@ function portraitCamera(dt){
  return true;
 }
 $('portraitView').onclick=()=>{if(portraitView){endPortraitView();followCamera(0)}else if(Math.hypot(joyX,joyY)<=JOY_DEADZONE&&!path.length&&!Object.values(keys).some(Boolean))beginPortraitView()};
-function resetView(){endPortraitView();manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
+function resetView(){endPortraitView();manualLook=false;mobileOrbit=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
 function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
 let walkZoomReturn=null;
 function refreshZoomControls(){$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=(mobileRender?MOBILE_WIDE_ZOOM:MIN_ZOOM);$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM))}
@@ -1188,17 +1189,12 @@ function setZoom(value,roomOverview=false){walkZoomReturn=null;cameraTransition=
 // A manual zoom is an inspection only. When walking resumes, restore the
 // existing device-specific framing in a short smooth transition.
 function restoreWalkingZoom(dt,walking){
- if(mobileRender&&walking){
-  walkZoomReturn=null;
-  if(cameraZoom<=MIN_ZOOM){cameraZoom=DEFAULT_ZOOM;previousZoom=DEFAULT_ZOOM;refreshZoomControls();}
-  return;
- }
  if(walking&&!walkZoomReturn&&Math.abs(cameraZoom-START_ZOOM)>.00001){
   walkZoomReturn={from:cameraZoom,elapsed:0};previousZoom=START_ZOOM;cameraTransition=null;
  }
  if(!walkZoomReturn)return;
  walkZoomReturn.elapsed+=dt;
- const t=T.MathUtils.clamp(walkZoomReturn.elapsed/.22,0,1),e=1-Math.pow(1-t,3);
+ const t=T.MathUtils.clamp(walkZoomReturn.elapsed/(mobileRender?.30:.22),0,1),e=1-Math.pow(1-t,3);
  cameraZoom=T.MathUtils.lerp(walkZoomReturn.from,START_ZOOM,e);
  if(t>=1){cameraZoom=START_ZOOM;walkZoomReturn=null}
  refreshZoomControls();
@@ -1215,7 +1211,7 @@ r.domElement.onpointermove=e=>{
   const mxDelta=mx-pinch.midX,myDelta=my-pinch.midY,mag=Math.hypot(mxDelta,myDelta),threshold=Math.max(2,change*.56);
   if(!mobileRender&&cameraZoom>DEFAULT_ZOOM&&(mag>threshold||pinch.panning)){if(mag>threshold){startLook();pinch.panning=true}const k=.009*Math.max(0,1-threshold/Math.max(1,mag));panX=T.MathUtils.clamp(pinch.panX+Math.cos(lookYaw)*mxDelta*k,-4,4);panZ=T.MathUtils.clamp(pinch.panZ-Math.sin(lookYaw)*mxDelta*k,-4,4);panY=T.MathUtils.clamp(pinch.panY+myDelta*k,-1.7,1.7);followCamera(0)}
  }else if(skipTap&&portraitView&&worldPointers.size===1){portraitView.yaw-=dx*.009;portraitView.pitch=T.MathUtils.clamp(portraitView.pitch+dy*.006,-.22,.67);portraitView.manual=true;portraitView.dirty=true;followCamera(0);
- }else if(skipTap&&mobileRender&&worldPointers.size===1&&cameraZoom>MIN_ZOOM){if(joyId===null){if(manualLook)resetView();mobileYawTarget-=dx*.0045;$('cameraReset').hidden=false;}}else if(skipTap&&cameraZoom>DEFAULT_ZOOM&&worldPointers.size===1){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50);followCamera(0)}
+ }else if(skipTap&&mobileRender&&worldPointers.size===1&&cameraZoom>MIN_ZOOM){if(joyId===null&&!path.length){if(manualLook)resetView();if(!mobileOrbit){mobileOrbit=true;mobileYawTarget=mobileCameraYaw;}mobileYawTarget-=dx*.0045;$('cameraReset').hidden=false;}}else if(skipTap&&cameraZoom>DEFAULT_ZOOM&&worldPointers.size===1){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50);followCamera(0)}
 };
 $('cameraReset').onclick=()=>{if(mobileRender)mobileYawTarget=mobileCameraYaw=a.rotation.y;resetView();followCamera(0)};
 
@@ -1290,7 +1286,9 @@ function followCamera(dt,immediate=false){
  if(portraitView&&portraitCamera(dt)){$('zoomIn').disabled=portraitView.distance<=1.05;$('zoomOut').disabled=portraitView.distance>=5.8;return;}
  if(mobileRender&&!manualLook&&cameraZoom>MIN_ZOOM){
   const b=bounds(),aPos=a.position;
-  mobileCameraYaw=immediate?mobileYawTarget:smoothAngle(mobileCameraYaw,mobileYawTarget,Math.min(.10,dt));
+  // Match the avatar's already-smoothed rotation, with no second camera lag.
+  mobileCameraYaw=mobileOrbit?smoothAngle(mobileCameraYaw,mobileYawTarget,Math.min(.10,dt)):a.rotation.y;
+  if(!mobileOrbit)mobileYawTarget=mobileCameraYaw;
   cameraYaw=mobileCameraYaw;cameraAnchorX=aPos.x;cameraAnchorZ=aPos.z;chaseAssist=null;
   const pose=mobileCameraPose({x:aPos.x,z:aPos.z,yaw:mobileCameraYaw,w:b.w,d:b.d,h:b.h,zoom:cameraZoom,aspect:c.aspect,zone,conferenceOpen});
   c.up.set(0,1,0);c.position.set(pose.px,pose.py,pose.pz);c.lookAt(pose.targetX,pose.targetY,pose.targetZ);
@@ -1298,7 +1296,7 @@ function followCamera(dt,immediate=false){
   c.updateMatrixWorld(true);viewYaw=mobileCameraYaw;cameraDistance=pose.boom;edgeBlend=0;
   avatarViewOpacity(1);updateWallCutaway(dt,immediate);return;
  }
- if(!manualLook){cameraYaw=mobileRender?mobileCameraYaw:a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;}
+ if(!manualLook){if(mobileRender&&!mobileOrbit)mobileYawTarget=mobileCameraYaw=a.rotation.y;cameraYaw=mobileRender?mobileCameraYaw:a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;}
  const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,roomScale=Math.min(1,b.w/20);
  const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
  const u=T.MathUtils.clamp(Math.log(cameraZoom/DEFAULT_ZOOM)/Math.log(2.4/DEFAULT_ZOOM),0,1),smooth=u*u*(3-2*u);
@@ -1452,7 +1450,7 @@ function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null
 
  $('portraitView').disabled=!!(x||z)||modal;
  let moving=false;
- if(x||z){if(portraitView||manualLook)resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*(mobileRender?12:8))),(mobileRender?8.5:4.8)*dt);
+ if(x||z){if(portraitView||manualLook||(mobileRender&&mobileOrbit))resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*(mobileRender?12:8))),(mobileRender?8.5:4.8)*dt);
   const speed=mobileSpeed??(keys.shift?4.0:mobileRender?MOBILE_TOP_SPEED:2.75)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12)));
   const steps=mobileRender?movementSubsteps(dt):1,step=dt/steps;
   for(let i=0;i<steps;i++){
