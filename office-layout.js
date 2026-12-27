@@ -1,4 +1,4 @@
-import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=32';
+import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=33';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0,partition=[],partitionGlass=[];
@@ -413,8 +413,20 @@ function buildOtherRoom(zone){
   };
   for(let pos of ds){const top=side==='front'?4.09:STANDARD_DOOR.openingTop;wallBox(last,pos-half);wallBox(pos-half,pos+half,(5.7+top)/2,5.7-top);last=pos+half}
   wallBox(last,len);
-  let boundaries=[0,...ds.flatMap(v=>[v-half,v+half]),len];for(let i=0;i<boundaries.length-1;i+=2){let lo=boundaries[i],hi=boundaries[i+1];wallBox(lo,hi,.12,.24,'#7d8587')}
-  wallBox(0,len,5.57,.14,'#929da0');
+  // Skirting and upper trim must stand proud of plaster. Previously both
+  // used exactly the same wall faces, causing depth-buffer flicker.
+  function trimBox(lo,hi,y,h,col){
+   const thickness=.05,protrusion=.043,offset=protrusion-thickness/2;
+   // Butt the horizontal trims against the west trim to avoid coplanar
+   // caps at the two interior corners.
+   if(horizontal)lo=Math.max(lo,protrusion);
+   if(hi-lo<.005)return;
+   const mid=(lo+hi)/2;
+   if(horizontal)box(mid,y,side==='front'?17.08-offset:offset,hi-lo,h,thickness,col);
+   else box(side==='right'?20-offset:offset,y,mid,thickness,h,hi-lo,col);
+  }
+  let boundaries=[0,...ds.flatMap(v=>[v-half,v+half]),len];for(let i=0;i<boundaries.length-1;i+=2){let lo=boundaries[i],hi=boundaries[i+1];trimBox(lo,hi,.12,.24,'#7d8587')}
+  trimBox(0,len,5.57,.14,'#929da0');
  }
  // The doors' slim jambs are modelled by the scene renderer.
  // Natural wood wall cladding between the five usable destinations.
