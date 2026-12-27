@@ -157,7 +157,27 @@ function finishedCeiling(w,d,h,large=false){
  for(const x of large?[l+6.5,r-6.5]:[10])for(const z of [b+d*.24,b+d*.76]){
   cylinder(x,h-.055,z,.13,.13,.035,'#c7b9a2');cylinder(x,h-.083,z,.091,.091,.022,'#fff2d6',3);}
 }
-function shelving(x,z,w){box(x,1.00,z,w,2.0,.48,'#a39a87');for(let h of [.30,.85,1.40]){box(x,h,z+.01,w-.08,.055,.50,'#d9d2c2');for(let i=0;i<9;i++){let c=['#455761','#747f87','#b5b3aa','#53666c','#98765f'][i%5];box(x-w/2+.18+i*(w-.2)/9,h+.18,z+.08,.19,.33,.31,c);box(x-w/2+.18+i*(w-.2)/9,h+.20,z+.239,.13,.16,.006,'#d7d9d5');ellipse(x-w/2+.18+i*(w-.2)/9,h+.08,z+.245,.025,.025,.004,'#3c474c',0,8,4)}}obstacle(x,z,w,.5)}
+function shelving(x,z,w){
+ const wood='#b39c7f',inside='#c0b49f',shelf='#e1d4be';
+ // Real open shelves, not a single filled box with repeated squares.
+ box(x,1.0,z-.226,w,2.0,.045,inside,1);
+ for(const side of [-1,1])box(x+side*(w/2-.042),1.0,z,.084,2.0,.48,wood,1);
+ for(const y of [.10,.55,1.10,1.65,1.97])box(x,y,z,w-.13,.055,.47,shelf,1);
+ const palette=['#526469','#7f8985','#b4aca0','#617777','#957f70','#c2b9ab','#817b86'];
+ for(let row=0;row<4;row++){
+  const y=[.128,.578,1.128,1.678][row],head=[.35,.43,.43,.22][row],n=Math.max(5,Math.round((w-.22)/.23));
+  const dist=(w-.23)/n;
+  for(let i=0;i<n;i++){
+   if((row*7+i*3)%11===5)continue;
+   const xx=x-w/2+.116+(i+.5)*dist,col=palette[(row*2+i)%palette.length],h=head*(.84+.12*((i+row)%3)/2),dep=.32+((i*3+row)%3)*.015,ww=Math.min(dist-.02,.21);
+   box(xx,y+h/2,z+.045,ww,h,dep,col);
+   box(xx,y+h*.63,z+.045+dep/2+.004,ww*.68,Math.min(.10,h*.33),.009,'#e3dfd5');
+   for(let line=0;line<2;line++)box(xx,y+h*.63-.014+line*.022,z+.045+dep/2+.009,ww*.43,.006,.003,'#9b9990');
+   ellipse(xx,y+.043,z+.045+dep/2+.009,.022,.022,.006,'#41494a',12,10,5);
+  }
+ }
+ obstacle(x,z,w,.5);
+}
 function couch(x,z,col='#596872'){
  shadowPoints.push({x,z,rx:1.45,rz:.72});
  // Low timber plinth, upholstery with individually shaped rectangular seat
