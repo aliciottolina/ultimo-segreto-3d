@@ -714,7 +714,7 @@ function poseSeated(actor,seatHeight){
 }
 function animateActor(actor,moving,dt,action=''){
  const d=actor.userData,k=1-Math.exp(-dt*12);d.stride=T.MathUtils.lerp(d.stride,moving&&action!=='sit'?1:0,k);
- if(moving)d.phase+=dt*10;else if(d.stride<.015)d.stride=0;
+ if(moving)d.phase+=dt*11.5;else if(d.stride<.015)d.stride=0;
  for(const l of d.limbs){l.foot.scale.y=1;l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,action==='coffee'&&l.side===1?-1.25:Math.sin(d.phase)*l.side*.39*d.stride,k)}
  if(action==='sit'){
   const seat=targets.find(q=>q.type==='seat'&&Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z)<.22);
@@ -761,10 +761,10 @@ $('lobby').onclick=lobby;$('tasks').onclick=()=>{show('<div class="eyebrow">Diar
 $('help').onclick=()=>{show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. La visuale segue il personaggio. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ torna alla visuale normale; camminando la visuale torna a seguirti. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Alle postazioni premi E o Interagisci. Tocca Missioni per raggiungere la prossima postazione.</p><p>Online ogni personaggio recupera il proprio codice. Per il pulsantone servono tutti e sette i codici e tutte le DIVE pronte nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
 let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null;
-const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?.055:.12;
+const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?.035:.12;
 function resetJoy(){joyId=null;joyX=joyY=0;joyYaw=null;stick.style.transform='translate(-50%,-50%)'}
 function joyMove(e){
- const b=joy.getBoundingClientRect(),displayRadius=b.width/2*.62,inputRadius=b.width/2*(mobileRender?.46:.62);
+ const b=joy.getBoundingClientRect(),displayRadius=b.width/2*.62,inputRadius=b.width/2*(mobileRender?.36:.62);
  const dx=(e.clientX-b.left-b.width/2)/inputRadius,dy=(e.clientY-b.top-b.height/2)/inputRadius,mag=Math.max(1,Math.hypot(dx,dy));
  joyX=dx/mag;joyY=dy/mag;
  stick.style.transform='translate(calc(-50% + '+joyX*displayRadius+'px),calc(-50% + '+joyY*displayRadius+'px))';
@@ -982,7 +982,7 @@ function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null
  updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
 
  let moving=false;
- if(x||z){if(manualLook)resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*8)),4.8*dt);let speed=(keys.shift?4.3:3.0)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12))),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}
+ if(x||z){if(manualLook)resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*8)),4.8*dt);let speed=(keys.shift?5.0:3.6)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12))),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}
   const passage=passAt(a.position.x,a.position.z);if(passage&&doorCoordinates(passage,a.position.x,a.position.z).depth>=0)crossDoor(passage);
  }
 restoreWalkingZoom(dt,!!(x||z));if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?'Alzati · E':near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);resizeSigns();renderPortals(dt);if((mobileRender||lowGraphics)&&performance.now()-lastShadow>=38){r.shadowMap.needsUpdate=true;lastShadow=performance.now()}r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;}
