@@ -579,7 +579,16 @@ function constructRoom(){
  $('zone').textContent=OFFICE_ZONES[zone];
 }
 const looks={guest1:{hair:0x49332b,skin:0xe6b28f,shirt:0xc68991,pants:0x4d565a,bob:true},guest2:{hair:0xc49b67,skin:0xf0c6a9,shirt:0x86a297,pants:0x3e4c59,long:true},guest3:{hair:0x292326,skin:0xb98466,shirt:0xb8a5c5,pants:0x43434d,curly:true},guest4:{hair:0x855a3f,skin:0xe2af8c,shirt:0xb5b8d1,pants:0x65727c,bangs:true,bob:true},guest5:{hair:0x362b26,skin:0xd19c7e,shirt:0xe1b999,pants:0x47535d,long:true},pau:{hair:0x9b7351,skin:0xe9b99a,shirt:0x889fa1,pants:0x3c4650,bob:true},carla:{hair:0x422c24,skin:0xe2ad8d,shirt:0x9a627c,pants:0x333139,bob:true},alice:{hair:0x493125,skin:0xe6b18f,shirt:0x342c3c,pants:0x26262d,long:true,glasses:true},sofia:{hair:0x211a20,skin:0xdfa77f,shirt:0x9a6b45,pants:0x342b32,bangs:true},annalisa:{hair:0xa7432d,skin:0xedbc9c,shirt:0xa12e49,pants:0x6782a8,curly:true,glasses:true},michela:{hair:0xe3b976,skin:0xf3c7a6,shirt:0xb977b8,pants:0x7a8255,long:true,skirt:true},elisabetta:{hair:0x4b2a23,skin:0xddb48e,shirt:0x8c344a,pants:0x514c4c,long:true},federica:{hair:0xd8ba87,skin:0xedbf9f,shirt:0xcc92ad,pants:0x738cae,bob:true,glasses:true},lou:{hair:0x634032,skin:0xdcb18c,shirt:0x983c48,pants:0x535052,bob:true}};
-function makeActor(id){let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=ball(0,0,.06,.12,0xf4f2ee,foot,[.85,.55,1.45]);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+// A real flat outsole gives the shoe a continuous contact patch instead of
+// the single tangent point of the old oval shoe.
+const shoeSoleGeo=new T.CylinderGeometry(1,1,.028,28);
+function makeShoe(parent){
+ const shoe=new T.Group();shoe.position.z=.06;parent.add(shoe);
+ const sole=new T.Mesh(shoeSoleGeo,material(0xc9c7bf));sole.scale.set(.102,1,.174);sole.position.y=-.052;sole.castShadow=sole.receiveShadow=true;shoe.add(sole);
+ const upper=ball(0,.009,0,.12,0xf4f2ee,shoe,[.84,.49,1.42]);upper.receiveShadow=true;
+ return shoe;
+}
+function makeActor(id){let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
@@ -667,11 +676,25 @@ function solveLeg(l,down,forward){
  const bend=Math.PI-Math.acos(T.MathUtils.clamp((upper*upper+lower*lower-dist*dist)/(2*upper*lower),-1,1));
  l.leg.rotation.x=hip;l.shin.rotation.x=bend;l.shin.scale.y=1;l.foot.rotation.x=-(hip+bend);
 }
+let footShadowMaterial;
 function footContact(actor,l,forward,ground,lift=0){
- if(!contactMaterial)return;
- if(!l.contact){l.contact=new T.Mesh(contactGeometry,contactMaterial);l.contact.rotation.x=-Math.PI/2;l.contact.userData.footContact=true;actor.add(l.contact)}
- l.contact.position.set(l.side*.12,ground+.007-actor.position.y,forward+.06);
- l.contact.scale.set(.18,.26,1);l.contact.visible=lift<.045;
+ if(!contactGeometry)return;
+ // Independent tight ambient occlusion, unaffected by directional-shadow
+ // bias or the lower shadow-map resolution on mobile.
+ if(!footShadowMaterial){
+  const cv=document.createElement('canvas');cv.width=cv.height=128;
+  const g=cv.getContext('2d'),grad=g.createRadialGradient(64,64,1,64,64,64);
+  grad.addColorStop(0,'rgba(35,29,25,.82)');grad.addColorStop(.46,'rgba(35,29,25,.68)');grad.addColorStop(.72,'rgba(35,29,25,.34)');grad.addColorStop(1,'rgba(35,29,25,0)');
+  g.fillStyle=grad;g.fillRect(0,0,128,128);
+  footShadowMaterial=new T.MeshBasicMaterial({map:new T.CanvasTexture(cv),transparent:true,depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+ }
+ if(!l.contact){
+  l.contact=new T.Mesh(contactGeometry,footShadowMaterial.clone());l.contact.rotation.x=-Math.PI/2;l.contact.userData.footContact=true;actor.add(l.contact);
+ }
+ l.contact.position.set(l.side*.12,ground+.004-actor.position.y,forward+.06);
+ l.contact.scale.set(.145+lift*.22,.215+lift*.22,1);
+ l.contact.material.opacity=1-.86*T.MathUtils.smoothstep(lift,0,.095);
+ l.contact.visible=true;
 }
 function groundActor(actor,stride=0){
  const d=actor.userData,feet=d.limbs.map(l=>{const phase=d.phase+(l.side===1?Math.PI:0),forward=Math.cos(phase)*.24*stride,lift=Math.max(0,Math.sin(phase))*.095*stride;return {l,forward,lift,ground:footGround(actor,l.side,forward+.06)}});
@@ -691,7 +714,7 @@ function poseSeated(actor,seatHeight){
 }
 function animateActor(actor,moving,dt,action=''){
  const d=actor.userData,k=1-Math.exp(-dt*12);d.stride=T.MathUtils.lerp(d.stride,moving&&action!=='sit'?1:0,k);
- if(moving)d.phase+=dt*10;
+ if(moving)d.phase+=dt*10;else if(d.stride<.015)d.stride=0;
  for(const l of d.limbs){l.foot.scale.y=1;l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,action==='coffee'&&l.side===1?-1.25:Math.sin(d.phase)*l.side*.39*d.stride,k)}
  if(action==='sit'){
   const seat=targets.find(q=>q.type==='seat'&&Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z)<.22);
