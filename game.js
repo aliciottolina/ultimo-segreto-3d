@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=40';
-import {officeLayout} from './office-layout.js?v=40';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=41';
+import {officeLayout} from './office-layout.js?v=41';
 import {makeOfficeVoice} from './voice.js?v=37';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -746,15 +746,15 @@ function followCamera(dt,immediate=false){
   cameraYaw=a.rotation.y;
  }
 
- const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,txLim=b.x-1.15,tzLim=b.z-1.15,roomScale=Math.min(1,b.w/20);
+ const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,roomScale=Math.min(1,b.w/20);
  const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
  const u=T.MathUtils.clamp(Math.log(cameraZoom/DEFAULT_ZOOM)/Math.log(2.4/DEFAULT_ZOOM),0,1),smooth=u*u*(3-2*u);
- const portalNear=OFFICE_DOORS[zone].find(d=>{const k=doorCoordinates(d,a.position.x,a.position.z);return isDoorOpen(d)&&Math.abs(k.lateral)<1.6&&k.depth> -3&&k.depth<.5&&Math.cos(a.rotation.y-doorYaw(d))>.35});
+
  const desired=T.MathUtils.lerp(8.6*roomScale,.62,smooth);
  const shoulder=T.MathUtils.lerp(0,.70,T.MathUtils.smoothstep(u,.12,.87));
  // A rear-camera collision boom retracts before hitting a boundary.
  // Shoulder shift is clamped too, so no frame can be inside the wall.
- const baseX=T.MathUtils.clamp(cameraAnchorX+rx*shoulder,-bxLim,bxLim),baseZ=T.MathUtils.clamp(cameraAnchorZ+rz*shoulder,-bzLim,bzLim);
+ const baseX=shoulder>0?T.MathUtils.clamp(cameraAnchorX+rx*shoulder,-bxLim,bxLim):cameraAnchorX,baseZ=shoulder>0?T.MathUtils.clamp(cameraAnchorZ+rz*shoulder,-bzLim,bzLim):cameraAnchorZ;
  // When the rear camera points through an already open entrance, it may
  // stay on the other side instead of collapsing onto the avatar.
  const cameraPassage=OFFICE_DOORS[zone].find(d=>{
@@ -766,7 +766,7 @@ function followCamera(dt,immediate=false){
   return Math.abs(crossing.lateral)<apertureWidth(zone,d)/2+.24;
  });
  const extension=cameraPassage?desired*motionEase(motionFor(cameraPassage)):0;
- const minX=-bxLim-(cameraPassage?.side==='left'?extension:0),maxX=bxLim+(cameraPassage?.side==='right'?extension:0),minZ=-bzLim-(cameraPassage?.side==='back'?extension:0),maxZ=bzLim+(cameraPassage?.side==='front'?extension:0);
+ const minX=Math.min(-bxLim,baseX)-(cameraPassage?.side==='left'?extension:0),maxX=Math.max(bxLim,baseX)+(cameraPassage?.side==='right'?extension:0),minZ=Math.min(-bzLim,baseZ)-(cameraPassage?.side==='back'?extension:0),maxZ=Math.max(bzLim,baseZ)+(cameraPassage?.side==='front'?extension:0);
  let limit=desired;
  if(bx>.0001)limit=Math.min(limit,(maxX-baseX)/bx);else if(bx<-.0001)limit=Math.min(limit,(minX-baseX)/bx);
  if(bz>.0001)limit=Math.min(limit,(maxZ-baseZ)/bz);else if(bz<-.0001)limit=Math.min(limit,(minZ-baseZ)/bz);
@@ -774,11 +774,11 @@ function followCamera(dt,immediate=false){
  cameraDistance=limit;
  let d=cameraDistance;
  let closeX=T.MathUtils.clamp(baseX+bx*d,minX,maxX),closeZ=T.MathUtils.clamp(baseZ+bz*d,minZ,maxZ);
- // Recenter the aim just inside the room rather than beyond its edge.
+ // Never steer toward a doorway or clamp the look target sideways near a wall.
+ // Only the rear boom length changes to clear architecture; the camera's
+ // horizontal direction is exactly the avatar's heading, even at a threshold.
  const ahead=T.MathUtils.lerp(1.6,3.8,smooth),targetH=T.MathUtils.lerp(1.18,1.58,smooth);
- let targetX=T.MathUtils.clamp(baseX-bx*ahead,-txLim,txLim),targetZ=T.MathUtils.clamp(baseZ-bz*ahead,-tzLim,tzLim);
- if(portalNear){const dir=doorOut(portalNear),center=doorCenter(portalNear),depth=Math.abs(doorCoordinates(portalNear,a.position.x,a.position.z).depth),mix=1-T.MathUtils.smoothstep(depth,.35,3);targetX=T.MathUtils.lerp(targetX,center.x+dir.x*2.1,mix);targetZ=T.MathUtils.lerp(targetZ,center.z+dir.z*2.1,mix);}
- if(Math.hypot(targetX-closeX,targetZ-closeZ)<.28){targetX=T.MathUtils.clamp(closeX-bx*.4,-(b.x-.45),(b.x-.45));targetZ=T.MathUtils.clamp(closeZ-bz*.4,-(b.z-.45),(b.z-.45))}
+ let targetX=closeX-bx*(d+ahead),targetZ=closeZ-bz*(d+ahead);
  // The pitch is always oblique, never a bird's-eye angle. Retracting
  // the boom lowers the camera, with closer zooms near eye height.
  const pitch=T.MathUtils.degToRad(T.MathUtils.lerp(26,3.5,smooth));
