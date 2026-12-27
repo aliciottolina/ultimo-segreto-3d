@@ -1,4 +1,4 @@
-import {makeVoiceRelay} from './voice-relay.js?v=36';
+import {makeVoiceRelay} from './voice-relay.js?v=37';
 /* Group voice: direct WebRTC where possible; ephemeral encrypted audio relay otherwise. */
 export function makeOfficeVoice({identity,notify}){
  const $=id=>document.getElementById(id);

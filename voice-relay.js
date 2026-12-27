@@ -10,6 +10,9 @@ export async function makeVoiceRelay(ctx,stream,localId,{isMuted,isListening,onP
  const pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey']);
  const publicKey=to64(new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey)));
  const source=ctx.createMediaStreamSource(stream),silence=ctx.createGain();
+ // A shared output compressor prevents excessive peaks when several people speak.
+ const output=ctx.createGain();output.gain.value=1;let compressor=null;
+ if(typeof ctx.createDynamicsCompressor==='function'){compressor=ctx.createDynamicsCompressor();compressor.threshold.value=-14;compressor.knee.value=18;compressor.ratio.value=5;compressor.attack.value=.005;compressor.release.value=.16;output.connect(compressor);compressor.connect(ctx.destination)}else output.connect(ctx.destination);
  silence.gain.value=0;silence.connect(ctx.destination);
  let stopped=false,frames=[],frame=new Float32Array(FRAME),offset=0,seq=0,phase=0,sum=0,n=0,hang=0,processor=null,received=0,captured=0,sent=0,micLevel=0,lastSent=0,lastReceived=0;
  let peers=new Map(),outputs=new Set();
@@ -23,7 +26,7 @@ export async function makeVoiceRelay(ctx,stream,localId,{isMuted,isListening,onP
   if(frames.length>MAX_FRAMES)frames.shift();
  }
  if(ctx.audioWorklet&&typeof AudioWorkletNode==='function')try{
-  await ctx.audioWorklet.addModule('./voice-capture.js?v=36');
+  await ctx.audioWorklet.addModule('./voice-capture.js?v=37');
   processor=new AudioWorkletNode(ctx,'diva-voice-capture',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});processor.port.onmessage=e=>capture(e.data);
  }catch{}
  if(!processor){
@@ -38,7 +41,7 @@ export async function makeVoiceRelay(ctx,stream,localId,{isMuted,isListening,onP
   const current=new Set();
   for(const m of members){if(m.player_id===localId||!m.public_key)continue;current.add(m.player_id);let p=peers.get(m.player_id);
    if(p&&p.session===m.session_id&&p.pub===m.public_key)continue;
-   p={session:m.session_id,pub:m.public_key,key:null,last:0,next:0,chain:Promise.resolve()};peers.set(m.player_id,p);
+   p={session:m.session_id,pub:m.public_key,key:null,last:0,next:0,gain:3.5,chain:Promise.resolve()};peers.set(m.player_id,p);
    p.ready=crypto.subtle.importKey('raw',from64(m.public_key),{name:'ECDH',namedCurve:'P-256'},false,[]).then(k=>crypto.subtle.deriveKey({name:'ECDH',public:k},pair.privateKey,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])).then(k=>{p.key=k}).catch(()=>{});
   }
   for(const id of peers.keys())if(!current.has(id))peers.delete(id);
@@ -58,14 +61,19 @@ export async function makeVoiceRelay(ctx,stream,localId,{isMuted,isListening,onP
     // On the first packet, start with the latest two frames instead of a backlog.
     let offset=p.last===0?Math.max(0,raw.length-2*(FRAME+4)):0;
     for(;offset<raw.length;offset+=FRAME+4){let seq=v.getUint32(offset);if(seq<=p.last)continue;p.last=seq;received++;lastReceived=Date.now();
-     const buffer=ctx.createBuffer(1,FRAME,RATE),samples=buffer.getChannelData(0);for(let i=0;i<FRAME;i++)samples[i]=decode(raw[offset+4+i]);
-     const player=ctx.createBufferSource();player.buffer=buffer;player.connect(ctx.destination);outputs.add(player);player.onended=()=>{outputs.delete(player);try{player.disconnect()}catch{}};player.start(p.next);p.next+=FRAME/RATE;
+     const buffer=ctx.createBuffer(1,FRAME,RATE),samples=buffer.getChannelData(0);let power=0;
+     for(let i=0;i<FRAME;i++){const x=decode(raw[offset+4+i]);samples[i]=x;power+=x*x}
+     // Raise quiet speech automatically; preserve intelligibility and cap peaks.
+     const rms=Math.sqrt(power/FRAME);let target=rms>.0015?Math.min(14,Math.max(1.6,.18/rms)):p.gain;
+     const old=p.gain; p.gain=old+(target-old)*(target<old?.75:.60);
+     for(let i=0;i<FRAME;i++){const gain=old+(p.gain-old)*Math.min(1,i/180);samples[i]=.86*Math.tanh(samples[i]*gain/.86)}
+     const player=ctx.createBufferSource();player.buffer=buffer;player.connect(output);outputs.add(player);player.onended=()=>{outputs.delete(player);try{player.disconnect()}catch{}};player.start(p.next);p.next+=FRAME/RATE;
     }
     if(ctx.state!=='running')onPlaybackBlocked();
    }catch{}});
   }
  }
  function flush(){for(const o of outputs)try{o.stop()}catch{}outputs.clear();for(const p of peers.values())p.next=0}
- function stop(){stopped=true;flush();if(processor.port){processor.port.onmessage=null;processor.port.close()}else processor.onaudioprocess=null;try{source.disconnect();processor.disconnect();silence.disconnect()}catch{}frames=[];peers.clear()}
+ function stop(){stopped=true;flush();if(processor.port){processor.port.onmessage=null;processor.port.close()}else processor.onaudioprocess=null;try{source.disconnect();processor.disconnect();silence.disconnect();output.disconnect();compressor?.disconnect()}catch{}frames=[];peers.clear()}
  return {publicKey,reconcile,outgoing,receive,flush,stop,stats:()=>({captured,sent,received,lastSent,lastReceived,micLevel,state:ctx.state}),ready:id=>!!peers.get(id)?.key};
 }
