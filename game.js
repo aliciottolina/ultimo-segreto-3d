@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=38';
-import {officeLayout} from './office-layout.js?v=38';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=39';
+import {officeLayout} from './office-layout.js?v=39';
 import {makeOfficeVoice} from './voice.js?v=37';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -664,7 +664,7 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 let cutawayRoom=null,cutawayState={},conferenceFade=1;
 const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraTransition=null,cameraEntry=null;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 function resetStartingZoom(){worldPointers.clear();pinch=null;skipTap=true;previousZoom=DEFAULT_ZOOM;setZoom(DEFAULT_ZOOM);followCamera(0,true)}
-function resetView(){manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
+function resetView(){manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;}
 function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
 function setZoom(value){cameraTransition=null;cameraDistance=NaN;cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
 function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
@@ -677,9 +677,9 @@ r.domElement.onpointermove=e=>{
   setZoom(pinch.zoom*pinchDistance()/pinch.distance);
   const mxDelta=mx-pinch.midX,myDelta=my-pinch.midY,mag=Math.hypot(mxDelta,myDelta),threshold=Math.max(2,change*.56);
   if(cameraZoom>DEFAULT_ZOOM&&(mag>threshold||pinch.panning)){if(mag>threshold){startLook();pinch.panning=true}const k=.009*Math.max(0,1-threshold/Math.max(1,mag));panX=T.MathUtils.clamp(pinch.panX+Math.cos(lookYaw)*mxDelta*k,-4,4);panZ=T.MathUtils.clamp(pinch.panZ-Math.sin(lookYaw)*mxDelta*k,-4,4);panY=T.MathUtils.clamp(pinch.panY+myDelta*k,-1.7,1.7);followCamera(0)}
- }else if(skipTap&&cameraZoom>DEFAULT_ZOOM&&worldPointers.size===1){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50);followCamera(0)}
+ }else if(skipTap&&worldPointers.size===1){if(cameraZoom>DEFAULT_ZOOM){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50)}else{cameraYaw-=dx*.004;cameraDistance=NaN}followCamera(0)}
 };
-$('cameraReset').onclick=()=>{resetView();followCamera(0)};
+$('cameraReset').onclick=()=>{resetView();cameraYaw=a.rotation.y;cameraDistance=NaN;followCamera(0)};
 
 function endPointer(e,cancel=false){if(!worldPointers.has(e.pointerId))return;const tap=!cancel&&!skipTap&&worldPointers.size===1;worldPointers.delete(e.pointerId);if(worldPointers.size<2)pinch=null;if(tap)tapWorld(e)}
 r.domElement.onpointerup=e=>endPointer(e);
@@ -738,18 +738,18 @@ function avatarViewOpacity(opacity){
  for(const m of a.userData.cameraMaterials){const transparent=opacity<.995;if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true}m.opacity=opacity;m.depthWrite=!transparent}
 }
 function followCamera(dt,immediate=false){
- // The position follows the avatar without delay. Smooth only the angular
- // turn and outward collision recovery, never the chosen optical zoom.
+ // Follow translation immediately, but keep the orientation independent of avatar turns.
+ // The player explicitly controls rotation; doorway transforms preserve world heading.
  if(immediate){cameraTransition=null;cameraEntry=null;resetView();cameraYaw=a.rotation.y;cameraDistance=NaN;}
  if(!manualLook){
   cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;
-  if(dt>0&&!immediate){const error=Math.atan2(Math.sin(a.rotation.y-cameraYaw),Math.cos(a.rotation.y-cameraYaw));const step=T.MathUtils.clamp(error*(1-Math.exp(-dt*18)),-dt*4.8,dt*4.8);cameraYaw+=Math.abs(error)<.002?error:step;}
+  // Locked heading: changes only with an intentional drag, reset or doorway transform.
  }
 
  const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,txLim=b.x-1.15,tzLim=b.z-1.15,roomScale=Math.min(1,b.w/20);
  const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
  const u=T.MathUtils.clamp(Math.log(cameraZoom/DEFAULT_ZOOM)/Math.log(2.4/DEFAULT_ZOOM),0,1),smooth=u*u*(3-2*u);
- const portalNear=OFFICE_DOORS[zone].find(d=>{const k=doorCoordinates(d,a.position.x,a.position.z);return isDoorOpen(d)&&Math.abs(k.lateral)<1.6&&k.depth> -3&&k.depth<.5&&Math.cos(a.rotation.y-doorYaw(d))>.35});
+
  const desired=T.MathUtils.lerp(8.6*roomScale,.62,smooth);
  const shoulder=T.MathUtils.lerp(0,.70,T.MathUtils.smoothstep(u,.12,.87));
  // A rear-camera collision boom retracts before hitting a boundary.
@@ -774,11 +774,10 @@ function followCamera(dt,immediate=false){
  cameraDistance=!Number.isFinite(cameraDistance)||immediate?limit:Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*14)));
  let d=cameraDistance;
  let closeX=T.MathUtils.clamp(baseX+bx*d,minX,maxX),closeZ=T.MathUtils.clamp(baseZ+bz*d,minZ,maxZ);
- // Recenter the aim just inside the room rather than beyond its edge.
+ // Aim along the fixed viewing direction instead of steering toward walls
+ // or door centers. This keeps the joystick axes stable at room edges.
  const ahead=T.MathUtils.lerp(1.6,3.8,smooth),targetH=T.MathUtils.lerp(1.18,1.58,smooth);
- let targetX=T.MathUtils.clamp(baseX-bx*ahead,-txLim,txLim),targetZ=T.MathUtils.clamp(baseZ-bz*ahead,-tzLim,tzLim);
- if(portalNear){const dir=doorOut(portalNear),center=doorCenter(portalNear),depth=Math.abs(doorCoordinates(portalNear,a.position.x,a.position.z).depth),mix=1-T.MathUtils.smoothstep(depth,.35,3);targetX=T.MathUtils.lerp(targetX,center.x+dir.x*2.1,mix);targetZ=T.MathUtils.lerp(targetZ,center.z+dir.z*2.1,mix);}
- if(Math.hypot(targetX-closeX,targetZ-closeZ)<.28){targetX=T.MathUtils.clamp(closeX-bx*.4,-(b.x-.45),(b.x-.45));targetZ=T.MathUtils.clamp(closeZ-bz*.4,-(b.z-.45),(b.z-.45))}
+ let targetX=baseX-bx*ahead,targetZ=baseZ-bz*ahead;
  // The pitch is always oblique, never a bird's-eye angle. Retracting
  // the boom lowers the camera, with closer zooms near eye height.
  const pitch=T.MathUtils.degToRad(T.MathUtils.lerp(26,3.5,smooth));
@@ -832,7 +831,7 @@ function adaptRenderQuality(raw){
 }
 function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;clock.getDelta();return;}let rawDt=clock.getDelta(),dt=Math.min(rawDt,.05),x=0,z=0,power=0;adaptRenderQuality(rawDt);
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
- let j=Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>.12?joyX:kx,dy=j>.12?-joyY:ky;if(j<=.12)yaw=keyYaw??a.rotation.y;
+ let j=Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??viewYaw,dx=j>.12?joyX:kx,dy=j>.12?-joyY:ky;if(j<=.12)yaw=keyYaw??viewYaw;
  if(!modal&&!pendingDoor&&Math.hypot(dx,dy)>.12){if(seated)stand();path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}
  else if(!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.14){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<1.5)use(dest)}x=z=0}}
  updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
