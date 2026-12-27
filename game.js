@@ -779,11 +779,11 @@ function mobileJoyHeading(dt){
  if(down>.72&&Math.abs(side)<.24){
   if(joyDirection!=='reverse'){joyDirection='reverse';joyReverse=a.rotation.y+Math.PI;}
   const error=Math.atan2(Math.sin(joyReverse-a.rotation.y),Math.cos(joyReverse-a.rotation.y));
-  return a.rotation.y+Math.sign(error)*Math.min(Math.abs(error),2.65*dt);
+  return a.rotation.y+Math.sign(error)*Math.min(Math.abs(error),3.85*dt);
  }
  joyDirection='steer';joyReverse=null;
  const steer=Math.sign(side)*Math.max(0,Math.abs(side)-.08)/.92;
- return a.rotation.y-steer*2.35*dt;
+ return a.rotation.y-steer*3.35*dt;
 }
 function beginJoy(id,source,e){if(modal||joyId!==null)return false;joyId=id;joySource=source;joyYaw=viewYaw;joyMove(e);return true;}
 const nativeTouchJoy=mobileRender&&typeof globalThis.TouchEvent!=='undefined';
@@ -949,7 +949,10 @@ function followCamera(dt,immediate=false){
  if(bx>.0001)limit=Math.min(limit,(maxX-baseX)/bx);else if(bx<-.0001)limit=Math.min(limit,(minX-baseX)/bx);
  if(bz>.0001)limit=Math.min(limit,(maxZ-baseZ)/bz);else if(bz<-.0001)limit=Math.min(limit,(minZ-baseZ)/bz);
  limit=Math.max(.035,limit);
- if(immediate||dt===0)cameraDistance=limit;else cameraDistance=Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*5.5)));
+ // Recover the rear boom more promptly on a phone when turning away
+ // from a wall. Keep the existing doorway transition and desktop timing.
+ const boomRate=mobileRender&&!cameraEntry&&!cameraPassage?9.0:5.5;
+ if(immediate||dt===0)cameraDistance=limit;else cameraDistance=Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*boomRate)));
  let d=cameraDistance;
  let closeX=T.MathUtils.clamp(baseX+bx*d,minX,maxX),closeZ=T.MathUtils.clamp(baseZ+bz*d,minZ,maxZ);
  // Aim exactly along the avatar heading, including at a doorway.
