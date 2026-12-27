@@ -1,4 +1,4 @@
-import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=38';
+import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=32';
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0,partition=[],partitionGlass=[];
@@ -22,7 +22,7 @@ quad([a,e,g],[b,e,g],[b,e,f],[a,e,f],col,mat,[0,1,0]);quad([a,c,f],[b,c,f],[b,c,
 function ellipse(x,y,z,rx,ry,rz,col,mat=0,steps=16,rings=9){
 for(let j=0;j<rings;j++){let v1=-Math.PI/2+j*Math.PI/rings,v2=v1+Math.PI/rings;for(let i=0;i<steps;i++){
 let u=i*Math.PI*2/steps,u2=(i+1)*Math.PI*2/steps;let get=(a,b)=>[x+rx*Math.cos(b)*Math.cos(a),y+ry*Math.sin(b),z+rz*Math.cos(b)*Math.sin(a)];
-let p=[get(u,v1),get(u2,v1),get(u2,v2),get(u,v2)];let n=p.map(q=>unit([(q[0]-x)/(rx*rx),(q[1]-y)/(ry*ry),(q[2]-z)/(rz*rz)]));if(j>0)for(const k of [0,1,2])V(p[k],n[k],col,mat);if(j<rings-1)for(const k of [0,2,3])V(p[k],n[k],col,mat)
+let p=[get(u,v1),get(u2,v1),get(u2,v2),get(u,v2)];let n=p.map(q=>unit([(q[0]-x)/(rx*rx),(q[1]-y)/(ry*ry),(q[2]-z)/(rz*rz)]));for(let k of [0,1,2,0,2,3])V(p[k],n[k],col,mat)
 }}}
 function cylinder(x,y,z,rt,rb,h,col,mat=0,steps=22){let top=y+h/2,bot=y-h/2;for(let i=0;i<steps;i++){let a=i*2*Math.PI/steps,b=(i+1)*2*Math.PI/steps;let n=unit([Math.cos((a+b)/2),(rb-rt)/h,Math.sin((a+b)/2)]);let p=[x+rb*Math.cos(a),bot,z+rb*Math.sin(a)],q=[x+rb*Math.cos(b),bot,z+rb*Math.sin(b)],r=[x+rt*Math.cos(b),top,z+rt*Math.sin(b)],s=[x+rt*Math.cos(a),top,z+rt*Math.sin(a)];quad(p,q,r,s,col,mat,n);tri([x,top,z],s,r,col,mat,[0,1,0]);tri([x,bot,z],q,p,col,mat,[0,-1,0])}}
 function rod(a,b,r,col){let dir=unit(sub(b,a)),u=unit(cross(dir,Math.abs(dir[1])>.9?[1,0,0]:[0,1,0])),v=cross(dir,u);for(let i=0;i<10;i++){let ang=i*Math.PI/5,ang2=ang+Math.PI/5,n=add(mul(u,Math.cos(ang)),mul(v,Math.sin(ang))),n2=add(mul(u,Math.cos(ang2)),mul(v,Math.sin(ang2)));let p=add(a,mul(n,r)),q=add(a,mul(n2,r)),rr=add(b,mul(n2,r)),s=add(b,mul(n,r));quad(p,q,rr,s,col,0,unit(add(n,n2)))}}
@@ -174,7 +174,7 @@ function buildRoom(roles){
  // Ceiling is visible only in first person: recessed luminous acoustic grid.
  roofStart=data.length/10;
  box(10,5.78,8.55,20.2,.12,17.24,'#d8dad7');
- for(let x=.6;x<20;x+=1.2)box(x,5.706,8.5,.018,.009,17,'#b0b4b2');for(let z=.6;z<17;z+=1.2)box(10,5.7035,z,20,.009,.018,'#b0b4b2');
+ for(let x=.6;x<20;x+=1.2)box(x,5.706,8.5,.018,.009,17,'#b0b4b2');for(let z=.6;z<17;z+=1.2)box(10,5.706,z,20,.009,.018,'#b0b4b2');
  for(let z=2.15;z<16;z+=3.6)for(let x of [3.3,10,16.7]){box(x,5.675,z,2.4,.065,.83,'#a5acae');box(x,5.635,z,2.28,.035,.72,'#f9f7e9',3)}
  roofEnd=data.length/10;
  // A shared storage and project-board wall instead of Carla's console.
@@ -362,9 +362,9 @@ function entranceWardrobe(){
   rod([cx,2.32,z],[cx-.25,2.16,z],.014,'#b49a7e');rod([cx,2.32,z],[cx+.25,2.16,z],.014,'#b49a7e');rod([cx-.25,2.16,z],[cx+.25,2.16,z],.014,'#b49a7e');
   // Tailored torso: graduated shoulder, waist, lining and hem.
   const ys=[hem,hem+.16,2.01,2.19,upper],widths=[.235,.20,.225,.25,.115],depths=[.078,.074,.09,.078,.050];
-  for(let i=0;i<ys.length-1;i++){
+  for(let i=0;i<ys.length-1;i++)for(const face of [-1,1]){
    const y0=ys[i],y1=ys[i+1],w0=widths[i],w1=widths[i+1],d0=depths[i],d1=depths[i+1];
-   for(const face of [-1,1])quad([cx-w0,y0,z+face*d0],[cx+w0,y0,z+face*d0],[cx+w1,y1,z+face*d1],[cx-w1,y1,z+face*d1],col,2,[0,0,face]);
+   quad([cx-w0,y0,z+face*d0],[cx+w0,y0,z+face*d0],[cx+w1,y1,z+face*d1],[cx-w1,y1,z+face*d1],col,2,[0,0,face]);
    for(const side of [-1,1])quad([cx+side*w0,y0,z-d0],[cx+side*w1,y1,z-d1],[cx+side*w1,y1,z+d1],[cx+side*w0,y0,z+d0],col,2,[side,0,0]);
   }
   // Collar, open lapels, front seam and cuffs.
@@ -413,20 +413,8 @@ function buildOtherRoom(zone){
   };
   for(let pos of ds){const top=side==='front'?4.09:STANDARD_DOOR.openingTop;wallBox(last,pos-half);wallBox(pos-half,pos+half,(5.7+top)/2,5.7-top);last=pos+half}
   wallBox(last,len);
-  // Skirting and upper trim must stand proud of plaster. Previously both
-  // used exactly the same wall faces, causing depth-buffer flicker.
-  function trimBox(lo,hi,y,h,col){
-   const thickness=.05,protrusion=.043,offset=protrusion-thickness/2;
-   // Butt the horizontal trims against the west trim to avoid coplanar
-   // caps at the two interior corners.
-   if(horizontal)lo=Math.max(lo,protrusion);
-   if(hi-lo<.005)return;
-   const mid=(lo+hi)/2;
-   if(horizontal)box(mid,y,side==='front'?17.08-offset:offset,hi-lo,h,thickness,col);
-   else box(side==='right'?20-offset:offset,y,mid,thickness,h,hi-lo,col);
-  }
-  let boundaries=[0,...ds.flatMap(v=>[v-half,v+half]),len];for(let i=0;i<boundaries.length-1;i+=2){let lo=boundaries[i],hi=boundaries[i+1];trimBox(lo,hi,.12,.24,'#7d8587')}
-  trimBox(0,len,5.57,.14,'#929da0');
+  let boundaries=[0,...ds.flatMap(v=>[v-half,v+half]),len];for(let i=0;i<boundaries.length-1;i+=2){let lo=boundaries[i],hi=boundaries[i+1];wallBox(lo,hi,.12,.24,'#7d8587')}
+  wallBox(0,len,5.57,.14,'#929da0');
  }
  // The doors' slim jambs are modelled by the scene renderer.
  // Natural wood wall cladding between the five usable destinations.
@@ -509,7 +497,7 @@ function buildOtherRoom(zone){
   else if(zone==='boss'){box(10,.026,4.5,8.7,.04,5.0,'#8c94ad',7);box(10,.48,3.25,4.1,.94,1.65,'#777f83');box(10,1.00,3.25,4.3,.14,1.7,'#b28a64',1);box(10,1.4,3.08,.88,.65,.09,'#252b30');box(10,1.4,3.14,.80,.56,.022,'#506c80',4);chair(10,4.60,'#374653');obstacle(10,3.25,4.1,1.65);couch(5.1,10.5,'#79938d');couch(14.9,10.5,'#a77880');shelving(3,2.35,2.65);shelving(17,2.35,2.65)}
  }
  roofStart=data.length/10;
- box(10,5.78,8.55,20.2,.12,17.24,'#d8dad7');for(let x=.6;x<20;x+=1.2)box(x,5.706,8.5,.018,.009,17,'#b0b4b2');for(let z=.6;z<17;z+=1.2)box(10,5.7035,z,20,.009,.018,'#b0b4b2');
+ box(10,5.78,8.55,20.2,.12,17.24,'#d8dad7');for(let x=.6;x<20;x+=1.2)box(x,5.706,8.5,.018,.009,17,'#b0b4b2');for(let z=.6;z<17;z+=1.2)box(10,5.706,z,20,.009,.018,'#b0b4b2');
  for(let z=2.15;z<16;z+=3.6)for(let x of [3.3,10,16.7]){box(x,5.675,z,2.4,.065,.83,'#a5acae');box(x,5.635,z,2.28,.035,.72,'#f9f7e9',3)}
  roofEnd=data.length/10;
 }

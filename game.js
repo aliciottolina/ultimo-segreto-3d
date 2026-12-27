@@ -1,7 +1,7 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=47';
-import {officeLayout} from './office-layout.js?v=47';
-import {makeOfficeVoice} from './voice.js?v=42';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=32';
+import {officeLayout} from './office-layout.js?v=32';
+import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
 let graphicsLost=false;
@@ -10,16 +10,13 @@ function graphicsMessage(message){
  $('graphicsMessage').textContent=message;panel.hidden=!message;
 }
 function createRenderer(){try{return new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})}catch(err){graphicsMessage('Il motore 3D non è disponibile in questo browser. Apri il gioco in Chrome o riavvia la pagina.');throw err}}
-const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,125),r=createRenderer();
-const mobileRender=(globalThis.navigator?.maxTouchPoints||0)>0&&Math.min(innerWidth,innerHeight)<900;
-let renderRatio=Math.min(devicePixelRatio,mobileRender?1.25:1.5),frameAverage=1/60,qualityCount=0,qualityTime=0,lastShadow=-Infinity;
-r.setSize(innerWidth,innerHeight);r.setPixelRatio(renderRatio);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;if(mobileRender){r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;}r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.02;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
+const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,125),r=createRenderer();r.setSize(innerWidth,innerHeight);r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.02;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
 r.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();graphicsLost=true;graphicsMessage('La grafica 3D si è interrotta. Sto aspettando il ripristino…');});
 r.domElement.addEventListener('webglcontextrestored',()=>{graphicsLost=false;graphicsMessage('');});
 
 // Warm cinematic key, neutral daylight fill and softer contact shading.
 s.add(new T.HemisphereLight(0xfff5e9,0x89949c,1.35));
-const sun=new T.DirectionalLight(0xffeacf,2.25);sun.position.set(-7,13,5);sun.castShadow=true;sun.shadow.mapSize.set(mobileRender?1024:1536,mobileRender?1024:1536);sun.shadow.normalBias=.035;sun.shadow.bias=-.00015;sun.shadow.radius=3;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
+const sun=new T.DirectionalLight(0xffeacf,2.25);sun.position.set(-7,13,5);sun.castShadow=true;sun.shadow.mapSize.set(1536,1536);sun.shadow.normalBias=.035;sun.shadow.bias=-.00015;sun.shadow.radius=3;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
 const windowFill=new T.DirectionalLight(0xc5ddff,.72);windowFill.position.set(-12,6,-7);s.add(windowFill);
 const softFill=new T.DirectionalLight(0xffd5b5,.38);softFill.position.set(6,5,-4);s.add(softFill);
 let roomGroup=new T.Group();s.add(roomGroup);const materials=new Map(),geometries=new Map();
@@ -150,7 +147,7 @@ function station(id,name,x,z,spot,type,extra={}){
 // A real three-dimensional city beyond the windows. The buildings have
 // different positions, depths, façades, windows and rooftop equipment.
 let cityGroup;
-const skylinePlane=new T.Plane(new T.Vector3(0,1,0),1000),cityWindowPlane=new T.Plane(new T.Vector3(0,1,0),1000);
+const skylinePlane=new T.Plane(new T.Vector3(0,1,0),1000);
 function updateCityView(group,b){
  // The city is independent of optical zoom. At wide angles, remove only
  // the foreground half of the skyline so towers cannot cover the office.
@@ -159,11 +156,6 @@ function updateCityView(group,b){
  const forward=new T.Vector3(-c.position.x,0,-c.position.z);
  if(outside&&forward.lengthSq()>.02)skylinePlane.setFromNormalAndCoplanarPoint(forward.normalize(),new T.Vector3());
  else skylinePlane.setComponents(0,1,0,1000);
- // The city is visible through actual windows, not through an opaque wall
- // temporarily cut away for third-person camera clearance.
- if(cameraZoom>=DEFAULT_ZOOM&&zone==='hall')cityWindowPlane.setComponents(1,0,0,-b.x-.1);
- else if(cameraZoom>=DEFAULT_ZOOM&&['boss','carla','room4'].includes(zone))cityWindowPlane.setComponents(0,0,-1,-b.z-.1);
- else cityWindowPlane.setComponents(0,1,0,1000);
 }
 function cityExterior(){
  if(!cityGroup){
@@ -194,7 +186,7 @@ function cityExterior(){
    }
   }
   const geo=new T.BoxGeometry(1,1,1);
-  function batch(items,mat){mat.clippingPlanes=[skylinePlane,cityWindowPlane];const mesh=new T.InstancedMesh(geo,mat,items.length);for(let i=0;i<items.length;i++){const [x,y,z,w,h,dep,col]=items[i];d.position.set(x,y,z);d.scale.set(w,h,dep);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,col)}mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;cityGroup.add(mesh)}
+  function batch(items,mat){mat.clippingPlanes=[skylinePlane];const mesh=new T.InstancedMesh(geo,mat,items.length);for(let i=0;i<items.length;i++){const [x,y,z,w,h,dep,col]=items[i];d.position.set(x,y,z);d.scale.set(w,h,dep);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,col)}mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;cityGroup.add(mesh)}
   batch(towers,new T.MeshStandardMaterial({roughness:.88,color:0xffffff}));batch(caps,new T.MeshStandardMaterial({roughness:.9,color:0xffffff}));batch(panes,new T.MeshBasicMaterial({color:0xffffff,toneMapped:false}));
  }
  roomGroup.add(cityGroup);
@@ -365,7 +357,7 @@ function mirror(x,y,z,w,h,angle=0,wall='back'){
  let last=-Infinity,lastPos=new T.Vector3(Infinity,Infinity,Infinity),lastRot=new T.Quaternion(),lastZoom=-1;
  mesh.onBeforeRender=(renderer,scene,cam)=>{
   if(reflectionActive||cam!==c||cameraZoom<DEFAULT_ZOOM)return;
-  const elapsed=performance.now()-last,moved=lastPos.distanceToSquared(cam.position)>.000025||lastRot.angleTo(cam.quaternion)>.003||Math.abs(lastZoom-cam.zoom)>.002;if(elapsed<125||(!moved&&elapsed<250))return;
+  const moved=lastPos.distanceToSquared(cam.position)>.000025||lastRot.angleTo(cam.quaternion)>.003||Math.abs(lastZoom-cam.zoom)>.002;if(!moved&&performance.now()-last<125)return;
   const p=new T.Vector3(),n=new T.Vector3(0,0,1),q=new T.Quaternion();mesh.getWorldPosition(p);mesh.getWorldQuaternion(q);n.applyQuaternion(q);
   const from=cam.position.clone().sub(p);if(from.dot(n)<=0)return;
   last=performance.now();lastPos.copy(cam.position);lastRot.copy(cam.quaternion);lastZoom=cam.zoom;const dir=new T.Vector3();cam.getWorldDirection(dir);virtual.copy(cam,false);virtual.position.copy(cam.position).addScaledVector(n,-2*from.dot(n));virtual.up.set(0,1,0).reflect(n);virtual.lookAt(virtual.position.clone().add(dir.reflect(n)));virtual.updateMatrixWorld(true);matrix.multiplyMatrices(virtual.projectionMatrix,virtual.matrixWorldInverse);
@@ -612,15 +604,16 @@ let a=makeActor(role);const remote=new Map();a.position.set(0,0,5.05);a.rotation
 function setRole(id){let old=a.position.clone(),rot=a.rotation.y;s.remove(a);role=id;a=makeActor(id);a.position.copy(old);a.rotation.y=rot;renderUI()}
 function animateActor(a,moving,dt,action=''){let d=a.userData;if(moving)d.phase+=dt*10;for(let l of d.limbs){let swing=moving?Math.sin(d.phase)*l.side*.52:0;l.leg.rotation.x=T.MathUtils.lerp(l.leg.rotation.x,action==='sit'?-1.35:swing,dt*12);l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,action==='coffee'&&l.side===1?-1.25:-swing*.75,dt*12)}a.position.y=action==='sit'?.0+.05:moving?Math.abs(Math.sin(d.phase))*.035:0}
 function valid(x,z,planning=false){const b=bounds(),inside=Math.abs(x)<b.x-.45&&Math.abs(z)<b.z-.50;return (inside||!!passAt(x,z))&&!obs.some(o=>!(planning&&o===conferenceBlock)&&Math.abs(x-o.x)<o.w/2+.24&&Math.abs(z-o.z)<o.d/2+.24)}
-function enterZone(to,x=0,z=5.95,heading=Math.PI){pendingDoor=null;startupFollow=false;activateRoom(to);const b=bounds();a.position.set(T.MathUtils.clamp(x,-b.x+.55,b.x-.55),0,T.MathUtils.clamp(z,-b.z+.55,b.z-.55));a.rotation.y=heading;resetJoy();ready=false;seated=null;path=[];target=null;followCamera(0,true);renderUI()}
+function enterZone(to,x=0,z=5.95,heading=Math.PI){pendingDoor=null;activateRoom(to);const b=bounds();a.position.set(T.MathUtils.clamp(x,-b.x+.55,b.x-.55),0,T.MathUtils.clamp(z,-b.z+.55,b.z-.55));a.rotation.y=heading;resetJoy();ready=false;seated=null;path=[];target=null;followCamera(0,true);renderUI()}
 function crossDoor(d){
  const from=zone,tr=doorTransform(from,d),pos=tr.map(a.position),heading=a.rotation.y+tr.angle;
  // Same world-space position and orientation expressed in the new room's local
  // coordinates. Preserve a held joystick gesture, rather than respawning.
  const anchor=tr.map(new T.Vector3(cameraAnchorX,0,cameraAnchorZ));
- // Follow immediately on the new side of the door. Keep the existing
- // optical zoom selection and room-specific framing rules unchanged.
- cameraTransition=null;
+ // Preserve the actual camera pose and optical zoom across coordinate frames.
+ // The camera glides to its normal following distance instead of snapping.
+ const entryPose=tr.map(c.position),entryRot=c.quaternion.clone().premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),tr.angle));
+ cameraTransition={offset:entryPose.clone().sub(pos),rotation:entryRot,lens:c.zoom,age:0,duration:.46};
  cameraEntry=tr.back;
 
  activateRoom(d.to);a.position.copy(pos);a.rotation.y=heading;
@@ -638,12 +631,12 @@ let modal=false;function show(html,wide=false){modal=true;keys={};keyYaw=null;re
 function persist(){if(mode==='solo'){soloDone=done;soloPressed=pressed;localStorage.setItem('diva3d-solo',JSON.stringify({done,pressed}))}}
 function count(){return R.filter(q=>done[q.id]).length}
 const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,joined,online:mode==='online'&&joined}),notify:toast});
-let listen=true;$('listen').onclick=()=>{listen=!listen;$('listen').textContent=listen?'Disattiva ascolto':'Riattiva ascolto';voice.setListening(listen);document.querySelectorAll('audio').forEach(el=>el.muted=!listen)};
+let listen=true;$('listen').onclick=()=>{listen=!listen;$('listen').textContent=listen?'Disattiva ascolto':'Riattiva ascolto';document.querySelectorAll('audio').forEach(el=>el.muted=!listen)};
 function renderUI(){voice.refresh();$('listen').hidden=!voice.active;$('progress').style.width=count()/7*100+'%';$('mini-progress').textContent=count()+'/7';$('objective').textContent=pressed?'Bonifico eseguito!':count()===7?'Il pulsante è quasi pronto':'Sistema bloccato';$('mission').textContent=pressed?'Missione completata.':count()===7?'Riunitevi nella sala di Carla.':'Trova la tua postazione e recupera il codice.';$('connection').textContent=(mode==='online'?(connected?'Online · ':'Connessione… · ')+room:'Prova individuale · LIBERA')+' · '+count()+'/7';let online=new Set([role,...others.map(o=>o.role)]);$('team').innerHTML=R.map(q=>'<span class="'+(done[q.id]?'done':online.has(q.id)?'online':'')+'">'+q.name+(q.id===role?' (tu)':'')+'</span>').join('');$('inventory').innerHTML=R.map(q=>'<span title="'+q.name+'" class="token '+(done[q.id]?'done':'')+'">'+q.icon+'</span>').join('')}
 async function api(extra={}){const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,zone,x:a.position.x+10,y:a.position.z+8.55,heading:a.rotation.y,action:ready?'ready':action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}
 async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;if(busy){if(!force)return;while(busy)await new Promise(r=>setTimeout(r,60))}busy=true;try{let data=await api(extra);connected=true;others=data.players.filter(o=>o.player_id!==playerId);done=Object.fromEntries(data.done.filter(q=>q.task!=='button').map(q=>[q.task,true]));let was=pressed;pressed=data.done.some(q=>q.task==='button');renderUI();if(pressed&&!was&&joined)final();return data}catch(e){connected=false;renderUI();if(force)throw e}finally{busy=false}}
 async function leave(){voice.stop();if(mode==='online'&&joined)try{await api({leave:true})}catch{}joined=false;others=[];connected=false}
-function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'">'+q.name[0]+'</span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. I modelli 3D sono provvisori.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};pressed=soloPressed;setRole(selected);enterZone('dive',0,5.05);resetStartingZoom();close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;setRole(selected);enterZone('dive',0,5.05);resetStartingZoom();await sync({join:true},true);joined=true;close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};pressed=soloPressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
+function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'">'+q.name[0]+'</span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. I modelli 3D sono provvisori.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};pressed=soloPressed;setRole(selected);enterZone('dive',0,5.05);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;setRole(selected);enterZone('dive',0,5.05);await sync({join:true},true);joined=true;close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};pressed=soloPressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
 function mission(id){if(id==='carla'){carla();return}let q=roles[id],isDone=done[id],can=mode==='solo'||role===id;show('<div class="eyebrow">Postazione di '+q.name+'</div><h2>'+q.tag+'</h2><p>'+(isDone?'✓ Codice già recuperato dalla squadra.':!can?'Solo '+q.name+' può sbloccare il suo terminale. Aiutala a risolvere la prova!':q.q)+'</p>'+(!isDone&&can?(q.options?q.options.map(o=>'<button class="choice" data-answer="'+o+'">'+o+'</button>').join(''):'<label>Soluzione<input id="answer" autocomplete="off"></label><button id="submit" class="red">Verifica</button>')+'<div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);async function check(answer){let correct=false;if(mode==='solo'){correct=norm(answer)===q.answer;if(correct){done[id]=true;persist();renderUI()}}else{try{let data=await sync({solve:{task:id,answer}},true);correct=data.result==='correct'}catch(e){if($('feedback'))$('feedback').textContent=e.message;return}}if(correct){toast('✓ Codice di '+q.name+' recuperato!');mission(id)}else if($('feedback'))$('feedback').textContent='Non è quello giusto. Riprova con la squadra.'}document.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>check(b.dataset.answer));on('submit',()=>check($('answer').value));$('answer')?.addEventListener('keydown',e=>{if(e.key==='Enter')check(e.target.value)})}
 function carla(){if(pressed){final();return}let n=count();show('<div class="eyebrow">Ufficio di Carla</div><h2>'+(n===7?'Carla: ci siamo quasi!':'Carla: ragazze, aiutatemi!')+'</h2><p>«Il famoso pulsante non vuole saperne di funzionare. Mi servono i sette codici!»</p><p><b>'+n+' / 7 codici recuperati</b></p>'+(mode==='online'?'<p>Presenti nella sala di Carla: '+(others.filter(o=>o.zone==='carla').length+1)+' / 7</p>':'<p>Prova individuale: puoi completare tutte le postazioni.</p>')+(n===7?'<p>'+(mode==='online'?'Tutte devono essere nella sala e premere “Sono pronta”.':'Il sistema ora è pronto per il test del pulsante.')+'</p><div class="buttons">'+(mode==='online'?'<button class="gold" id="ready">Sono pronta</button>':'')+'<button class="red" id="press">Premi il pulsantone</button></div><div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);on('ready',async()=>{ready=true;try{await sync({},true);$('feedback').textContent='Pronta! Aspetta le altre.'}catch(e){$('feedback').textContent=e.message}});on('press',async()=>{if(mode==='solo'){pressed=true;persist();renderUI();final()}else{try{let d=await sync({press:true},true);if(d.result==='pressed')final();else if($('feedback'))$('feedback').textContent='Non ancora: servono tutte e sette, nella sala, pronte.'}catch(e){if($('feedback'))$('feedback').textContent=e.message}}})}
 function final(){show('<div class="eyebrow">Sistema stipendi · Operazione completata</div><h2>Bonifico eseguito!</h2><div class="screen" id="screen"><div><h2>🎉 Missione riuscita!</h2><p>La DIVA Crew ha salvato lo stipendio.</p><p>Il finale resta da definire con Sofia.</p></div></div><div class="buttons"><button class="red" id="reveal">Scopri</button><button id="close">Torna in ufficio</button></div>');on('reveal',()=>{$('screen').classList.add('open');$('reveal').disabled=true});on('close',close)}
@@ -667,11 +660,10 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
 let cutawayRoom=null,cutawayState={},conferenceFade=1;
-const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraTransition=null,cameraEntry=null,startupFollow=false;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6,boomRoomScale=1, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
-function resetStartingZoom(){worldPointers.clear();pinch=null;skipTap=true;previousZoom=DEFAULT_ZOOM;startupFollow=zone==='dive';setZoom(DEFAULT_ZOOM);followCamera(0,true)}
+const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM;let cameraTransition=null,cameraEntry=null;let cameraZoom=DEFAULT_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 function resetView(){manualLook=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
 function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
-function setZoom(value){cameraTransition=null;cameraDistance=NaN;cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
+function setZoom(value){cameraTransition=null;cameraZoom=T.MathUtils.clamp(value,MIN_ZOOM,2.4);if(cameraZoom<=DEFAULT_ZOOM)resetView();$('zoomIn').disabled=cameraZoom>=2.4;$('zoomOut').disabled=cameraZoom<=MIN_ZOOM;$('zoomFit').setAttribute('aria-pressed',String(cameraZoom<=MIN_ZOOM));followCamera(0,false)}
 function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
 r.domElement.onpointerdown=e=>{if(modal||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom,midX:(Array.from(worldPointers.values())[0].x+e.clientX)/2,midY:(Array.from(worldPointers.values())[0].y+e.clientY)/2,panX,panZ,panY}}};
 r.domElement.onpointermove=e=>{
@@ -726,12 +718,11 @@ function updateWallCutaway(dt=0,immediate=false){
   const near=1-T.MathUtils.smoothstep(Math.abs(c.position.x),.13,.85);
   let desired=1-Math.max(near*.83,cross&&cameraZoom>=DEFAULT_ZOOM?.72:0);
   conferenceFade=immediate||dt===0?desired:T.MathUtils.lerp(conferenceFade,desired,1-Math.exp(-dt*12));
-  if(!roomGroup.userData.partitionMeshes){roomGroup.userData.partitionMeshes=[];roomGroup.traverse(o=>{if(o.userData.partition&&o.isMesh)roomGroup.userData.partitionMeshes.push(o)})}
-  for(const o of roomGroup.userData.partitionMeshes){
+  roomGroup.traverse(o=>{if(!o.userData.partition||!o.isMesh)return;
    const m=o.material,alpha=o.userData.baseOpacity*conferenceFade,transparent=o.userData.baseTransparent||conferenceFade<.985;
    if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true;}
    m.opacity=alpha;m.depthWrite=o.userData.baseDepthWrite&&!transparent;o.castShadow=!!o.userData.baseCastShadow&&!transparent;
-  }
+  });
  }
 }
 function avatarViewOpacity(opacity){
@@ -742,103 +733,51 @@ function avatarViewOpacity(opacity){
  for(const [mesh,casts] of a.userData.cameraMeshes)mesh.castShadow=casts&&opacity>.15;
  for(const m of a.userData.cameraMaterials){const transparent=opacity<.995;if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true}m.opacity=opacity;m.depthWrite=!transparent}
 }
-// Restore v32's slow angular follow and translation lag
-// on all devices in open space. A feathered proximity zone retains the current immediate,
-// wall-safe tracking near ordinary doors and the conference-room doors.
-function doorFollowWeight(){
- if(cameraEntry)return 1;
- let weight=0;
- for(const d of OFFICE_DOORS[zone]){
-  const k=doorCoordinates(d,a.position.x,a.position.z);
-  const depth=1-T.MathUtils.smoothstep(Math.abs(k.depth),3.0,5.1);
-  const lateral=1-T.MathUtils.smoothstep(Math.abs(k.lateral),1.85,3.15);
-  let w=depth*lateral;
-  // At initial spawn the avatar faces INTO the office, away from the door.
-  // Allow the original close rear boom to expand as she begins walking.
-  // Turning back towards the door immediately restores the safe camera.
-  if(startupFollow&&zone==='dive'){
-   const inward=-Math.cos(a.rotation.y-doorYaw(d));
-   if(k.depth>=-3||k.depth<=-5.1||inward<=0)startupFollow=false;
-   else w*=1-T.MathUtils.smoothstep(inward,.1,.75)*T.MathUtils.smoothstep(-k.depth,3,3.5);
-  }
-  weight=Math.max(weight,w);
- }
- if(zone==='hall'){
-  const depth=1-T.MathUtils.smoothstep(Math.abs(a.position.x),2.65,4.7);
-  const lateral=1-T.MathUtils.smoothstep(Math.abs(a.position.z),1.65,2.9);
-  weight=Math.max(weight,depth*lateral);
- }
- return weight;
-}
 function followCamera(dt,immediate=false){
- const doorWeight=doorFollowWeight();
- if(immediate){cameraTransition=null;cameraEntry=null;resetView();cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;cameraDistance=NaN;}
- if(!manualLook){
-  if(doorWeight>=.99999){cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;cameraYaw=a.rotation.y;}
-  else if(dt>0){
-   const delta=Math.atan2(Math.sin(a.rotation.y-cameraYaw),Math.cos(a.rotation.y-cameraYaw));
-   const legacyTurn=Math.sign(delta)*Math.min(Math.abs(delta)*(1-Math.exp(-dt*3)),1.18*dt);
-   cameraYaw+=T.MathUtils.lerp(legacyTurn,delta,doorWeight);
-   const k=T.MathUtils.lerp(1-Math.exp(-dt*10),1,doorWeight);
-   cameraAnchorX+=(a.position.x-cameraAnchorX)*k;cameraAnchorZ+=(a.position.z-cameraAnchorZ)*k;
-  }
+ // Slow heading follow remains independent from walking speed.
+ if(immediate){cameraTransition=null;cameraEntry=null;resetView();cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z}
+ else if(dt>0&&!manualLook){
+  const delta=Math.atan2(Math.sin(a.rotation.y-cameraYaw),Math.cos(a.rotation.y-cameraYaw));
+  cameraYaw+=Math.sign(delta)*Math.min(Math.abs(delta)*(1-Math.exp(-dt*3)),1.18*dt);
+  const k=1-Math.exp(-dt*10);cameraAnchorX+=(a.position.x-cameraAnchorX)*k;cameraAnchorZ+=(a.position.z-cameraAnchorZ)*k;
  }
-
- const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,roomScale=Math.min(1,b.w/20);
+ const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,txLim=b.x-1.15,tzLim=b.z-1.15,roomScale=Math.min(1,b.w/20);
  const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
  const u=T.MathUtils.clamp(Math.log(cameraZoom/DEFAULT_ZOOM)/Math.log(2.4/DEFAULT_ZOOM),0,1),smooth=u*u*(3-2*u);
-
- if(immediate||!Number.isFinite(cameraDistance))boomRoomScale=roomScale;
- else if(dt>0)boomRoomScale+=(roomScale-boomRoomScale)*(1-Math.exp(-dt*12));
- const desired=T.MathUtils.lerp(8.6*boomRoomScale,.62,smooth);
+ const portalNear=OFFICE_DOORS[zone].find(d=>{const k=doorCoordinates(d,a.position.x,a.position.z);return isDoorOpen(d)&&Math.abs(k.lateral)<1.6&&k.depth> -3&&k.depth<.5&&Math.cos(a.rotation.y-doorYaw(d))>.35});
+ const desired=T.MathUtils.lerp(8.6*roomScale,.62,smooth);
  const shoulder=T.MathUtils.lerp(0,.70,T.MathUtils.smoothstep(u,.12,.87));
  // A rear-camera collision boom retracts before hitting a boundary.
  // Shoulder shift is clamped too, so no frame can be inside the wall.
- const baseX=shoulder>0?T.MathUtils.clamp(cameraAnchorX+rx*shoulder,-bxLim,bxLim):cameraAnchorX,baseZ=shoulder>0?T.MathUtils.clamp(cameraAnchorZ+rz*shoulder,-bzLim,bzLim):cameraAnchorZ;
+ const baseX=T.MathUtils.clamp(cameraAnchorX+rx*shoulder,-bxLim,bxLim),baseZ=T.MathUtils.clamp(cameraAnchorZ+rz*shoulder,-bzLim,bzLim);
  // When the rear camera points through an already open entrance, it may
  // stay on the other side instead of collapsing onto the avatar.
  const cameraPassage=OFFICE_DOORS[zone].find(d=>{
-  if(d!==cameraEntry||!isDoorOpen(d))return false;
+  if(!isDoorOpen(d))return false;
   const n=doorOut(d),speed=bx*n.x+bz*n.z;if(speed<.15)return false;
   const k=doorCoordinates(d,baseX,baseZ),travel=-k.depth/speed;
   if(travel<0||travel>desired+.5)return false;
   const crossing=doorCoordinates(d,baseX+bx*travel,baseZ+bz*travel);
   return Math.abs(crossing.lateral)<apertureWidth(zone,d)/2+.24;
  });
- const extension=cameraPassage?Math.min(desired,2.9):0;
- const minX=Math.min(-bxLim,baseX)-(cameraPassage?.side==='left'?extension:0),maxX=Math.max(bxLim,baseX)+(cameraPassage?.side==='right'?extension:0),minZ=Math.min(-bzLim,baseZ)-(cameraPassage?.side==='back'?extension:0),maxZ=Math.max(bzLim,baseZ)+(cameraPassage?.side==='front'?extension:0);
+ const extension=cameraPassage?desired*motionEase(motionFor(cameraPassage)):0;
+ const minX=-bxLim-(cameraPassage?.side==='left'?extension:0),maxX=bxLim+(cameraPassage?.side==='right'?extension:0),minZ=-bzLim-(cameraPassage?.side==='back'?extension:0),maxZ=bzLim+(cameraPassage?.side==='front'?extension:0);
  let limit=desired;
  if(bx>.0001)limit=Math.min(limit,(maxX-baseX)/bx);else if(bx<-.0001)limit=Math.min(limit,(minX-baseX)/bx);
  if(bz>.0001)limit=Math.min(limit,(maxZ-baseZ)/bz);else if(bz<-.0001)limit=Math.min(limit,(minZ-baseZ)/bz);
  limit=Math.max(.035,limit);
- // Retract only as needed for a wall, then recover quickly without a jump.
- cameraDistance=immediate||!Number.isFinite(cameraDistance)?limit:Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*T.MathUtils.lerp(3.6,9,doorWeight))));
+ if(immediate||dt===0)cameraDistance=limit;else cameraDistance=Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*3.6)));
  let d=cameraDistance;
  let closeX=T.MathUtils.clamp(baseX+bx*d,minX,maxX),closeZ=T.MathUtils.clamp(baseZ+bz*d,minZ,maxZ);
- // Never steer toward a doorway or clamp the look target sideways near a wall.
- // Only the rear boom length changes to clear architecture; the camera's
- // horizontal direction is exactly the avatar's heading, even at a threshold.
+ // Recenter the aim just inside the room rather than beyond its edge.
  const ahead=T.MathUtils.lerp(1.6,3.8,smooth),targetH=T.MathUtils.lerp(1.18,1.58,smooth);
- let targetX=closeX-bx*(d+ahead),targetZ=closeZ-bz*(d+ahead);
- // Original v32 framing in free space, blended into aligned door framing.
- const legacyX=T.MathUtils.clamp(baseX-bx*ahead,-b.x+1.15,b.x-1.15),legacyZ=T.MathUtils.clamp(baseZ-bz*ahead,-b.z+1.15,b.z-1.15);
- // Keep the modern aligned aim when the original target would move behind
- // the camera or almost coincide with it.
- const legacyAim=(legacyX-closeX)*(-bx)+(legacyZ-closeZ)*(-bz);
- const aimWeight=1-(1-doorWeight)*T.MathUtils.smoothstep(legacyAim,.28,.8);
- targetX=T.MathUtils.lerp(legacyX,targetX,aimWeight);targetZ=T.MathUtils.lerp(legacyZ,targetZ,aimWeight);
- // The automatic camera has one fixed diagonal, independently of zoom,
- // collision-boom retraction, room dimensions and distance from the avatar.
- // A height cap must never change pitch: aim along the fixed direction,
- // instead of looking at a fixed-height point after clamping the camera.
- const pitch=T.MathUtils.degToRad(22);
- const heightPitch=T.MathUtils.degToRad(T.MathUtils.lerp(22,3.5,smooth));
- let closeY=Math.min(b.h-.36,targetH+Math.tan(heightPitch)*Math.max(.3,Math.hypot(targetX-closeX,targetZ-closeZ)));
- function lookAtFixed(x,z){
-  const horizontal=Math.hypot(x-c.position.x,z-c.position.z);
-  if(horizontal<.001){x=c.position.x-bx;z=c.position.z-bz;}
-  c.lookAt(x,c.position.y-Math.tan(pitch)*Math.hypot(x-c.position.x,z-c.position.z),z);
- }
+ let targetX=T.MathUtils.clamp(baseX-bx*ahead,-txLim,txLim),targetZ=T.MathUtils.clamp(baseZ-bz*ahead,-tzLim,tzLim);
+ if(portalNear){const dir=doorOut(portalNear),center=doorCenter(portalNear),depth=Math.abs(doorCoordinates(portalNear,a.position.x,a.position.z).depth),mix=1-T.MathUtils.smoothstep(depth,.35,3);targetX=T.MathUtils.lerp(targetX,center.x+dir.x*2.1,mix);targetZ=T.MathUtils.lerp(targetZ,center.z+dir.z*2.1,mix);}
+ if(Math.hypot(targetX-closeX,targetZ-closeZ)<.28){targetX=T.MathUtils.clamp(closeX-bx*.4,-(b.x-.45),(b.x-.45));targetZ=T.MathUtils.clamp(closeZ-bz*.4,-(b.z-.45),(b.z-.45))}
+ // The pitch is always oblique, never a bird's-eye angle. Retracting
+ // the boom lowers the camera, with closer zooms near eye height.
+ const pitch=T.MathUtils.degToRad(T.MathUtils.lerp(26,3.5,smooth));
+ let closeY=Math.min(b.h-.36,targetH+Math.tan(pitch)*Math.max(.3,Math.hypot(targetX-closeX,targetZ-closeZ)));
  let lens=T.MathUtils.lerp(.62,1.02,smooth);
  lens=Math.max(.51,lens*Math.sqrt(Math.min(1,Math.max(.2,d)/desired)));
  // A compact room has a shorter boom; compensate with equivalent wider
@@ -846,32 +785,19 @@ function followCamera(dt,immediate=false){
  // Restore original high-detail optics progressively when zooming in.
  const compactOptics=Math.pow(roomScale,.82);
  lens*=T.MathUtils.lerp(compactOptics,1,smooth);
- // Match the apparent size at the agreed default view even when a wall
- // shortens the boom. A camera's projected height follows perspective,
- // not sqrt(distance); the latter produced large zoom spikes at doors.
- if(cameraZoom>=DEFAULT_ZOOM&&!manualLook&&u<.44){
-  function span(distance,height){
-   const co=Math.cos(pitch),si=Math.sin(pitch);
-   const v=y=>((y-height)*co+distance*si)/Math.max(.09,distance*co+(height-y)*si);
-   return Math.abs(v(1.85)-v(0));
-  }
-  const refD=8.6,refH=Math.min(b.h-.36,1.18+Math.tan(pitch)*(refD+1.6));
-  const currentSpan=span(Math.max(.04,d),closeY);
-  const stableLens=T.MathUtils.clamp(.62*span(refD,refH)/Math.max(.001,currentSpan),.16,1.2);
-  lens=T.MathUtils.lerp(lens,T.MathUtils.lerp(stableLens,lens,T.MathUtils.smoothstep(u,.05,.44)),doorWeight);
- }
  const t=T.MathUtils.clamp((OVERVIEW_START-cameraZoom)/(OVERVIEW_START-MIN_ZOOM),0,1);
  c.up.set(0,1,0);
  if(t>0){
-  // Keep the same viewing angle in the full-room overview.
-  const farD=31*roomScale,farX=bx*farD,farY=1+Math.tan(pitch)*farD,farZ=bz*farD;
-  c.position.set(farX,farY,farZ);lookAtFixed(0,0);c.zoom=1;c.updateProjectionMatrix();c.updateMatrixWorld(true);
+  // The optional wide-room button now also uses an oblique, roughly 29°
+  // angle. Compute a fit for the entire room without going overhead.
+  const farX=bx*31*roomScale,farY=18*roomScale,farZ=bz*31*roomScale;
+  c.position.set(farX,farY,farZ);c.lookAt(0,1,0);c.zoom=1;c.updateProjectionMatrix();c.updateMatrixWorld(true);
   let bound=0;const v=new T.Vector3();
   for(const x of [-b.x-.2,b.x+.2])for(const y of [0,b.h+.05])for(const z of [-b.z-.2,b.z+.2]){v.set(x,y,z).project(c);bound=Math.max(bound,Math.abs(v.x)/.88,Math.abs(v.y)/.80)}
   lens=T.MathUtils.lerp(lens,1/bound,t);
   c.position.set(T.MathUtils.lerp(closeX,farX,t),T.MathUtils.lerp(closeY,farY,t),T.MathUtils.lerp(closeZ,farZ,t));
-  targetX*=1-t;targetZ*=1-t;lookAtFixed(targetX,targetZ);
- }else{c.position.set(closeX,closeY,closeZ);lookAtFixed(targetX,targetZ)}
+  targetX*=1-t;targetZ*=1-t;c.lookAt(targetX,T.MathUtils.lerp(targetH,1,t),targetZ);
+ }else{c.position.set(closeX,closeY,closeZ);c.lookAt(targetX,targetH,targetZ)}
  if(manualLook&&t===0){
   let xx=T.MathUtils.clamp(closeX+panX,-bxLim,bxLim),zz=T.MathUtils.clamp(closeZ+panZ,-bzLim,bzLim);
   if(zone==='hall'&&xx*closeX<0&&(!conferenceOpen||Math.abs(zz)>1.18))xx=Math.sign(closeX)*.12;
@@ -879,36 +805,33 @@ function followCamera(dt,immediate=false){
   const cp=Math.cos(lookPitch);targetX=xx+Math.sin(lookYaw)*cp*3;targetZ=zz+Math.cos(lookYaw)*cp*3;
   c.lookAt(targetX,c.position.y+Math.sin(lookPitch)*3,targetZ);
  }
+ if(cameraTransition){
+  const tr=cameraTransition;tr.age+=Math.max(0,dt);
+  const progress=T.MathUtils.smoothstep(tr.age,0,tr.duration);
+  const carried=a.position.clone().add(tr.offset);
+  c.position.lerpVectors(carried,c.position,progress);c.quaternion.slerpQuaternions(tr.rotation,c.quaternion,progress);lens=T.MathUtils.lerp(tr.lens,lens,progress);
+  if(progress>=1)cameraTransition=null;
+ }
  if(c.zoom!==lens){c.zoom=lens;c.updateProjectionMatrix()}c.updateMatrixWorld(true);
  const facing=new T.Vector3();c.getWorldDirection(facing);if(Math.hypot(facing.x,facing.z)>.02)viewYaw=Math.atan2(facing.x,facing.z);
 
  // The closer the collision camera gets to the avatar, the less the
  // avatar blocks the frame. Never alter another player's model.
- const opacity=1-Math.max(T.MathUtils.smoothstep(u,.57,.97),1-T.MathUtils.smoothstep(d,T.MathUtils.lerp(.55,.25,doorWeight),T.MathUtils.lerp(2.1,1.05,doorWeight)));
+ const opacity=1-Math.max(T.MathUtils.smoothstep(u,.57,.97),1-T.MathUtils.smoothstep(d,.55,2.1));
  avatarViewOpacity(T.MathUtils.lerp(opacity,1,t));
  edgeBlend=0;updateWallCutaway(dt,immediate);
 }
 const clock=new T.Clock();let lastPoll=0;
-function adaptRenderQuality(raw){
- if(!mobileRender||raw<.003||raw>.4)return;
- frameAverage+=.045*(raw-frameAverage);qualityTime+=raw;qualityCount++;
- if(qualityTime<2.1||qualityCount<25)return;
- const max=Math.min(devicePixelRatio,1.25);let next=renderRatio;
- if(frameAverage>.031)next=Math.max(Math.min(max,.78),renderRatio-.15);
- else if(frameAverage<.019)next=Math.min(max,renderRatio+.08);
- if(Math.abs(next-renderRatio)>.025){renderRatio=next;r.setPixelRatio(renderRatio);}
- qualityTime=0;qualityCount=0;
-}
-function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;clock.getDelta();return;}let rawDt=clock.getDelta(),dt=Math.min(rawDt,.05),x=0,z=0,power=0;adaptRenderQuality(rawDt);
+function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;clock.getDelta();return;}let dt=Math.min(clock.getDelta(),.05),x=0,z=0,power=0;
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
  let j=Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>.12?joyX:kx,dy=j>.12?-joyY:ky;if(j<=.12)yaw=keyYaw??a.rotation.y;
  if(!modal&&!pendingDoor&&Math.hypot(dx,dy)>.12){if(seated)stand();path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}
  else if(!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.14){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<1.5)use(dest)}x=z=0}}
- updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
+ updateAutomaticDoors(dt);if(zone==='hall')$('zone').textContent=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';
 
  let moving=false;
  if(x||z){if(manualLook)resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);a.rotation.y+=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y))*Math.min(1,dt*8);let speed=(keys.shift?4.3:3.0)*Math.max(.15,(power-.12)/.88),nx=a.position.x+x*dt*speed,nz=a.position.z+z*dt*speed;if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}
   const passage=passAt(a.position.x,a.position.z);if(passage&&doorCoordinates(passage,a.position.x,a.position.z).depth>=0)crossDoor(passage);
  }
-if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?'Alzati · E':near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);resizeSigns();renderPortals(dt);if(mobileRender&&performance.now()-lastShadow>=38){r.shadowMap.needsUpdate=true;lastShadow=performance.now()}r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;}
-buildRoom();renderUI();loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);r.setPixelRatio(renderRatio);followCamera(0)});addEventListener('pagehide',()=>{if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
+if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];$('near').hidden=!seated&&!near||modal;$('near').textContent=seated?'Alzati · E':near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);resizeSigns();renderPortals(dt);r.render(s,c);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}$('listen').hidden=!voice.active;document.querySelectorAll('audio').forEach(el=>el.muted=!listen)}
+buildRoom();renderUI();loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);r.setPixelRatio(Math.min(devicePixelRatio,1.5));followCamera(0)});addEventListener('pagehide',()=>{if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
