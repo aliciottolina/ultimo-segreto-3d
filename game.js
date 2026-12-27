@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=46';
-import {officeLayout} from './office-layout.js?v=46';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=47';
+import {officeLayout} from './office-layout.js?v=47';
 import {makeOfficeVoice} from './voice.js?v=42';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -827,10 +827,18 @@ function followCamera(dt,immediate=false){
  const legacyAim=(legacyX-closeX)*(-bx)+(legacyZ-closeZ)*(-bz);
  const aimWeight=1-(1-doorWeight)*T.MathUtils.smoothstep(legacyAim,.28,.8);
  targetX=T.MathUtils.lerp(legacyX,targetX,aimWeight);targetZ=T.MathUtils.lerp(legacyZ,targetZ,aimWeight);
- // The pitch is always oblique, never a bird's-eye angle. Retracting
- // the boom lowers the camera, with closer zooms near eye height.
- const pitch=T.MathUtils.degToRad(T.MathUtils.lerp(26,3.5,smooth));
- let closeY=Math.min(b.h-.36,targetH+Math.tan(pitch)*Math.max(.3,Math.hypot(targetX-closeX,targetZ-closeZ)));
+ // The automatic camera has one fixed diagonal, independently of zoom,
+ // collision-boom retraction, room dimensions and distance from the avatar.
+ // A height cap must never change pitch: aim along the fixed direction,
+ // instead of looking at a fixed-height point after clamping the camera.
+ const pitch=T.MathUtils.degToRad(22);
+ const heightPitch=T.MathUtils.degToRad(T.MathUtils.lerp(22,3.5,smooth));
+ let closeY=Math.min(b.h-.36,targetH+Math.tan(heightPitch)*Math.max(.3,Math.hypot(targetX-closeX,targetZ-closeZ)));
+ function lookAtFixed(x,z){
+  const horizontal=Math.hypot(x-c.position.x,z-c.position.z);
+  if(horizontal<.001){x=c.position.x-bx;z=c.position.z-bz;}
+  c.lookAt(x,c.position.y-Math.tan(pitch)*Math.hypot(x-c.position.x,z-c.position.z),z);
+ }
  let lens=T.MathUtils.lerp(.62,1.02,smooth);
  lens=Math.max(.51,lens*Math.sqrt(Math.min(1,Math.max(.2,d)/desired)));
  // A compact room has a shorter boom; compensate with equivalent wider
@@ -842,29 +850,28 @@ function followCamera(dt,immediate=false){
  // shortens the boom. A camera's projected height follows perspective,
  // not sqrt(distance); the latter produced large zoom spikes at doors.
  if(cameraZoom>=DEFAULT_ZOOM&&!manualLook&&u<.44){
-  function span(distance,height,aim){
-   const angle=Math.atan2(height-targetH,aim),co=Math.cos(angle),si=Math.sin(angle);
+  function span(distance,height){
+   const co=Math.cos(pitch),si=Math.sin(pitch);
    const v=y=>((y-height)*co+distance*si)/Math.max(.09,distance*co+(height-y)*si);
    return Math.abs(v(1.85)-v(0));
   }
-  const refD=8.6,refAim=refD+1.6,refH=Math.min(b.h-.36,1.18+Math.tan(T.MathUtils.degToRad(26))*refAim);
-  const currentSpan=span(Math.max(.04,d),closeY,d+ahead);
-  const stableLens=T.MathUtils.clamp(.62*span(refD,refH,refAim)/Math.max(.001,currentSpan),.16,1.2);
+  const refD=8.6,refH=Math.min(b.h-.36,1.18+Math.tan(pitch)*(refD+1.6));
+  const currentSpan=span(Math.max(.04,d),closeY);
+  const stableLens=T.MathUtils.clamp(.62*span(refD,refH)/Math.max(.001,currentSpan),.16,1.2);
   lens=T.MathUtils.lerp(lens,T.MathUtils.lerp(stableLens,lens,T.MathUtils.smoothstep(u,.05,.44)),doorWeight);
  }
  const t=T.MathUtils.clamp((OVERVIEW_START-cameraZoom)/(OVERVIEW_START-MIN_ZOOM),0,1);
  c.up.set(0,1,0);
  if(t>0){
-  // The optional wide-room button now also uses an oblique, roughly 29°
-  // angle. Compute a fit for the entire room without going overhead.
-  const farX=bx*31*roomScale,farY=18*roomScale,farZ=bz*31*roomScale;
-  c.position.set(farX,farY,farZ);c.lookAt(0,1,0);c.zoom=1;c.updateProjectionMatrix();c.updateMatrixWorld(true);
+  // Keep the same viewing angle in the full-room overview.
+  const farD=31*roomScale,farX=bx*farD,farY=1+Math.tan(pitch)*farD,farZ=bz*farD;
+  c.position.set(farX,farY,farZ);lookAtFixed(0,0);c.zoom=1;c.updateProjectionMatrix();c.updateMatrixWorld(true);
   let bound=0;const v=new T.Vector3();
   for(const x of [-b.x-.2,b.x+.2])for(const y of [0,b.h+.05])for(const z of [-b.z-.2,b.z+.2]){v.set(x,y,z).project(c);bound=Math.max(bound,Math.abs(v.x)/.88,Math.abs(v.y)/.80)}
   lens=T.MathUtils.lerp(lens,1/bound,t);
   c.position.set(T.MathUtils.lerp(closeX,farX,t),T.MathUtils.lerp(closeY,farY,t),T.MathUtils.lerp(closeZ,farZ,t));
-  targetX*=1-t;targetZ*=1-t;c.lookAt(targetX,T.MathUtils.lerp(targetH,1,t),targetZ);
- }else{c.position.set(closeX,closeY,closeZ);c.lookAt(targetX,targetH,targetZ)}
+  targetX*=1-t;targetZ*=1-t;lookAtFixed(targetX,targetZ);
+ }else{c.position.set(closeX,closeY,closeZ);lookAtFixed(targetX,targetZ)}
  if(manualLook&&t===0){
   let xx=T.MathUtils.clamp(closeX+panX,-bxLim,bxLim),zz=T.MathUtils.clamp(closeZ+panZ,-bzLim,bzLim);
   if(zone==='hall'&&xx*closeX<0&&(!conferenceOpen||Math.abs(zz)>1.18))xx=Math.sign(closeX)*.12;
