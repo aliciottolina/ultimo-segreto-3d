@@ -153,25 +153,26 @@ function buildRoom(roles){
   if(z===4.3||z===12.7){box(20.01,2.85,z,.18,5.46,2.56,wood,1);for(let k=-1;k<=1;k++)box(19.905,2.85,z+k*.68,.03,5.44,.023,'#927358')}
   else {pane(20.01,z,2.58,5.28,'x');box(20.02,2.87,z,.12,.06,2.61,frame);box(20.02,5.48,z,.12,.07,2.62,frame)}
  }
- // Aluminum framed entrance: double glazed doors and long steel handles.
- box(10,5.50,17.18,20.2,.40,.22,plaster);for(const side of [-1,1])box(10+side*5.44,.11,17.15,9.32,.22,.20,trim);
- for(let x of [1.42,4.25,7.08,12.92,15.75,18.58]){
-  box(x-1.38,2.85,17.14,.11,5.70,.18,frame);box(x+1.38,2.85,17.14,.11,5.70,.18,frame);
-  if(x===4.25||x===15.75){box(x,2.84,17.16,2.64,5.48,.22,wood,1);for(let k=-1;k<=1;k++)box(x+k*.68,2.84,17.025,.023,5.44,.02,'#93765c')}
-  else pane(x,17.12,2.63,5.25,'z');
+ // The entrance to the hall is an interior partition, not a city facade.
+ // Build a continuous opaque wall around the real hinged door opening.
+ const dh=STANDARD_DOOR.openingHalf,dt=STANDARD_DOOR.openingTop,span=10-dh;
+ for(const side of [-1,1]){
+  const cx=10+side*(dh+span/2);
+  box(cx,2.85,17.18,span,5.70,.22,plaster);
+  box(cx,.11,17.025,span,.22,.07,trim);
  }
- // The center opening is a normal single-door aperture, with plaster above.
- const dh=STANDARD_DOOR.openingHalf,dt=STANDARD_DOOR.openingTop;
- for(const side of [-1,1])box(10+side*(1.55+dh)/2,2.85,17.18,1.55-dh,5.70,.22,plaster);
  box(10,(5.7+dt)/2,17.18,2*dh,5.7-dt,.22,plaster);
+ // Keep the existing warm wood accents, without any exterior glazing.
+ for(const x of [4.25,15.75]){
+  box(x,2.85,17.022,2.64,5.46,.065,wood,1);
+  for(let k=-1;k<=1;k++)box(x+k*.68,2.85,16.986,.023,5.40,.008,'#93765c');
+ }
  // A visible adjoining corridor behind the glass, only rendered indoors when
  // camera is close; it is a scenic extension, not a new walkable map.
  let save=data;data=corridorData;
  box(21.65,-.025,8.55,3.3,.055,17.2,'#bd9873',9);box(23.32,2.85,8.55,.18,5.70,17.2,'#c5c7c4');
  for(let z=1.4;z<16.6;z+=2.6){box(23.20,2.85,z,.10,5.40,2.42,wood,1);box(23.13,2.85,z-.86,.055,5.36,.045,'#8d7866');box(23.13,2.85,z+.86,.055,5.36,.045,'#8d7866');box(23.17,.11,z,.13,.20,2.45,trim);box(21.7,5.69,z,1.76,.045,.23,'#f9f8ec',3)}
  box(21.65,5.78,8.55,3.3,.14,17.2,plaster);box(21.65,2.85,-.15,3.3,5.70,.18,plaster);box(21.65,2.85,17.22,3.3,5.70,.18,plaster);
- // A shallow continuation beyond the entrance gives the glazing depth.
- box(10,-.022,18.8,20.2,.05,3.2,'#bd9873',9);box(10,2.85,20.38,20.2,5.7,.18,plaster);for(let x=1.4;x<20;x+=2.8){box(x,2.85,20.26,2.65,5.4,.11,wood,1);box(x,5.69,18.8,.35,.04,1.7,'#f9f8ed',3)}
  data=save;
  // Ceiling is visible only in first person: recessed luminous acoustic grid.
  roofStart=data.length/10;

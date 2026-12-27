@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
-import {officeLayout} from './office-layout.js?v=56';
+import {officeLayout} from './office-layout.js?v=58';
 import {makeOfficeVoice} from './voice.js?v=42';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -188,7 +188,8 @@ function updateCityView(group,b){
  else skylinePlane.setComponents(0,1,0,1000);
  // The city is visible through actual windows, not through an opaque wall
  // temporarily cut away for third-person camera clearance.
- if(cameraZoom>=DEFAULT_ZOOM&&zone==='hall')cityWindowPlane.setComponents(1,0,0,-b.x-.1);
+ if(zone==='dive'&&cutawayState.front)cityWindowPlane.setComponents(0,0,-1,b.z+.1);
+ else if(cameraZoom>=DEFAULT_ZOOM&&zone==='hall')cityWindowPlane.setComponents(1,0,0,-b.x-.1);
  else if(cameraZoom>=DEFAULT_ZOOM&&['boss','carla','room4'].includes(zone))cityWindowPlane.setComponents(0,0,-1,-b.z-.1);
  else cityWindowPlane.setComponents(0,1,0,1000);
 }
