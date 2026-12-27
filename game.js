@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=33';
-import {officeLayout} from './office-layout.js?v=33';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=34';
+import {officeLayout} from './office-layout.js?v=34';
 import {makeOfficeVoice} from './voice.js';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -610,10 +610,9 @@ function crossDoor(d){
  // Same world-space position and orientation expressed in the new room's local
  // coordinates. Preserve a held joystick gesture, rather than respawning.
  const anchor=tr.map(new T.Vector3(cameraAnchorX,0,cameraAnchorZ));
- // Preserve the actual camera pose and optical zoom across coordinate frames.
- // The camera glides to its normal following distance instead of snapping.
- const entryPose=tr.map(c.position),entryRot=c.quaternion.clone().premultiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),tr.angle));
- cameraTransition={offset:entryPose.clone().sub(pos),rotation:entryRot,lens:c.zoom,age:0,duration:.46};
+ // Follow immediately on the new side of the door. Keep the existing
+ // optical zoom selection and room-specific framing rules unchanged.
+ cameraTransition=null;
  cameraEntry=tr.back;
 
  activateRoom(d.to);a.position.copy(pos);a.rotation.y=heading;
@@ -734,13 +733,10 @@ function avatarViewOpacity(opacity){
  for(const m of a.userData.cameraMaterials){const transparent=opacity<.995;if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true}m.opacity=opacity;m.depthWrite=!transparent}
 }
 function followCamera(dt,immediate=false){
- // Slow heading follow remains independent from walking speed.
- if(immediate){cameraTransition=null;cameraEntry=null;resetView();cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z}
- else if(dt>0&&!manualLook){
-  const delta=Math.atan2(Math.sin(a.rotation.y-cameraYaw),Math.cos(a.rotation.y-cameraYaw));
-  cameraYaw+=Math.sign(delta)*Math.min(Math.abs(delta)*(1-Math.exp(-dt*3)),1.18*dt);
-  const k=1-Math.exp(-dt*10);cameraAnchorX+=(a.position.x-cameraAnchorX)*k;cameraAnchorZ+=(a.position.z-cameraAnchorZ)*k;
- }
+ // Direct third-person tracking, with no second layer of camera lag.
+ if(immediate){cameraTransition=null;cameraEntry=null;resetView();}
+ if(!manualLook){cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;}
+
  const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,txLim=b.x-1.15,tzLim=b.z-1.15,roomScale=Math.min(1,b.w/20);
  const bx=-Math.sin(cameraYaw),bz=-Math.cos(cameraYaw),rx=bz,rz=-bx;
  const u=T.MathUtils.clamp(Math.log(cameraZoom/DEFAULT_ZOOM)/Math.log(2.4/DEFAULT_ZOOM),0,1),smooth=u*u*(3-2*u);
@@ -766,7 +762,7 @@ function followCamera(dt,immediate=false){
  if(bx>.0001)limit=Math.min(limit,(maxX-baseX)/bx);else if(bx<-.0001)limit=Math.min(limit,(minX-baseX)/bx);
  if(bz>.0001)limit=Math.min(limit,(maxZ-baseZ)/bz);else if(bz<-.0001)limit=Math.min(limit,(minZ-baseZ)/bz);
  limit=Math.max(.035,limit);
- if(immediate||dt===0)cameraDistance=limit;else cameraDistance=Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*3.6)));
+ cameraDistance=limit;
  let d=cameraDistance;
  let closeX=T.MathUtils.clamp(baseX+bx*d,minX,maxX),closeZ=T.MathUtils.clamp(baseZ+bz*d,minZ,maxZ);
  // Recenter the aim just inside the room rather than beyond its edge.
@@ -804,13 +800,6 @@ function followCamera(dt,immediate=false){
   c.position.set(xx,T.MathUtils.clamp(closeY+panY,.48,b.h-.40),zz);
   const cp=Math.cos(lookPitch);targetX=xx+Math.sin(lookYaw)*cp*3;targetZ=zz+Math.cos(lookYaw)*cp*3;
   c.lookAt(targetX,c.position.y+Math.sin(lookPitch)*3,targetZ);
- }
- if(cameraTransition){
-  const tr=cameraTransition;tr.age+=Math.max(0,dt);
-  const progress=T.MathUtils.smoothstep(tr.age,0,tr.duration);
-  const carried=a.position.clone().add(tr.offset);
-  c.position.lerpVectors(carried,c.position,progress);c.quaternion.slerpQuaternions(tr.rotation,c.quaternion,progress);lens=T.MathUtils.lerp(tr.lens,lens,progress);
-  if(progress>=1)cameraTransition=null;
  }
  if(c.zoom!==lens){c.zoom=lens;c.updateProjectionMatrix()}c.updateMatrixWorld(true);
  const facing=new T.Vector3();c.getWorldDirection(facing);if(Math.hypot(facing.x,facing.z)>.02)viewYaw=Math.atan2(facing.x,facing.z);
