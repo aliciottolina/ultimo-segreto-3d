@@ -123,20 +123,39 @@ function chair(x,z,col){const batch=data.length,frame='#263438',mesh='#34474a',s
 }
 // Broad-leaf indoor plants: curved leaf blades with a central crease and
 // varied natural colours. Lower polygon cost than the old ellipsoid leaves.
-function foliageLeaf(base,tip,w,col){
- const d=sub(tip,base),side=unit(cross(d,[0,1,0]));let prev=null;
- for(let j=0;j<=5;j++){const t=j/5,center=add(add(base,mul(d,t)),[0,Math.sin(t*Math.PI)*w*.67,0]),span=Math.sin(t*Math.PI)*w,crease=add(center,[0,span*.16,0]);const row=[add(center,mul(side,-span)),crease,add(center,mul(side,span))];
-  if(prev)for(let k=0;k<2;k++)quad(prev[k],row[k],row[k+1],prev[k+1],col,14);prev=row;
- }
- const mid=add(add(base,mul(d,.5)),[0,w*.67,0]);rod(base,mid,.0025,'#87a36a');
+function foliageLeaf(base,tip,w,col,twist=0){
+ const d=sub(tip,base),side=unit(cross(d,[0,1,0])),up=unit(cross(side,d));
+ // Rounded, tapered leaf with curved margins, asymmetric twist and a visible midrib.
+ const pos=(t,v)=>{const span=Math.pow(Math.max(0,Math.sin(Math.PI*t)),.78)*w*(1+.11*v*Math.sin(t*5+twist)),arc=Math.sin(Math.PI*t);
+  return add(add(add(base,mul(d,t)),mul(side,v*span)),mul(up,arc*w*.53-span*(.23*v*v+twist*.22*v)));};
+ const vertex=(t,v)=>{const p=pos(t,v),n=unit(cross(sub(pos(Math.min(.9999,t+.005),v),pos(Math.max(.0001,t-.005),v)),sub(pos(Math.max(.001,Math.min(.999,t)),Math.min(1,v+.02)),pos(Math.max(.001,Math.min(.999,t)),Math.max(-1,v-.02)))));const normal=n[1]<0?mul(n,-1):n;
+  const vein=Math.abs(v)<.00001?1.13:1-.055*Math.abs(v),tone=vein*(.91+.14*Math.sin(Math.PI*t)+.06*v);
+  V(p,normal,tint(col,tone),14);};
+ for(let j=0;j<6;j++){const a=j/6,b=(j+1)/6;for(const [l,r] of [[-1,-.08],[-.08,0],[0,.08],[.08,1]]){for(const [t,v] of [[a,l],[b,l],[b,r],[a,l],[b,r],[a,r]])vertex(t,v);}}
 }
 function plant(x,z,size=1){
  shadowPoints.push({x,z,rx:.43*size,rz:.43*size});let h=.54*size,pot=['#b88767','#d4cbb6','#739187'][(Math.floor(x+z)%3+3)%3];
  cylinder(x,h/2,z,.30*size,.245*size,h,pot,13);cylinder(x,h-.026*size,z,.313*size,.313*size,.055*size,pot,13);cylinder(x,h+.007,z,.273*size,.273*size,.018,'#4d4438');
- for(let i=0;i<12;i++){const a=i*2.399,rad=(.16+.11*(i%4)/3)*size,base=[x,h,z],tip=[x+Math.cos(a)*rad,h+(.72+(i%5)*.11)*size,z+Math.sin(a)*rad];rod(base,tip,.010*size,'#507247');
-  for(let k=1;k<=4;k++){const f=k/5,stem=add(base,mul(sub(tip,base),f)),ang=a+(k%2?1.12:-1.12),length=(.19+.075*(i%3))*size,end=add(stem,[Math.cos(ang)*length,.07*size,Math.sin(ang)*length]);foliageLeaf(stem,end,.062*size,['#426e47','#5e8b52','#74945b','#355f41'][(i+k)%4]);}
-  foliageLeaf(tip,add(tip,[Math.cos(a)*.12*size,.13*size,Math.sin(a)*.12*size]),.06*size,'#749457');
+ const offset=(x*2.39+z*.77),palette=['#355d39','#477744','#5c8147','#2f593c','#6a914e','#416a3b'];
+ for(let i=0;i<11;i++){const a=i*2.399+offset,rad=(.15+.18*(i%4)/3)*size,base=[x,h,z],tip=[x+Math.cos(a)*rad,h+(.67+(i%5)*.13)*size,z+Math.sin(a)*rad],mid=add(add(base,mul(sub(tip,base),.53)),[Math.cos(a)*.045*size,0,Math.sin(a)*.045*size]);
+  rod(base,mid,.009*size,'#52683e');rod(mid,tip,.0065*size,'#66844a');
+  for(let k=1;k<=4;k++){const f=k/5,stem=add(base,mul(sub(tip,base),f)),ang=a+(k%2?1.12:-1.12)+Math.sin(i+k)*.33,length=(.22+.08*((i+k)%3))*size*(1.15-f*.27),end=add(stem,[Math.cos(ang)*length,(.065+Math.sin(i*1.9+k)*.068)*size,Math.sin(ang)*length]);foliageLeaf(stem,end,length*(.26+.04*Math.sin(i+k)),palette[(i+k)%palette.length],Math.sin(i*2+k)*.7);}
+  foliageLeaf(tip,add(tip,[Math.cos(a)*.13*size,.14*size,Math.sin(a)*.13*size]),.057*size,palette[i%palette.length],.3);
  }
+}
+// Smooth warm acoustic plaster, slim perimeter shadow gaps and modern linear luminaires.
+function finishedCeiling(w,d,h,large=false){
+ const l=10-w/2,r=10+w/2,b=8.55-d/2,f=8.55+d/2,cream='#fff9ed',trim='#e1d7c6',rail='#a59b8c';
+ box(10,h+.075,8.55,w+.18,.15,d+.18,cream);
+ for(const x of [l+.18,r-.18]){box(x,h-.065,8.55,.33,.13,d-.40,trim);box(x+(x<10?.19:-.19),h-.042,8.55,.032,.024,d-.80,'#fdf2d4',3);}
+ for(const z of [b+.20,f-.20]){box(10,h-.065,z,w-.65,.13,.30,trim);box(10,h-.042,z+(z<8.55?.18:-.18),w-.82,.024,.032,'#fdf2d4',3);}
+ const rows=large?[l+3.1,10,r-3.1]:[10-w*.24,10+w*.24];
+ const sections=large?3:2,span=(d-1.6)/sections;
+ for(const x of rows)for(let i=0;i<sections;i++){const z=b+.8+(i+.5)*span,length=span*.67;
+  box(x,h-.075,z,.25,.12,length,rail);box(x,h-.145,z,.15,.035,length-.14,'#fff6df',3);}
+ // Alternating small recessed downlights add rhythm without the old tile grid.
+ for(const x of large?[l+6.5,r-6.5]:[10])for(const z of [b+d*.24,b+d*.76]){
+  cylinder(x,h-.055,z,.13,.13,.035,'#c7b9a2');cylinder(x,h-.083,z,.091,.091,.022,'#fff2d6',3);}
 }
 function shelving(x,z,w){box(x,1.00,z,w,2.0,.48,'#a39a87');for(let h of [.30,.85,1.40]){box(x,h,z+.01,w-.08,.055,.50,'#d9d2c2');for(let i=0;i<9;i++){let c=['#455761','#747f87','#b5b3aa','#53666c','#98765f'][i%5];box(x-w/2+.18+i*(w-.2)/9,h+.18,z+.08,.19,.33,.31,c);box(x-w/2+.18+i*(w-.2)/9,h+.20,z+.239,.13,.16,.006,'#d7d9d5');ellipse(x-w/2+.18+i*(w-.2)/9,h+.08,z+.245,.025,.025,.004,'#3c474c',0,8,4)}}obstacle(x,z,w,.5)}
 function couch(x,z,col='#596872'){
@@ -254,11 +273,8 @@ function buildRoom(roles){
  for(let z=1.4;z<16.6;z+=2.6){box(23.20,2.85,z,.10,5.40,2.42,wood,1);box(23.13,2.85,z-.86,.055,5.36,.045,'#8d7866');box(23.13,2.85,z+.86,.055,5.36,.045,'#8d7866');box(23.17,.11,z,.13,.20,2.45,trim);box(21.7,5.69,z,1.76,.045,.23,'#f9f8ec',3)}
  box(21.65,5.78,8.55,3.3,.14,17.2,plaster);box(21.65,2.85,-.15,3.3,5.70,.18,plaster);box(21.65,2.85,17.22,3.3,5.70,.18,plaster);
  data=save;
- // Ceiling is visible only in first person: recessed luminous acoustic grid.
- roofStart=data.length/10;
- box(10,5.78,8.55,20.2,.12,17.24,'#f2eee7');
- for(let x=.6;x<20;x+=1.2)box(x,5.706,8.5,.018,.009,17,'#c9c4b8');for(let z=.6;z<17;z+=1.2)box(10,5.7035,z,20,.009,.018,'#c9c4b8');
- for(let z=2.15;z<16;z+=3.6)for(let x of [3.3,10,16.7]){box(x,5.675,z,2.4,.065,.83,'#a5acae');box(x,5.635,z,2.28,.035,.72,'#f9f7e9',3)}
+ // Warm continuous ceiling, no distracting square grid.
+ roofStart=data.length/10;finishedCeiling(20,17.1,5.7,true);
  roofEnd=data.length/10;
  // A shared storage and project-board wall instead of Carla's console.
  box(10,.42,1.52,3.8,.82,1.03,'#a3aaa8');box(10,.88,1.52,3.95,.10,1.12,'#ba9978',1);for(let dx of [-1.25,0,1.25]){box(10+dx,.43,2.053,1.16,.65,.025,'#bfc4bf');box(10+dx,.60,2.078,.24,.028,.018,'#677175')}obstacle(10,1.52,3.8,1.03);
@@ -423,10 +439,8 @@ function compactRoom(zone){
   coffee(12.95,10.83);cabinet(6.35,10.85,2.1,'#c4c6b8');shelving(10,4.66,1.9);pot(5.35,5.10,.75);pot(14.65,5.05,.78);pot(5.45,12.0,.83);pot(14.60,12.05,.78);
   box(5.04,2.03,8.73,.09,.94,1.84,'#bdad96');box(5.10,2.03,8.73,.035,.79,1.69,'#d8c6b9');box(5.13,2.14,8.45,.009,.38,.57,'#879d91');
  }
- // Suspended ceiling at the same elevation as the entrance, with LED strips.
- roofStart=data.length/10;
- box(10,h+.08,8.55,w+.16,.12,d+.16,'#e2e0db');
- for(let z=b+1.35;z<f-.65;z+=2.75){box(10,h-.045,z,w*.55,.07,.20,'#707a7b');box(10,h-.09,z,w*.53,.035,.12,'#fff7e6',3);}
+ // The ceiling keeps the original height and changes only its finish.
+ roofStart=data.length/10;finishedCeiling(w,d,h);
  roofEnd=data.length/10;
 }
 // A freestanding designer wardrobe near the main (decorative) entrance.
@@ -597,9 +611,7 @@ function buildOtherRoom(zone){
   }
   else if(zone==='boss'){box(10,.026,4.5,8.7,.04,5.0,'#8c94ad',7);box(10,.48,3.25,4.1,.94,1.65,'#777f83');box(10,1.00,3.25,4.3,.14,1.7,'#b28a64',1);box(10,1.4,3.08,.88,.65,.09,'#252b30');box(10,1.4,3.14,.80,.56,.022,'#506c80',4);chair(10,4.60,'#374653');obstacle(10,3.25,4.1,1.65);couch(5.1,10.5,'#79938d');couch(14.9,10.5,'#a77880');shelving(3,2.35,2.65);shelving(17,2.35,2.65)}
  }
- roofStart=data.length/10;
- box(10,5.78,8.55,20.2,.12,17.24,'#f2eee7');for(let x=.6;x<20;x+=1.2)box(x,5.706,8.5,.018,.009,17,'#c9c4b8');for(let z=.6;z<17;z+=1.2)box(10,5.7035,z,20,.009,.018,'#c9c4b8');
- for(let z=2.15;z<16;z+=3.6)for(let x of [3.3,10,16.7]){box(x,5.675,z,2.4,.065,.83,'#a5acae');box(x,5.635,z,2.28,.035,.72,'#f9f7e9',3)}
+ roofStart=data.length/10;finishedCeiling(20,17.1,5.7,true);
  roofEnd=data.length/10;
 }
 
