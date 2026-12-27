@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
-import {officeLayout} from './office-layout.js?v=74';
+import {officeLayout} from './office-layout.js?v=75';
 import {makeOfficeVoice} from './voice.js?v=42';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
@@ -39,14 +39,14 @@ function createRenderer(){
 const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,125),r=createRenderer();
 const mobileRender=(globalThis.navigator?.maxTouchPoints||0)>0&&Math.min(innerWidth,innerHeight)<900;
 let renderRatio=Math.min(devicePixelRatio,lowGraphics?.85:mobileRender?1.25:1.5),frameAverage=1/60,qualityCount=0,qualityTime=0,lastShadow=-Infinity;
-r.setSize(innerWidth,innerHeight);r.setPixelRatio(renderRatio);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFSoftShadowMap;if(mobileRender||lowGraphics){r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;}r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.06;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
+r.setSize(innerWidth,innerHeight);r.setPixelRatio(renderRatio);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;if(mobileRender||lowGraphics){r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;}r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=.98;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
 r.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();graphicsLost=true;graphicsMessage('La grafica 3D si è interrotta. Sto aspettando il ripristino…');});
 r.domElement.addEventListener('webglcontextrestored',()=>{graphicsLost=false;graphicsMessage('');});
 
 // Warm cinematic key, neutral daylight fill and softer contact shading.
-s.add(new T.HemisphereLight(0xf6f5f0,0x8c8275,1.04));
-const sun=new T.DirectionalLight(0xffe6c6,2.72);sun.position.set(-9,12,-6);sun.castShadow=true;const shadowSize=lowGraphics?512:mobileRender?1024:1536;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.normalBias=.023;sun.shadow.bias=-.00012;sun.shadow.radius=3.5;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
-const windowFill=new T.DirectionalLight(0xcce3ff,.66);windowFill.position.set(-12,6,-7);s.add(windowFill);
+s.add(new T.HemisphereLight(0xe9f0ee,0x8c7762,1.17));
+const sun=new T.DirectionalLight(0xffe8cd,2.10);sun.position.set(-9,12,-6);sun.castShadow=true;const shadowSize=lowGraphics?512:mobileRender?1024:1536;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.normalBias=.023;sun.shadow.bias=-.00012;sun.shadow.radius=5.0;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
+const windowFill=new T.DirectionalLight(0xcce3ff,.82);windowFill.position.set(-12,6,-7);s.add(windowFill);
 const softFill=new T.DirectionalLight(0xffdbb9,.32);softFill.position.set(6,5,-4);s.add(softFill);
 // A small image-based lighting probe with window-shaped reflectors gives
 // polished surfaces a real range of reflections instead of a uniform shine.
@@ -107,7 +107,7 @@ let woodMap,woodRelief;
 function parquetTexture(){
  if(woodMap)return woodMap;
  const W=1536,H=1152,rows=20,pw=W/3,rh=H/rows,cv=textureCanvas(W,H),g=cv.getContext('2d'),rng=materialRng(8731);
- const tones=[[188,155,119],[183,145,106],[197,165,129],[171,135,100],[194,157,118],[181,148,114]];
+ const tones=[[174,140,104],[166,130,96],[188,155,118],[156,119,87],[179,142,104],[171,137,101]];
  for(let row=0;row<rows;row++){
   const offset=(row%3)*pw/3,y=row*rh;
   for(let n=0;n<3;n++){
@@ -148,7 +148,7 @@ function materialTexture(kind){
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   let value;
   if(kind==='wood'){let f=Math.sin(x*.024+Math.sin(y*.010)*2.1)*.5+Math.sin(x*.18+Math.sin(y*.021)*1.8)*.25+Math.sin(x*.64+Math.sin(y*.035)*.6)*.10;value=231+f*17+(rng()-.5)*13;}
-  else if(kind==='fabric'||kind==='rug'){const h=Math.sin(x*Math.PI/2),v=Math.sin(y*Math.PI/2),ridge=h*v*.5+.5,base=kind==='rug'?218:230;value=base+ridge*13+(rng()-.5)*(kind==='rug'?30:19);}
+  else if(kind==='fabric'||kind==='rug'){const h=Math.sin(x*Math.PI/2),v=Math.sin(y*Math.PI/2),ridge=h*v*.5+.5,base=kind==='rug'?215:229;const twill=kind==='rug'?Math.sin((x+y+(Math.floor(y/32)%2)*16)*Math.PI/8)*4+Math.sin(y*Math.PI/32)*2:Math.sin((x-y)*Math.PI/4)*2;value=base+ridge*16+twill+(rng()-.5)*(kind==='rug'?34:24);}
   else if(kind==='metal'){value=224+Math.sin(y*.8)*7+(rng()-.5)*14;}
   else if(kind==='ceramic'){value=239+Math.sin(x*.023+y*.017)*2.2+(rng()-.5)*4;}
   else{value=236+Math.sin(x*.17+y*.07)*3.1+(rng()-.5)*13;}
@@ -184,7 +184,7 @@ function makeOfficeMesh(raw, glass=false, keepFloor=false, roof=false, partition
   for(const off of flip?[0,20,10]:[0,10,20]){let j=i+off;v.pos.push(X(raw[j]),raw[j+1],Z(raw[j+2]));v.norm.push(raw[j+3],raw[j+4],raw[j+5]);tmp.setRGB(raw[j+6],raw[j+7],raw[j+8],T.SRGBColorSpace);v.col.push(tmp.r,tmp.g,tmp.b);
    const nx=Math.abs(raw[j+3]),ny=Math.abs(raw[j+4]),nz=Math.abs(raw[j+5]),xx=raw[j],yy=raw[j+1],zz=raw[j+2];
    if(materialKey==='wood'){if(ny>.6)v.uv.push(xx*.55,zz*1.9);else v.uv.push(yy*.65,(nx>nz?zz:xx)*2.1)}
-   else if(materialKey==='fabric'||materialKey==='rug')v.uv.push((nx>nz&&nx>ny?zz:xx)*2.3,(ny>.6?zz:yy)*2.3);else v.uv.push((nx>nz&&nx>ny?zz:xx)*1.7,(ny>.6?zz:yy)*1.7)
+   else if(materialKey==='fabric'||materialKey==='rug'){const tiles=materialKey==='rug'?.75:2.1;v.uv.push((nx>nz&&nx>ny?zz:xx)*tiles,(ny>.6?zz:yy)*tiles);}else v.uv.push((nx>nz&&nx>ny?zz:xx)*1.7,(ny>.6?zz:yy)*1.7)
   }
  }
  for(const [,v] of batches){if(!v.pos.length)continue;const key=v.materialKey;const geometry=new T.BufferGeometry();for(const [name,arr] of [['position',v.pos],['normal',v.norm],['color',v.col]])geometry.setAttribute(name,new T.Float32BufferAttribute(arr,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(v.uv,2));
@@ -230,27 +230,35 @@ function cityExterior(){
   const skyMap=new T.CanvasTexture(cv);skyMap.colorSpace=T.SRGBColorSpace;
   const sky=new T.Mesh(new T.SphereGeometry(76,24,12),new T.MeshBasicMaterial({map:skyMap,side:T.BackSide,depthWrite:false,toneMapped:false}));sky.renderOrder=-10;cityGroup.add(sky);
   let seed=8127;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
-  const towers=[],caps=[],panes=[],d=new T.Object3D();
-  const palette=[0x8e9ba8,0x9ca8af,0xb7b5ae,0x8398ad,0xb6b8bf,0x9e9b97];
+  const towers=[],caps=[],panes=[],frames=[],d=new T.Object3D();
+  const palette=[0x87908e,0x9a9e99,0xb5b0a5,0x7d919e,0xb2b7b9,0x9c9587,0xa7a0a0];
   // Streets divide the surrounding blocks; no building intrudes into the office.
-  for(let ix=-5;ix<=3;ix++)for(let iz=-5;iz<=3;iz++){
+  for(let ix=-5;ix<=4;ix++)for(let iz=-5;iz<=4;iz++){
    if(ix>=-1&&ix<=1&&iz>=-1&&iz<=1)continue;if(rand()<.17)continue;
-   const x=ix*7.7+(rand()-.5)*1.3,z=iz*7.7+(rand()-.5)*1.3;
+   const x=ix*9.2+(rand()-.5)*2.3,z=iz*9.2+(rand()-.5)*2.3;
    if(x>-16&&x<16&&z>-14&&z<14)continue;
-   const w=3.0+rand()*2.9,dep=3.0+rand()*2.8,h=8.5+rand()*13.7,y=-12.0+h/2;
+   const w=3.3+rand()*3.2,dep=3.1+rand()*3.1,h=10.4+rand()*16.0,y=-12.0+h/2;
    let tint=new T.Color(palette[Math.floor(rand()*palette.length)]);tint.lerp(new T.Color(0xb9cbd7),Math.min(.62,Math.hypot(x,z)/95));
    towers.push([x,y,z,w,h,dep,tint]);caps.push([x,y+h/2+.065,z,w+.14,.13,dep+.14,tint.clone().multiplyScalar(.82)]);
    if(rand()>.36)caps.push([x+w*.15,y+h/2+.46,z-dep*.15,w*.28,.8,dep*.27,tint.clone().multiplyScalar(.84)]);
-   const floors=Math.floor(h/1.1),cols=Math.max(2,Math.floor(w/.96)),rows=Math.max(2,Math.floor(dep/.96));
+   const office=rand()>.42,spacing=office?1.18:1.08,floors=Math.floor(h/spacing),cols=Math.max(2,Math.floor(w/(office?.59:.84))),rows=Math.max(2,Math.floor(dep/(office?.59:.84)));
+   const border=tint.clone().multiplyScalar(office?.67:.83),glazing=office?[0x486573,0x62818d,0x9ab5bd,0x718c9a]:[0x4a6978,0x627d85,0x7d939a,0x8c9fa2];
    for(let floor=1;floor<floors;floor++){
-    let yy=-12+floor*1.1;
-    for(let k=0;k<cols;k++)for(const side of [-1,1]){const dark=rand();panes.push([x-w/2+(k+.5)*w/cols,yy,z+side*(dep/2+.012),w/cols*.62,.58,.025,new T.Color(dark>.88?0xd4c4a0:dark>.55?0x68869e:0x567185)])}
-    for(let k=0;k<rows;k++)for(const side of [-1,1]){const dark=rand();panes.push([x+side*(w/2+.012),yy,z-dep/2+(k+.5)*dep/rows,.025,.58,dep/rows*.62,new T.Color(dark>.88?0xd4c4a0:dark>.55?0x68869e:0x567185)])}
+    const yy=-12+floor*spacing,lift=office?.74:.64;
+    for(const side of [-1,1]){
+     // Floor slabs and window reveals give the city parallax and depth.
+     frames.push([x,yy-lift*.58,z+side*(dep/2+.033),w+.08,.045,.059,border]);
+     frames.push([x+side*(w/2+.033),yy-lift*.58,z,.059,.045,dep+.08,border]);
+     for(let k=0;k<cols;k++){let xx=x-w/2+(k+.5)*w/cols,shade=rand(),cc=new T.Color(shade>.966?0xcbb99a:glazing[Math.min(3,Math.floor(shade*4))]);panes.push([xx,yy,z+side*(dep/2+.017),w/cols*(office?.83:.66),lift,.029,cc]);}
+     for(let k=0;k<rows;k++){let zz=z-dep/2+(k+.5)*dep/rows,shade=rand(),cc=new T.Color(shade>.966?0xcbb99a:glazing[Math.min(3,Math.floor(shade*4))]);panes.push([x+side*(w/2+.017),yy,zz,.029,lift,dep/rows*(office?.83:.66),cc]);}
+    }
    }
+   if(office){for(const side of [-1,1]){let span=floors*spacing-.2,mid=-12+span/2;for(let i=1;i<cols;i++)frames.push([x-w/2+i*w/cols,mid,z+side*(dep/2+.045),.039,span,.065,border]);for(let i=1;i<rows;i++)frames.push([x+side*(w/2+.045),mid,z-dep/2+i*dep/rows,.065,span,.039,border]);}}
+
   }
   const geo=new T.BoxGeometry(1,1,1);
   function batch(items,mat){mat.clippingPlanes=[skylinePlane,cityWindowPlane];const mesh=new T.InstancedMesh(geo,mat,items.length);for(let i=0;i<items.length;i++){const [x,y,z,w,h,dep,col]=items[i];d.position.set(x,y,z);d.scale.set(w,h,dep);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,col)}mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;cityGroup.add(mesh)}
-  batch(towers,new T.MeshStandardMaterial({roughness:.88,color:0xffffff}));batch(caps,new T.MeshStandardMaterial({roughness:.9,color:0xffffff}));batch(panes,new T.MeshBasicMaterial({color:0xffffff,toneMapped:false}));
+  batch(towers,new T.MeshStandardMaterial({roughness:.88,color:0xffffff}));batch(caps,new T.MeshStandardMaterial({roughness:.9,color:0xffffff}));batch(frames,new T.MeshStandardMaterial({roughness:.85,color:0xffffff}));batch(panes,new T.MeshStandardMaterial({color:0xffffff,roughness:.23,metalness:.22,envMapIntensity:.30,emissive:0x21333c,emissiveIntensity:.13}));
  }
  roomGroup.add(cityGroup);
 }

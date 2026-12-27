@@ -15,7 +15,21 @@ function roundedFurniture(x,y,z,w,h,d,col,mat){
   const pts=[P(axis,sign,i,j),P(axis,sign,i+1,j),P(axis,sign,i+1,j+1),P(axis,sign,i,j+1)];for(const k of [0,1,2,0,2,3])V(pts[k].p,pts[k].n,col,mat)
  }
 }
-function box(x,y,z,w,h,d,col,mat=0){if(mat===7)rugSurfaces.push({x,z,w,d,y:y+h/2});if(y>.12&&y<2.2&&x>.4&&x<19.6&&z>.4&&z<16.7&&Math.min(w,h,d)>.085&&Math.max(w,h,d)<4.5&&mat!==4){roundedFurniture(x,y,z,w,h,d,col,mat);return}let a=x-w/2,b=x+w/2,c=y-h/2,e=y+h/2,f=z-d/2,g=z+d/2;
+// Proper padded furniture: controlled round-corner rectangular upholstery
+// with analytic smooth normals, independently sized bevels and fabric seams.
+function softBox(x,y,z,w,h,d,col,mat=2,radius=.07){
+ const half=[w/2,h/2,d/2],bevel=Math.min(radius,...half.map(q=>q*.92)),inner=half.map(q=>q-bevel),center=[x,y,z];
+ const grid=half.map((q,i)=>[-q,-inner[i]-bevel*.50,-inner[i],inner[i],inner[i]+bevel*.50,q]);
+ function point(axis,sign,i,j){const q=[0,0,0];q[axis]=sign*half[axis];q[(axis+1)%3]=grid[(axis+1)%3][i];q[(axis+2)%3]=grid[(axis+2)%3][j];const core=q.map((v,k)=>Math.max(-inner[k],Math.min(inner[k],v))),n=unit(sub(q,core));return {p:add(center,add(core,mul(n,bevel))),n};}
+ for(let axis=0;axis<3;axis++)for(const sign of [-1,1])for(let i=0;i<5;i++)for(let j=0;j<5;j++){const v=[point(axis,sign,i,j),point(axis,sign,i+1,j),point(axis,sign,i+1,j+1),point(axis,sign,i,j+1)];for(const k of [0,1,2,0,2,3])V(v[k].p,v[k].n,col,mat);}
+}
+function tint(col,amount){return color(col).map(v=>Math.max(0,Math.min(1,v*amount)));}
+function tiltBatchX(from,y,z,angle){const c=Math.cos(angle),q=Math.sin(angle);for(let i=from;i<data.length;i+=10){let yy=data[i+1]-y,zz=data[i+2]-z,ny=data[i+4],nz=data[i+5];data[i+1]=y+yy*c-zz*q;data[i+2]=z+yy*q+zz*c;data[i+4]=ny*c-nz*q;data[i+5]=ny*q+nz*c;}}
+function tiltBatchZ(from,x,y,angle){const c=Math.cos(angle),q=Math.sin(angle);for(let i=from;i<data.length;i+=10){let xx=data[i]-x,yy=data[i+1]-y,nx=data[i+3],ny=data[i+4];data[i]=x+xx*c-yy*q;data[i+1]=y+xx*q+yy*c;data[i+3]=nx*c-ny*q;data[i+4]=nx*q+ny*c;}}
+// A real bound carpet has a narrow raised edge and inset woven border.
+// This is visual only: the original rug collision/height data are untouched.
+function rugBinding(x,y,z,w,d,col){if(w<.55||d<.55)return;const y1=y+.0012,edge=.04,inset=.085,shade=tint(col,.73),light=tint(col,1.12);const strip=(a,b,c,e,t)=>quad([a,y1,c],[b,y1,c],[b,y1,e],[a,y1,e],t,7,[0,1,0]);const l=x-w/2,r=x+w/2,f=z-d/2,g=z+d/2;strip(l,r,f,f+edge,shade);strip(l,r,g-edge,g,shade);strip(l,l+edge,f+edge,g-edge,shade);strip(r-edge,r,f+edge,g-edge,shade);strip(l+inset,r-inset,f+inset,f+inset+.018,light);strip(l+inset,r-inset,g-inset-.018,g-inset,light);strip(l+inset,l+inset+.018,f+inset+.018,g-inset-.018,light);strip(r-inset-.018,r-inset,f+inset+.018,g-inset-.018,light);}
+function box(x,y,z,w,h,d,col,mat=0){if(mat===7){rugSurfaces.push({x,z,w,d,y:y+h/2});rugBinding(x,y+h/2,z,w,d,col);}if(y>.12&&y<2.2&&x>.4&&x<19.6&&z>.4&&z<16.7&&Math.min(w,h,d)>.085&&Math.max(w,h,d)<4.5&&mat!==4){roundedFurniture(x,y,z,w,h,d,col,mat);return}let a=x-w/2,b=x+w/2,c=y-h/2,e=y+h/2,f=z-d/2,g=z+d/2;
 quad([a,c,g],[b,c,g],[b,e,g],[a,e,g],col,mat,[0,0,1]);quad([b,c,f],[a,c,f],[a,e,f],[b,e,f],col,mat,[0,0,-1]);
 quad([a,c,f],[a,c,g],[a,e,g],[a,e,f],col,mat,[-1,0,0]);quad([b,c,g],[b,c,f],[b,e,f],[b,e,g],col,mat,[1,0,0]);
 quad([a,e,g],[b,e,g],[b,e,f],[a,e,f],col,mat,[0,1,0]);quad([a,c,f],[b,c,f],[b,c,g],[a,c,g],col,mat,[0,-1,0]);}
@@ -47,13 +61,17 @@ function desk(r){
  const n=r.id==='alice'?3:2,span=n===3?.73:.89,mw=n===3?.70:.86,mh=mw*.58;
  for(let i=0;i<n;i++){let xx=x+(i-(n-1)/2)*span,zz=z-.20,from=data.length;box(xx,1.058,zz,.42,.028,.32,'#252b30');box(xx,1.21,zz,.075,.29,.085,'#2a3036');box(xx,1.53,zz,mw,mh,.075,'#252b30');box(xx,1.53,zz+.043,mw-.067,mh-.062,.016,'#49647a',4);
   box(xx,1.53-mh*.43,zz+.053,mw-.075,.026,.008,'#354658',4);box(xx-mw*.29,1.53-mh*.43,zz+.058,mw*.29,.014,.006,'#c4cbd0',3);
+  // Distinct spreadsheet and contact panel, with actual display geometry.
+  let contentX=xx+mw*.08,contentW=mw*.66,contentH=mh*.64;box(contentX,1.53+mh*.015,zz+.054,contentW,contentH,.008,i%2?'#e1e9e9':'#dbe6e2',4);box(contentX,1.53+contentH*.44,zz+.060,contentW,.035,.005,i%2?'#507e87':'#56897a',4);
+  if(i%2){for(let j=0;j<4;j++){box(contentX-mw*.19,1.53+mh*.17-j*mh*.12,zz+.061,mw*.18,.018,.005,'#8baaad',4);box(contentX+mw*.075,1.53+mh*.17-j*mh*.12,zz+.061,mw*.27,.018,.005,['#617e89','#88a4a2','#73948b','#91aaa8'][j],4);}}
+  else{for(let j=0;j<6;j++)box(contentX,1.53+mh*.22-j*mh*.08,zz+.060,contentW-.025,.005,.006,'#a1b9b1',4);for(let j=0;j<4;j++)box(contentX-contentW*.34+j*contentW*.23,1.53-mh*.005,zz+.063,.005,contentH-.07,.006,'#a9bcb7',4);for(let j=0;j<4;j++)box(contentX-contentW*.22,1.53+mh*.16-j*mh*.08,zz+.065,contentW*.18,.012,.004,'#658d79',4);}
   for(let k=0;k<3;k++){let yy=1.53+mh*.32-k*.074;box(xx-mw*.38,yy,zz+.054,.029,.035,.005,'#d7e3e5',3);box(xx-mw*.37,yy-.026,zz+.054,.060,.006,.003,'#a4b8c5',3)}
   box(xx+mw*.34,1.53-mh*.485,zz+.045,.014,.008,.006,'#84b798',3);
   rotateBatch(from,xx,zz,(i-(n-1)/2)*-.20);
   rod([xx,1.07,zz-.13],[xx+.12,1.053,z-.43],.012,'#393d41');
  }
  // Keyboard with individually modelled keys, mouse, headset and paper stack.
- box(x,1.065,z+.29,.80,.042,.25,'#232a30');for(let i=0;i<13;i++)for(let j=0;j<4;j++)box(x-.36+i*.055,1.091,z+.205+j*.046,.044,.010,.036,'#4c5257');box(x-.07,1.096,z+.38,.38,.012,.034,'#52595e');
+ softBox(x+.19,1.043,z+.29,1.34,.012,.40,'#53625e',2,.005);box(x,1.065,z+.29,.80,.042,.25,'#232a30');for(let i=0;i<13;i++)for(let j=0;j<4;j++)box(x-.36+i*.055,1.091,z+.205+j*.046,.044,.010,.036,'#4c5257');box(x-.07,1.096,z+.38,.38,.012,.034,'#52595e');
  ellipse(x+.60,1.074,z+.30,.074,.037,.122,'#343c42');box(x+.60,1.110,z+.275,.017,.007,.05,'#858d90');
  for(let i=0;i<3;i++){box(x+.91,1.066+i*.024,z+.28,.29,.020,.23,['#f5f2ea','#e6e2d9','#d9dce0'][i]);}
  for(let i=0;i<2;i++){let xx=x+1.03-i*.13;box(xx,1.245,z-.31,.10,.41,.24,['#424a50','#d1d1cb'][i]);box(xx,1.27,z-.183,.061,.17,.008,'#e1e2db');ellipse(xx,1.12,z-.178,.025,.025,.004,'#75797a',0,8,4);}
@@ -91,10 +109,18 @@ function desk(r){
  }else if(r.id==='annalisa'){ellipse(px,1.10,pz,.11,.06,.10,'#b24f62',2);box(px,1.16,pz,.15,.035,.15,'#cb9b92')}
  proportionBatch(start,x,z,.90,.88,.96);chair(x,z+1.03,'#41494f');obstacle(x,z,2.52*.90,.94*.96);
 }
-function chair(x,z,col){const batch=data.length;
- shadowPoints.push({x,z,rx:.48,rz:.51});for(let i=0;i<5;i++){let a=i*2*Math.PI/5;rod([x,.13,z],[x+.41*Math.cos(a),.105,z+.41*Math.sin(a)],.034,'#373f45');ellipse(x+.41*Math.cos(a),.073,z+.41*Math.sin(a),.065,.07,.065,'#22292e',0,10,5)}
- cylinder(x,.345,z,.065,.075,.45,'#7c8687',12);box(x,.59,z,.76,.135,.75,col,2);box(x,.98,z+.31,.71,.76,.15,'#343c42',2);box(x,1.00,z+.22,.64,.68,.10,col,2);box(x,.81,z+.30,.65,.13,.10,'#4c5459',2);
- for(let k of [-1,1]){rod([x+k*.34,.57,z],[x+k*.36,.82,z],.032,'#343d44');box(x+k*.36,.82,z,.09,.065,.39,'#3b454e')}proportionBatch(batch,x,z,.94,.88,.94);}
+function chair(x,z,col){const batch=data.length,frame='#263438',mesh='#34474a',seat=tint(col,1.07);
+ shadowPoints.push({x,z,rx:.48,rz:.51});
+ for(let i=0;i<5;i++){let a=i*2*Math.PI/5,ex=x+.41*Math.cos(a),ez=z+.41*Math.sin(a);rod([x,.15,z],[ex,.098,ez],.032,'#38484a');rod([ex,.098,ez],[ex,.074,ez],.025,'#2c3638');ellipse(ex,.071,ez,.050,.056,.050,'#252c2e',0,10,5);}
+ cylinder(x,.345,z,.065,.075,.45,'#7c8687',12);cylinder(x,.25,z,.105,.093,.24,'#354145');
+ softBox(x,.558,z,.71,.12,.70,frame,0,.045);softBox(x,.615,z-.015,.73,.13,.72,seat,2,.056);
+ // Support mechanism, adjustable arm brackets, a subtly reclined back.
+ box(x,.49,z+.065,.36,.065,.32,'#303a3e');rod([x,.49,z+.13],[x,1.14,z+.33],.042,frame);
+ let from=data.length;softBox(x,.998,z+.305,.73,.79,.115,frame,0,.051);softBox(x,1.005,z+.235,.644,.698,.072,mesh,2,.029);softBox(x,.80,z+.198,.54,.145,.07,tint(col,.9),2,.03);
+ for(let i=0;i<6;i++)box(x-.265+i*.106,1.01,z+.185,.009,.59,.010,'#526467',2);tiltBatchX(from,.76,z+.23,.115);
+ for(const k of [-1,1]){rod([x+k*.30,.56,z+.01],[x+k*.34,.80,z-.015],.027,frame);softBox(x+k*.355,.824,z-.01,.095,.07,.37,'#39494b',2,.029);}
+ proportionBatch(batch,x,z,.94,.88,.94);
+}
 // Broad-leaf indoor plants: curved leaf blades with a central crease and
 // varied natural colours. Lower polygon cost than the old ellipsoid leaves.
 function foliageLeaf(base,tip,w,col){
@@ -113,8 +139,41 @@ function plant(x,z,size=1){
  }
 }
 function shelving(x,z,w){box(x,1.00,z,w,2.0,.48,'#a39a87');for(let h of [.30,.85,1.40]){box(x,h,z+.01,w-.08,.055,.50,'#d9d2c2');for(let i=0;i<9;i++){let c=['#455761','#747f87','#b5b3aa','#53666c','#98765f'][i%5];box(x-w/2+.18+i*(w-.2)/9,h+.18,z+.08,.19,.33,.31,c);box(x-w/2+.18+i*(w-.2)/9,h+.20,z+.239,.13,.16,.006,'#d7d9d5');ellipse(x-w/2+.18+i*(w-.2)/9,h+.08,z+.245,.025,.025,.004,'#3c474c',0,8,4)}}obstacle(x,z,w,.5)}
-function couch(x,z,col='#596872'){shadowPoints.push({x,z,rx:1.45,rz:.72});box(x,.24,z,2.6,.38,1.07,col,2);for(const dx of [-1.04,1.04])for(const dz of [-.38,.38])box(x+dx,.033,z+dz,.13,.06,.13,'#4c4540');for(let dx of [-.77,0,.77]){ellipse(x+dx,.49,z,.48,.13,.46,col,2);ellipse(x+dx,.79,z-.38,.48,.34,.15,col,2)}ellipse(x-1.21,.64,z,.17,.24,.47,col,2);ellipse(x+1.21,.64,z,.17,.24,.47,col,2);for(let k of [-1,1])ellipse(x+k*.83,.68,z-.13,.22,.21,.115,k===-1?'#e4c5a6':'#81a49b',2,14,7);obstacle(x,z,2.6,1.1)}
-function coffee(x=2.5,z=13){box(x,.49,z,2.7,.98,.75,'#c5b8a5');box(x,1.04,z,2.85,.13,.88,'#b88c57',1);for(let dx of [-.88,0,.88]){box(x+dx,.49,z+.388,.80,.82,.03,'#e1dacd');box(x+dx,.74,z+.412,.22,.025,.019,'#62696c')}box(x-.67,1.37,z,.62,.53,.52,'#333b40');box(x-.67,1.52,z+.265,.55,.18,.018,'#727f83',4);box(x-.67,1.26,z+.265,.45,.12,.02,'#1d262b');for(let dx of [.65,.95])cylinder(x+dx,1.17,z,.07,.065,.15,'#e7e4dc');obstacle(x,z,2.7,.8)}
+function couch(x,z,col='#596872'){
+ shadowPoints.push({x,z,rx:1.45,rz:.72});
+ // Low timber plinth, upholstery with individually shaped rectangular seat
+ // cushions, welt seams, softly inclined back and square accent pillows.
+ box(x,.112,z,2.38,.13,.91,'#5d4b3b',1);
+ for(const dx of [-1.04,1.04])for(const dz of [-.38,.38]){rod([x+dx,.015,z+dz],[x+dx*.94,.135,z+dz*.94],.033,'#8a6748');}
+ softBox(x,.286,z,2.54,.32,1.02,tint(col,.87),2,.075);
+ for(const side of [-1,1]){softBox(x+side*1.155,.57,z,.26,.56,1.04,tint(col,.92),2,.09);softBox(x+side*1.155,.835,z,.255,.075,1.01,tint(col,1.02),2,.033);}
+ for(const dx of [-.73,0,.73]){
+  softBox(x+dx,.492,z+.105,.705,.19,.765,col,2,.075);
+  softBox(x+dx,.486,z+.105,.718,.025,.775,tint(col,.78),2,.01);
+  // Padded backrest stays apart from the seat, with gently rounded corners.
+  const from=data.length;softBox(x+dx,.795,z-.385,.72,.56,.235,tint(col,1.01),2,.105);softBox(x+dx,.79,z-.248,.64,.48,.035,tint(col,1.035),2,.015);tiltBatchX(from,.55,z-.36,-.14);
+ }
+ for(const k of [-1,1]){const xx=x+k*.82,yy=.775,zz=z-.12,from=data.length;const accent=k<0?'#d7c6a9':'#8ba69a';softBox(xx,yy,zz,.40,.39,.154,accent,2,.070);softBox(xx,yy,zz+.081,.35,.34,.018,tint(accent,.91),2,.008);tiltBatchZ(from,xx,yy,k*.19);tiltBatchX(from,yy,zz,-.23);}
+ // A folded woven throw on the outer arm, with a matching fringe.
+ const q=x-1.155;box(q,.882,z+.025,.25,.016,.42,'#e5d7c2',2);box(q-.129,.750,z+.025,.017,.26,.42,'#e5d7c2',2);for(let j=0;j<7;j++)box(q-.14,.61,z-.15+j*.058,.020,.025,.022,'#c9b8a0',2);
+ obstacle(x,z,2.6,1.1);
+}
+function coffee(x=2.5,z=13){
+ box(x,.49,z,2.7,.98,.75,'#c5b8a5');box(x,1.04,z,2.85,.13,.88,'#b88c57',1);
+ for(let dx of [-.88,0,.88]){box(x+dx,.49,z+.388,.80,.82,.03,'#e1dacd');box(x+dx,.74,z+.412,.22,.025,.019,'#62696c',12);}
+ // Sculpted espresso maker: satin steel shell, separate brewing group,
+ // drip-tray grille, water reservoir, pressure controls and cup.
+ const m=x-.67;softBox(m,1.36,z-.03,.69,.53,.51,'#343c40',0,.055);softBox(m,1.50,z+.21,.63,.24,.055,'#a8b2b4',12,.02);
+ box(m,1.18,z+.255,.64,.145,.10,'#252f34');box(m,1.084,z+.15,.68,.057,.50,'#647074',12);
+ for(let i=0;i<7;i++)box(m-.27+i*.09,1.118,z+.25,.055,.008,.28,'#303a3d',12);
+ for(let k of [-1,1]){cylinder(m+k*.12,1.325,z+.28,.048,.045,.08,'#a5adae',12);rod([m+k*.12,1.28,z+.29],[m+k*.12,1.23,z+.29],.018,'#b0b9ba');}
+ box(m-.17,1.54,z+.246,.23,.073,.017,'#20313a',4);for(let j=0;j<3;j++)ellipse(m+.075+j*.072,1.53,z+.245,.026,.026,.018,'#d7d9d4',12,12,6);
+ cylinder(m+.45,1.225,z-.045,.093,.082,.30,'#b2bdbe',13);cylinder(m+.45,1.385,z-.045,.093,.093,.027,'#26383b',12);
+ for(let dx of [.65,.95]){cylinder(x+dx,1.17,z,.07,.065,.15,'#ece8df',13);cylinder(x+dx,1.249,z,.057,.057,.009,'#6a4930');rod([x+dx+.065,1.21,z],[x+dx+.115,1.17,z],.011,'#e8e5de');}
+ // A small stacked tray, coffee tin and folded napkins within the counter.
+ box(x+.16,1.101,z+.20,.39,.025,.30,'#8c7661',1);box(x+.16,1.124,z+.20,.32,.020,.25,'#efe7d8',2);cylinder(x+.65,1.22,z-.24,.08,.08,.22,'#647d72',13);
+ obstacle(x,z,2.7,.8);
+}
 // True window apertures: frame, mullions and isolated translucent panes.
 // The exterior skyline is rendered at world depth by the Three.js scene.
 function exteriorWindows(axis,centers,w,len){
@@ -202,7 +261,7 @@ function buildRoom(roles){
  box(10,2.26,.19,4.7,1.26,.07,'#7c898c');box(10,2.26,.24,4.48,1.05,.03,'#d7dcda');
  for(let i=0;i<5;i++){box(8.15+i*.45,2.43-(i%2)*.24,.265,.29,.20,.01,['#e7d89e','#c5d6d5','#e6c8b3'][i%3]);}
  // Neutral call centre furnishing; no changes to mission coordinates.
- roles.forEach(desk);shelving(2.4,2.35,2.6);shelving(17.5,2.35,2.6);coffee();couch(17,13.4,'#688b85');couch(6.1,14.4,'#967698');box(16.7,.38,12.05,1.2,.08,.6,wood,1);for(let x of [16.2,17.2])box(x,.18,12.05,.07,.36,.47,frame);
+ roles.forEach(desk);shelving(2.4,2.35,2.6);shelving(17.5,2.35,2.6);coffee();couch(17,13.4,'#688b85');couch(6.1,14.4,'#967698');box(16.7,.38,12.05,1.2,.08,.6,wood,1);for(let x of [16.2,17.2])box(x,.18,12.05,.07,.36,.47,frame);for(let j=0;j<3;j++)box(16.48,.438+j*.019,12.05,.32,.017,.22,['#ddd3bd','#8b9b8c','#ad7c80'][j]);cylinder(16.98,.49,12.12,.071,.061,.14,'#e5ded2',13);cylinder(16.98,.565,12.12,.055,.055,.006,'#684932');
  [[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]].forEach(q=>plant(...q));
  // A subtle New Year's garland still hints at the celebration.
  for(let i=0;i<24;i++){let x=5.73+i*.37,y=3.12-.10*Math.sin(i*.68);ellipse(x,y,.19,.037,.045,.037,i%4===0?'#d18a67':'#e9d4a3',3,8,5);if(i>0)rod([x-.37,3.12-.10*Math.sin((i-1)*.68),.18],[x,y,.18],.008,'#555f55')}
