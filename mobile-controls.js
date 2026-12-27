@@ -35,6 +35,8 @@ export function mobileCameraPose({x,z,yaw,w,d,h,zoom,aspect=1,zone,conferenceOpe
  const px=x-s*boom,pz=z-c*boom;
  const targetY=lerp(1.05,1.00,smooth),ahead=lerp(portrait?.66:.95,.12,smooth);
  const py=clamp(targetY+Math.tan(lerp(.43,.25,smooth))*(boom+ahead),2.02,h-.30);
- const lens=lerp(portrait?.88:.93,.86,smooth)-wide*.065;
+ // Reduce the optical magnification by 20% without changing wall clearance,
+ // door behavior or the user's zoom controls.
+ const lens=(lerp(portrait?.88:.93,.86,smooth)-wide*.065)*.80;
  return {px,py,pz,targetX:x+s*ahead,targetY,targetZ:z+c*ahead,lens,boom};
 }

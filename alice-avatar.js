@@ -1,5 +1,6 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
+import {softenWalkArms} from './avatar-motion.js?v=84';
 const url=new URL('./assets/alice-rodin-rigged.glb',import.meta.url);
 let source;
 const load=()=>source??=new GLTFLoader().loadAsync(url.href).catch(e=>{source=null;throw e;});
@@ -13,7 +14,7 @@ export async function attachAlice(T,actor){
  const body=meshes.find(o=>o.isSkinnedMesh&&o.name==='Alice_Detail')??meshes.find(o=>o.isSkinnedMesh&&o.geometry.attributes.position.count>10000);
  if(!body)throw Error('Missing Alice skinned mesh');
  const mixer=new T.AnimationMixer(model),clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
- const idle=mixer.clipAction(clips.Idle),walk=mixer.clipAction(clips.Walk),sit=mixer.clipAction(clips.Sit);
+ const idle=mixer.clipAction(clips.Idle),walk=mixer.clipAction(softenWalkArms(T,clips.Walk,clips.Idle)),sit=mixer.clipAction(clips.Sit);
  idle.play();walk.play();sit.play();idle.setEffectiveWeight(1);walk.setEffectiveWeight(0);sit.setEffectiveWeight(0);
  actor.add(model);actor.updateMatrixWorld(true);
  const positions=body.geometry.attributes.position,feet=[[],[]];
