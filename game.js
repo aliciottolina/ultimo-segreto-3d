@@ -335,7 +335,7 @@ function cameraDoorway(){
   const cam=doorCoordinates(d,c.position.x,c.position.z),player=doorCoordinates(d,a.position.x,a.position.z);
   if(cam.depth<=.015||player.depth>0.20||cam.depth-player.depth<.001)continue;
   const t=cam.depth/(cam.depth-player.depth),lateral=cam.lateral+(player.lateral-cam.lateral)*t,dist=Math.abs(lateral);
-  if(dist<STANDARD_DOOR.openingHalf+.35&&dist<score){score=dist;best=d;}
+  if(dist<STANDARD_DOOR.openingHalf-.10&&dist<score){score=dist;best=d;}
  }
  return best;
 }
@@ -348,7 +348,7 @@ function renderPortals(dt=0){
   if(!isDoorOpen(p.d))continue;
   const n=doorOut(p.d),center=doorCenter(p.d),cameraDepth=doorCoordinates(p.d,c.position.x,c.position.z).depth;
   const delta=center.clone().add(new T.Vector3(0,1.3,0)).sub(c.position);
-  const external=cameraZoom>=DEFAULT_ZOOM&&(outside===p.d||cameraEntry===p.d)&&cameraDepth>-.08&&delta.length()<12;
+  const external=cameraZoom>=DEFAULT_ZOOM&&outside===p.d&&cameraDepth>.015&&delta.length()<12;
   const opening=new T.Box3().setFromCenterAndSize(center.clone().addScaledVector(doorY,STANDARD_DOOR.openingTop/2),new T.Vector3(Math.abs(n.x)>.5?.40:STANDARD_DOOR.width+.30,STANDARD_DOOR.openingTop+.35,Math.abs(n.z)>.5?.40:STANDARD_DOOR.width+.30));
   if(!external&&(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>28||!frustum.intersectsBox(opening)))continue;
   if(!p.preview)buildDoorwayPreview(p,zone);
@@ -871,25 +871,21 @@ function updateWallCutaway(dt=0,immediate=false){
  if(cutawayRoom!==roomGroup||immediate){cutawayRoom=roomGroup;cutawayState={};conferenceFade=1;}
  const sides={left:[c.position.x+b.x,fx],right:[b.x-c.position.x,-fx],back:[c.position.z+b.z,fz],front:[b.z-c.position.z,-fz]};
  for(const [side,[distance,facing]] of Object.entries(sides)){
-  // The automatic rear boom stays inside the room by 38 cm. Do not remove
-  // an entire wall at that distance: it creates open sky at the room edge.
-  const hidden=cutawayState[side],overview=cameraZoom<DEFAULT_ZOOM;
-  const threshold=overview?(hidden?.97:.80):(hidden?.12:.07);
-  cutawayState[side]=distance<(overview?(hidden?.26:.15):.015)||(distance<threshold&&facing>(hidden?-.22:-.10));
+  // Ordinary third-person play always retains the actual walls, including
+  // the shared doorway wall. Only an explicitly zoomed-out overview cuts
+  // away the camera-side wall to expose the room.
+  const hidden=cutawayState[side],overview=cameraZoom<DEFAULT_ZOOM&&!walkZoomReturn;
+  cutawayState[side]=overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10)));
  }
  const outside=cameraDoorway();
  if(cameraEntry){
   const k=doorCoordinates(cameraEntry,c.position.x,c.position.z),n=doorOut(cameraEntry);
-  // Restore the door only once the rear camera has cleared the wall,
-  // or when the player deliberately looks back toward the doorway.
-  if(k.depth<-1.05||k.depth<-.25&&(fx*n.x+fz*n.z)>.35)cameraEntry=null;
-  else if(k.depth>-.08)cutawayState[cameraEntry.side]=true;
+  if(k.depth<-1.05||k.depth<-.25&&(fx*n.x+fz*n.z)>.35||!isDoorOpen(cameraEntry))cameraEntry=null;
  }
- if(outside)cutawayState[outside.side]=true;
  for(const o of roomGroup.children){
   if(o.userData.wall)o.visible=!cutawayState[o.userData.wall];
   if(o.userData.corridor==='right')o.visible=!cutawayState.right;
-  if(o.userData.corridor==='front')o.visible=!(cutawayState.front||zone==='dive'&&OFFICE_DOORS.dive.some(d=>isDoorOpen(d)));
+  if(o.userData.corridor==='front')o.visible=!cutawayState.front;
   if(o.userData.city)updateCityView(o,b);
   if(o.userData.roof)o.visible=cameraZoom>=DEFAULT_ZOOM&&c.position.y<b.h-.15&&(!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
  }
@@ -897,9 +893,11 @@ function updateWallCutaway(dt=0,immediate=false){
  // the avatar and camera or the camera touches its frame. Never alter
  // the furnishings, partition shape, glass tint or normal view.
  if(zone==='hall'){
-  const cross=c.position.x*a.position.x<0;
-  const near=1-T.MathUtils.smoothstep(Math.abs(c.position.x),.13,.85);
-  let desired=1-Math.max(near*.83,cross&&cameraZoom>=DEFAULT_ZOOM?.72:0);
+  // Glass remains translucent by design; walking across the divider
+  // must not dissolve all its frames and fixed glass panels.
+  const near=1-T.MathUtils.smoothstep(Math.abs(c.position.x),.04,.22);
+  const inOpenDoor=conferenceOpen&&Math.abs(c.position.z)<1.08;
+  let desired=1-(inOpenDoor?0:near*.30);
   conferenceFade=immediate||dt===0?desired:T.MathUtils.lerp(conferenceFade,desired,1-Math.exp(-dt*12));
   if(!roomGroup.userData.partitionMeshes){roomGroup.userData.partitionMeshes=[];roomGroup.traverse(o=>{if(o.userData.partition&&o.isMesh)roomGroup.userData.partitionMeshes.push(o)})}
   for(const o of roomGroup.userData.partitionMeshes){
@@ -943,7 +941,7 @@ function followCamera(dt,immediate=false){
   const k=doorCoordinates(d,baseX,baseZ),travel=-k.depth/speed;
   if(travel<0||travel>desired+.5)return false;
   const crossing=doorCoordinates(d,baseX+bx*travel,baseZ+bz*travel);
-  return Math.abs(crossing.lateral)<apertureWidth(zone,d)/2+.24;
+  return Math.abs(crossing.lateral)<STANDARD_DOOR.openingHalf-.20;
  });
  const extension=cameraPassage?Math.min(desired,2.9):0;
  const minX=Math.min(-bxLim,baseX)-(cameraPassage?.side==='left'?extension:0),maxX=Math.max(bxLim,baseX)+(cameraPassage?.side==='right'?extension:0),minZ=Math.min(-bzLim,baseZ)-(cameraPassage?.side==='back'?extension:0),maxZ=Math.max(bzLim,baseZ)+(cameraPassage?.side==='front'?extension:0);
@@ -970,6 +968,20 @@ function followCamera(dt,immediate=false){
  const pitch=Math.atan2(previousHeight-targetH,aimDistance)+T.MathUtils.degToRad(T.MathUtils.lerp(5.5,2,smooth)-compactPitch);
  let closeY=Math.min(b.h-.36,targetH+Math.tan(pitch)*aimDistance);
  const lookHeight=closeY-Math.tan(pitch)*aimDistance;
+ if(cameraPassage&&cameraZoom>=DEFAULT_ZOOM){
+  const cam=doorCoordinates(cameraPassage,closeX,closeZ),player=doorCoordinates(cameraPassage,a.position.x,a.position.z);
+  if(cam.depth>-.16&&player.depth<=.02){
+   // Use the physical opening, rather than making an entire wall vanish.
+   // Keep the existing aim point so the avatar remains framed. Blend
+   // the height constraint near the wall, capping the actual sightline.
+   const chest=1.58,ratio=Math.max(.08,cam.depth-player.depth);
+   const maxHeight=chest+(STANDARD_DOOR.openingTop-.25-chest)*ratio/Math.max(.12,-player.depth);
+   const cap=Math.min(STANDARD_DOOR.openingTop-.16,Math.max(chest+.15,maxHeight));
+   const blend=T.MathUtils.smoothstep(cam.depth,-.16,.22);
+   closeY=T.MathUtils.lerp(closeY,Math.min(closeY,cap),blend);
+   if(cam.depth>.015)closeY=Math.min(closeY,maxHeight);
+  }
+ }
  let lens=T.MathUtils.lerp(.62,1.02,smooth);
  lens=Math.max(.51,lens*Math.sqrt(Math.min(1,Math.max(.2,d)/desired)));
  // A compact room has a shorter boom; compensate with equivalent wider
