@@ -898,7 +898,10 @@ function followCamera(dt,immediate=false){
  const previousPitch=T.MathUtils.degToRad(T.MathUtils.lerp(26,3.5,smooth));
  const aimDistance=Math.max(.3,Math.hypot(targetX-closeX,targetZ-closeZ));
  const previousHeight=Math.min(b.h-.36,targetH+Math.tan(previousPitch)*aimDistance);
- const pitch=Math.atan2(previousHeight-targetH,aimDistance)+T.MathUtils.degToRad(T.MathUtils.lerp(5.5,2,smooth));
+ // The four compact rooms use a slightly lower, more horizontal view.
+ // Keep the exact existing angle in the Dive office and main entrance.
+ const compactPitch=['room3','room4','carla','boss'].includes(zone)?T.MathUtils.lerp(4.5,1,smooth):0;
+ const pitch=Math.atan2(previousHeight-targetH,aimDistance)+T.MathUtils.degToRad(T.MathUtils.lerp(5.5,2,smooth)-compactPitch);
  let closeY=Math.min(b.h-.36,targetH+Math.tan(pitch)*aimDistance);
  const lookHeight=closeY-Math.tan(pitch)*aimDistance;
  let lens=T.MathUtils.lerp(.62,1.02,smooth);
