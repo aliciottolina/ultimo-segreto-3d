@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=54';
-import {officeLayout} from './office-layout.js?v=54';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=55';
+import {officeLayout} from './office-layout.js?v=55';
 import {makeOfficeVoice} from './voice.js?v=42';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xe4ded9);
@@ -141,8 +141,9 @@ function makeOfficeMesh(raw, glass=false, keepFloor=false, roof=false, partition
   const materialKey=glass?'glass'+m:m===3?'light':m===4?'screen':m===2||m===7?'fabric':m===1?'wood':'solid';
   const xs=[raw[i],raw[i+10],raw[i+20]],ys=[raw[i+1],raw[i+11],raw[i+21]],zs=[raw[i+2],raw[i+12],raw[i+22]];
   let wall='';if(!keepFloor&&!roof&&Math.max(...ys)>.08){if(Math.max(...xs)<10-b.x+.46)wall='left';else if(Math.min(...xs)>10+b.x-.46)wall='right';else if(Math.max(...zs)<8.55-b.z+.46)wall='back';else if(Math.min(...zs)>8.55+b.z-.46)wall='front'}
-  const key=materialKey+'|'+wall;
-  let v=batches.get(key);if(!v)batches.set(key,v={pos:[],norm:[],col:[],uv:[],materialKey,wall});
+  const corridorSide=keepFloor?((xs[0]+xs[1]+xs[2])/3>20.2?'right':'front'):'';
+  const key=materialKey+'|'+wall+'|'+corridorSide;
+  let v=batches.get(key);if(!v)batches.set(key,v={pos:[],norm:[],col:[],uv:[],materialKey,wall,corridorSide});
   const ax=raw[i+10]-raw[i],ay=raw[i+11]-raw[i+1],az=raw[i+12]-raw[i+2],bx=raw[i+20]-raw[i],by=raw[i+21]-raw[i+1],bz=raw[i+22]-raw[i+2];
   const cx=ay*bz-az*by,cy=az*bx-ax*bz,cz=ax*by-ay*bx;
   if(cx*cx+cy*cy+cz*cz<1e-20)continue;
@@ -161,7 +162,7 @@ function makeOfficeMesh(raw, glass=false, keepFloor=false, roof=false, partition
  }
  for(const [,v] of batches){if(!v.pos.length)continue;const key=v.materialKey;const geometry=new T.BufferGeometry();for(const [name,arr] of [['position',v.pos],['normal',v.norm],['color',v.col]])geometry.setAttribute(name,new T.Float32BufferAttribute(arr,3));geometry.setAttribute('uv',new T.Float32BufferAttribute(v.uv,2));
   if(!officeMaterials.has(key)){const transparent=key.startsWith('glass'),mapped=key==='wood'||key==='fabric',map=mapped?materialTexture(key):null;officeMaterials.set(key,new T.MeshStandardMaterial({vertexColors:true,map,bumpMap:map,bumpScale:key==='wood'?.015:.005,roughness:key==='screen'?.30:key==='wood'?.53:key==='fabric'?.96:.70,emissive:key==='light'?0xb8b3a5:key==='screen'?0x21384b:0,emissiveIntensity:key==='light'?.85:.18,transparent,opacity:transparent?(key==='glass10'?.12:key==='glass11'?.16:key==='glass6'?.42:.19):1,depthWrite:!transparent,side:transparent?T.DoubleSide:T.FrontSide}));}
-  const mesh=new T.Mesh(geometry,officeMaterials.get(key));mesh.castShadow=!glass&&!roof;mesh.receiveShadow=!glass&&!roof;mesh.userData.office=true;mesh.userData.wall=v.wall;mesh.userData.corridor=keepFloor;mesh.userData.roof=roof;
+  const mesh=new T.Mesh(geometry,officeMaterials.get(key));mesh.castShadow=!glass&&!roof;mesh.receiveShadow=!glass&&!roof;mesh.userData.office=true;mesh.userData.wall=v.wall;mesh.userData.corridor=keepFloor?v.corridorSide:false;mesh.userData.roof=roof;
   if(glass)mesh.renderOrder=key==='glass11'?2:1;
   if(partition){mesh.material=mesh.material.clone();mesh.userData.partition=true;mesh.userData.baseOpacity=mesh.material.opacity;mesh.userData.baseTransparent=mesh.material.transparent;mesh.userData.baseDepthWrite=mesh.material.depthWrite;mesh.userData.baseCastShadow=mesh.castShadow;}
   roomGroup.add(mesh);
@@ -262,7 +263,21 @@ function buildDoorwayPreview(p,from){
  const tr=doorTransform(from,p.d),dest=ensureRoom(p.d.to),root=new T.Group(),mats=new Map();
  root.rotation.y=-tr.angle;
  root.position.copy(doorCenter(p.d)).sub(doorCenter(tr.back).applyAxisAngle(doorY,-tr.angle));
- root.visible=false;s.add(root);p.preview=root;p.destination=dest;doorwayPreviews.add(p);
+ root.visible=false;s.add(root);p.preview=root;p.destination=dest;p.returnSide=tr.back.side;doorwayPreviews.add(p);
+ const n=doorOut(p.d),right=new T.Vector3(n.z,0,-n.x),center=doorCenter(p.d);
+ const activeHalf=ROOM_SIZES[from][Math.abs(n.x)>.5?1:0]/2;
+ const backNormal=doorOut(tr.back),priorHalf=ROOM_SIZES[p.d.to][Math.abs(backNormal.x)>.5?1:0]/2;
+ const activeMid=-center.dot(right),priorMid=root.position.clone().sub(center).dot(right);
+ const activeMin=activeMid-activeHalf,activeMax=activeMid+activeHalf,priorMin=priorMid-priorHalf,priorMax=priorMid+priorHalf;
+ const returns=new T.Group();returns.position.copy(center);returns.rotation.y=doorYaw(p.d);returns.visible=false;s.add(returns);p.returns=returns;
+ const wallH=ROOM_SIZES[from][2];
+ // The cutaway is limited to the overlap between the real rooms. Outside
+ // that footprint the shared wall remains solid, closing lateral voids.
+ for(const [lo,hi] of [[priorMin,Math.min(priorMax,activeMin)],[Math.max(priorMin,activeMax),priorMax]]){
+  if(hi-lo<.005)continue;
+  const wall=box(hi-lo+.025,wallH,.16,(from==='dive'?0xdedbd4:0xe5e2dc),(lo+hi)/2,wallH/2,.055,returns);
+  wall.castShadow=false;wall.receiveShadow=false;
+ }
  const returnFrame=dest.doorVisuals.get(tr.back.id)?.[0]?.pivot.parent;
  function clipped(mat){
   if(!mats.has(mat)){
@@ -326,24 +341,27 @@ function cameraDoorway(){
 function renderPortals(dt=0){
  const view=new T.Vector3();c.getWorldDirection(view);
  const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
- for(const p of doorwayPreviews)p.preview.visible=false;
+ for(const p of doorwayPreviews){p.preview.visible=false;if(p.returns)p.returns.visible=false;p.external=false;}
  const outside=cameraDoorway();
  for(const p of doorPortals.values()){
   if(!isDoorOpen(p.d))continue;
   const n=doorOut(p.d),center=doorCenter(p.d),cameraDepth=doorCoordinates(p.d,c.position.x,c.position.z).depth;
   const delta=center.clone().add(new T.Vector3(0,1.3,0)).sub(c.position);
-  const external=outside===p.d&&cameraDepth>.015&&delta.length()<12;
-  // When the follow camera is still behind the player's entry, its view
-  // must be of the current room, not of the previous room's opaque wall.
-  if(external)continue;
+  const external=cameraZoom>=DEFAULT_ZOOM&&(outside===p.d||cameraEntry===p.d)&&cameraDepth>-.08&&delta.length()<12;
   const opening=new T.Box3().setFromCenterAndSize(center.clone().addScaledVector(doorY,STANDARD_DOOR.openingTop/2),new T.Vector3(Math.abs(n.x)>.5?.40:STANDARD_DOOR.width+.30,STANDARD_DOOR.openingTop+.35,Math.abs(n.z)>.5?.40:STANDARD_DOOR.width+.30));
-  if(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>28||!frustum.intersectsBox(opening))continue;
+  if(!external&&(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>28||!frustum.intersectsBox(opening)))continue;
   if(!p.preview)buildDoorwayPreview(p,zone);
-  const boundary=center.clone().addScaledVector(n,.0005);
+  p.external=external;p.returns.visible=external;
+  const boundary=center.clone().addScaledVector(n,-.002);
   p.planes[0].setFromNormalAndCoplanarPoint(n,boundary);
-  {
-   const right=new T.Vector3(n.z,0,-n.x),half=STANDARD_DOOR.openingHalf-.018,top=STANDARD_DOOR.openingTop-.018;
-   const corners=[center.clone().addScaledVector(right,-half),center.clone().addScaledVector(right,half),center.clone().addScaledVector(right,half).addScaledVector(doorY,top),center.clone().addScaledVector(right,-half).addScaledVector(doorY,top)];
+  if(external){
+   // The camera is still on the previous side. Keep its actual flooring,
+   // ceiling and lateral walls, clipped at the shared threshold. Only the
+   // reciprocal wall itself is cut away, never the entire previous room.
+   for(let i=1;i<5;i++)p.planes[i].setComponents(0,1,0,1000);
+  }else{
+   const right=new T.Vector3(n.z,0,-n.x),half=STANDARD_DOOR.openingHalf+.025,top=STANDARD_DOOR.openingTop+.025;
+   const corners=[center.clone().addScaledVector(right,-half).addScaledVector(doorY,-.025),center.clone().addScaledVector(right,half).addScaledVector(doorY,-.025),center.clone().addScaledVector(right,half).addScaledVector(doorY,top),center.clone().addScaledVector(right,-half).addScaledVector(doorY,top)];
    const mid=center.clone().addScaledVector(doorY,top/2);
    for(let i=0;i<4;i++){const plane=p.planes[i+1];plane.setFromCoplanarPoints(c.position,corners[i],corners[(i+1)%4]);if(plane.distanceToPoint(mid)<0)plane.negate();}
   }
@@ -351,7 +369,7 @@ function renderPortals(dt=0){
   for(const npc of p.destination.ambientPeople)updateAmbientPerson(npc,dt);
   for(const {src,o,force} of p.pairs){
    o.position.copy(src.position);o.quaternion.copy(src.quaternion);o.scale.copy(src.scale);
-   o.visible=force||src.visible;
+   o.visible=(force||src.visible)&&!(external&&src.userData.wall===p.returnSide);
   }
   // Keep the reciprocal door a single leaf, not two overlapping doors.
   p.preview.visible=true;
@@ -436,7 +454,7 @@ function makeDoorVisual(d){
  trim(g,openingHalf*2,.073,.26,0,openingTop-.0365,0);
  trim(g,doorW,.018,.12,0,.009,0);
  const pivot=new T.Group();pivot.position.x=-half;g.add(pivot);const leaf=new T.Group();leaf.position.x=half;pivot.add(leaf);
- const panel=box(doorW-.025,doorH-.045,.075,0xf8f7f3,0,doorH/2,0,leaf);
+ const panel=box(doorW-.025,doorH-.006,.075,0xf8f7f3,0,doorH/2,0,leaf);
  panel.material=new T.MeshStandardMaterial({color:0xf8f7f3,transparent:false,opacity:1,roughness:.88,metalness:0,depthWrite:true,side:T.DoubleSide});
  panel.userData.doorMaterial=true;panel.userData.target=target;
  // Small brushed-metal lever handle, at a human-scale height.
@@ -728,9 +746,11 @@ function updateWallCutaway(dt=0,immediate=false){
  if(cutawayRoom!==roomGroup||immediate){cutawayRoom=roomGroup;cutawayState={};conferenceFade=1;}
  const sides={left:[c.position.x+b.x,fx],right:[b.x-c.position.x,-fx],back:[c.position.z+b.z,fz],front:[b.z-c.position.z,-fz]};
  for(const [side,[distance,facing]] of Object.entries(sides)){
-  // Hysteresis prevents walls blinking as the camera drifts at the limit.
-  const hidden=cutawayState[side],threshold=hidden?.97:.80;
-  cutawayState[side]=distance<(hidden?.26:.15)||(distance<threshold&&facing>(hidden?-.22:-.10));
+  // The automatic rear boom stays inside the room by 38 cm. Do not remove
+  // an entire wall at that distance: it creates open sky at the room edge.
+  const hidden=cutawayState[side],overview=cameraZoom<DEFAULT_ZOOM;
+  const threshold=overview?(hidden?.97:.80):(hidden?.12:.07);
+  cutawayState[side]=distance<(overview?(hidden?.26:.15):.015)||(distance<threshold&&facing>(hidden?-.22:-.10));
  }
  const outside=cameraDoorway();
  if(cameraEntry){
@@ -738,12 +758,13 @@ function updateWallCutaway(dt=0,immediate=false){
   // Restore the door only once the rear camera has cleared the wall,
   // or when the player deliberately looks back toward the doorway.
   if(k.depth<-1.05||k.depth<-.25&&(fx*n.x+fz*n.z)>.35)cameraEntry=null;
-  else cutawayState[cameraEntry.side]=true;
+  else if(k.depth>-.08)cutawayState[cameraEntry.side]=true;
  }
  if(outside)cutawayState[outside.side]=true;
  for(const o of roomGroup.children){
   if(o.userData.wall)o.visible=!cutawayState[o.userData.wall];
-  if(o.userData.corridor)o.visible=!(cutawayState.right||cutawayState.front);
+  if(o.userData.corridor==='right')o.visible=!cutawayState.right;
+  if(o.userData.corridor==='front')o.visible=!(cutawayState.front||zone==='dive'&&OFFICE_DOORS.dive.some(d=>isDoorOpen(d)));
   if(o.userData.city)updateCityView(o,b);
   if(o.userData.roof)o.visible=cameraZoom>=DEFAULT_ZOOM&&c.position.y<b.h-.15&&(!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
  }
