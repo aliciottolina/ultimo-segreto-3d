@@ -760,18 +760,62 @@ function final(){show('<div class="eyebrow">Sistema stipendi · Operazione compl
 $('lobby').onclick=lobby;$('tasks').onclick=()=>{show('<div class="eyebrow">Diario della missione</div><h2>Postazioni della squadra</h2>'+R.map(q=>'<button class="choice" data-go="'+q.id+'">'+q.icon+' '+q.name+' · '+(done[q.id]?'Codice recuperato':'Codice da recuperare')+'</button>').join('')+'<button class="choice" data-go="carla">🔴 Ufficio di Carla</button><div class="buttons"><button id="close">Chiudi</button></div>');on('close',close);document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{close();let id=b.dataset.go,dest=id==='carla'?'carla':'dive';let q=targets.find(q=>q.id===id)||targets.find(q=>q.type==='door'&&q.d.to===(zone==='hall'?dest:'hall'));if(q)go(q)})};
 $('help').onclick=()=>{show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. La visuale segue il personaggio. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ torna alla visuale normale; camminando la visuale torna a seguirti. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Alle postazioni premi E o Interagisci. Tocca Missioni per raggiungere la prossima postazione.</p><p>Online ogni personaggio recupera il proprio codice. Per il pulsantone servono tutti e sette i codici e tutte le DIVE pronte nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
-let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null;
+let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null,joySource=null,joyDirection=null;
 const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?.035:.12;
-function resetJoy(){joyId=null;joyX=joyY=0;joyYaw=null;stick.style.transform='translate(-50%,-50%)'}
+function resetJoy(){joyId=null;joySource=null;joyDirection=null;joyX=joyY=0;joyYaw=null;stick.style.transform='translate(-50%,-50%)'}
 function joyMove(e){
  const b=joy.getBoundingClientRect(),displayRadius=b.width/2*.62,inputRadius=b.width/2*(mobileRender?.36:.62);
  const dx=(e.clientX-b.left-b.width/2)/inputRadius,dy=(e.clientY-b.top-b.height/2)/inputRadius,mag=Math.max(1,Math.hypot(dx,dy));
+ const priorDirection=Math.atan2(-joyX,-joyY);
  joyX=dx/mag;joyY=dy/mag;
+ if(mobileRender){
+  const power=Math.hypot(joyX,joyY),direction=Math.atan2(-joyX,-joyY);
+  if(power<=JOY_DEADZONE){
+   // Recentering the stick with a held finger works just like releasing it.
+   joyDirection=null;joyYaw=viewYaw;
+  }else if(joyDirection===null){
+   joyYaw=viewYaw;joyDirection=direction;
+  }else if(power>.20){
+   const change=Math.abs(Math.atan2(Math.sin(direction-joyDirection),Math.cos(direction-joyDirection)));
+   // Re-anchor after a deliberate large direction change, only once the
+   // previous turn has settled. A steady stick never spins the camera.
+   const previousHeading=joyYaw+priorDirection;
+   const settled=Math.abs(Math.atan2(Math.sin(viewYaw-previousHeading),Math.cos(viewYaw-previousHeading)))<.35;
+   if(change>Math.PI/4&&settled){joyYaw=viewYaw;joyDirection=direction;}
+  }
+ }
  stick.style.transform='translate(calc(-50% + '+joyX*displayRadius+'px),calc(-50% + '+joyY*displayRadius+'px))';
 }
-joy.onpointerdown=e=>{if(modal||joyId!==null)return;e.preventDefault();joyId=e.pointerId;joyYaw=viewYaw;joy.setPointerCapture(e.pointerId);joyMove(e)};
-joy.onpointermove=e=>{if(e.pointerId===joyId)joyMove(e)};
-joy.onpointerup=joy.onpointercancel=joy.onlostpointercapture=e=>{if(e.pointerId===joyId)resetJoy()};
+function beginJoy(id,source,e){if(modal||joyId!==null)return false;joyId=id;joySource=source;joyYaw=viewYaw;joyMove(e);return true;}
+const nativeTouchJoy=mobileRender&&typeof globalThis.TouchEvent!=='undefined';
+joy.onpointerdown=e=>{
+ if(nativeTouchJoy&&e.pointerType==='touch')return;
+ e.preventDefault();if(!beginJoy(e.pointerId,'pointer',e))return;
+ try{joy.setPointerCapture(e.pointerId)}catch{}
+};
+function moveJoyPointer(e){if(joySource==='pointer'&&e.pointerId===joyId)joyMove(e)}
+function endJoyPointer(e){if(joySource==='pointer'&&e.pointerId===joyId)resetJoy()}
+joy.onpointermove=moveJoyPointer;joy.onpointerup=joy.onpointercancel=endJoyPointer;
+// Window listeners maintain the command even if pointer capture is lost
+// when the finger leaves the circle. An actual end/cancel always stops.
+addEventListener('pointermove',moveJoyPointer);
+addEventListener('pointerup',endJoyPointer);addEventListener('pointercancel',endJoyPointer);
+joy.onlostpointercapture=e=>{
+ if(joySource==='pointer'&&e.pointerId===joyId&&e.pointerType==='mouse'&&e.buttons===0)resetJoy();
+};
+if(nativeTouchJoy){
+ const getJoyTouch=e=>Array.from(e.changedTouches||[]).find(t=>t.identifier===joyId);
+ joy.addEventListener('touchstart',e=>{
+  if(modal||joyId!==null)return;
+  const t=e.changedTouches[0];if(t&&beginJoy(t.identifier,'touch',t))e.preventDefault();
+ },{passive:false});
+ addEventListener('touchmove',e=>{
+  if(joySource!=='touch')return;const t=getJoyTouch(e);
+  if(t){e.preventDefault();joyMove(t)}
+ },{passive:false});
+ const finish=e=>{if(joySource==='touch'&&getJoyTouch(e))resetJoy()};
+ addEventListener('touchend',finish);addEventListener('touchcancel',finish);
+}
 addEventListener('keydown',e=>{if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k]))keyYaw=null});
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy()});
