@@ -588,7 +588,138 @@ function makeShoe(parent){
  const upper=ball(0,.009,0,.12,0xf4f2ee,shoe,[.84,.49,1.42]);upper.receiveShadow=true;
  return shoe;
 }
-function makeActor(id){let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+// Seven individually styled, articulated avatars, based on the original character sheets.
+// Keep the original joint positions and foot soles so movement, seating and camera stay unchanged.
+const divaProfiles={
+ alice:{hair:0x281a16,skin:0xe9b18e,shirt:0x27232a,pants:0x252328,shoe:0x222127,style:'straight',length:.60,glasses:0x241d24,body:.91,headY:-.04,eyes:0x594033,hoops:true,tattoo:true},
+ sofia:{hair:0x181519,skin:0xcf986f,shirt:0x9b6946,pants:0x333139,shoe:0x29272b,style:'waves',length:.59,bangs:true,pattern:'leopard',body:.94,headY:.015,eyes:0x4c3025,hoops:true,tattoo:true,cargo:true},
+ annalisa:{hair:0x9b3b20,skin:0xeebb9b,shirt:0x78253b,pants:0x56749a,shoe:0xe4c6a9,style:'curls',length:.37,glasses:0x27456c,body:1.04,headY:-.085,eyes:0x72513c,hoops:true,cuffs:true},
+ michela:{hair:0xd9ae68,skin:0xf0c5a5,shirt:0x9a57a7,pants:0x626237,shoe:0xf1e8e1,style:'waves',length:.57,body:.89,headY:.045,eyes:0x6a8a82,hoops:true,skirt:true,offshoulder:true},
+ elisabetta:{hair:0x352021,skin:0xd6a184,shirt:0x78243b,pants:0x51535b,shoe:0xb78b68,style:'straight',length:.54,body:.91,headY:.045,eyes:0x56372b,hoodie:true},
+ federica:{hair:0xd7b174,skin:0xeac0a6,shirt:0xd29ab8,pants:0x7492ad,shoe:0xe8c5b6,style:'waves',length:.38,glasses:0x2d2330,pattern:'floral',body:1.08,headY:.045,eyes:0x53624d,hoops:true},
+ lou:{hair:0x4c2824,skin:0xe0aa8c,shirt:0x822a3e,pants:0x454954,shoe:0xe5b7b1,style:'waves',length:.41,body:.88,headY:-.04,eyes:0x66503a,hoops:true}
+};
+const divaPatternCache=new Map();
+function divaFabric(p){
+ if(!p.pattern)return material(p.shirt);
+ if(divaPatternCache.has(p.pattern))return divaPatternCache.get(p.pattern);
+ const size=128,data=new Uint8Array(size*size*4),base=new T.Color(p.shirt).convertLinearToSRGB(),leopard=p.pattern==='leopard';
+ for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+  const i=(y*size+x)*4,offset=(Math.floor(y/15)%2)*7,xx=((x+offset)%14)-7,yy=(y%15)-7;
+  const r=Math.hypot(xx*.82,yy*1.1),ang=Math.atan2(yy,xx),spot=leopard?r<4.2+Math.sin(ang*3)*.65:r<2.1+2.25*Math.pow(Math.cos(ang*2.5),2);
+  const c=spot?(leopard?(r<2?[.56,.31,.16]:[.16,.09,.07]):[.49,.12,.34]):[base.r,base.g,base.b];
+  for(let k=0;k<3;k++)data[i+k]=Math.round(c[k]*255);data[i+3]=255;
+ }
+ const tex=new T.DataTexture(data,size,size,T.RGBAFormat);tex.colorSpace=T.SRGBColorSpace;tex.magFilter=T.LinearFilter;tex.minFilter=T.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.needsUpdate=true;
+ const m=new T.MeshStandardMaterial({map:tex,roughness:.88});divaPatternCache.set(p.pattern,m);return m;
+}
+// Mesh shapes are cached and batched per bone to keep the mobile draw count low.
+const divaShapeCache=new Map();
+const divaSpheres=[new T.SphereGeometry(1,10,8),new T.SphereGeometry(1,16,12),new T.SphereGeometry(1,24,16)];
+function divaBall(x,y,z,rad,col,parent,sc=[1,1,1]){
+ const g=divaSpheres[rad<.055?0:rad<.16?1:2],m=new T.Mesh(g,material(col));m.position.set(x,y,z);m.scale.set(...sc.map(v=>v*rad));m.castShadow=true;parent.add(m);return m;
+}
+function divaShape(points,depth,col,parent,x=0,y=0,z=0){
+ const key=JSON.stringify(points);let shape=divaShapeCache.get(key);
+ if(!shape){shape=new T.LatheGeometry(points.map(([r,y])=>new T.Vector2(r,y)),24);divaShapeCache.set(key,shape)}
+ const mesh=new T.Mesh(shape,typeof col==='number'?material(col):col);mesh.position.set(x,y,z);mesh.scale.z=depth;mesh.castShadow=mesh.receiveShadow=true;parent.add(mesh);return mesh;
+}
+function divaLine(points,radius,color,parent){
+ const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),mesh=new T.Mesh(new T.TubeGeometry(path,8,radius,6,false),material(color));mesh.castShadow=true;parent.add(mesh);return mesh;
+}
+function divaRing(x,y,z,r,thick,col,parent,sx=1,sy=1,angle=0){
+ const key=r+':'+thick;let geo=divaShapeCache.get(key);if(!geo){geo=new T.TorusGeometry(r,thick,6,16);divaShapeCache.set(key,geo)}
+ const m=new T.Mesh(geo,material(col));m.position.set(x,y,z);m.scale.set(sx,sy,1);m.rotation.z=angle;parent.add(m);return m;
+}
+function divaBatch(parent){
+ const groups=new Map();for(const o of [...parent.children])if(o.isMesh&&!o.userData.footContact){const k=o.material.uuid;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o)}
+ for(const meshes of groups.values()){
+  if(meshes.length<2)continue;
+  const positions=[],normals=[],uvs=[],indices=[];let offset=0;
+  for(const o of meshes){o.updateMatrix();const g=o.geometry.clone();g.applyMatrix4(o.matrix);
+   const p=g.attributes.position.array,n=g.attributes.normal.array,u=g.attributes.uv?.array;
+   for(let i=0;i<p.length;i++)positions.push(p[i]);for(let i=0;i<n.length;i++)normals.push(n[i]);if(u)for(let i=0;i<u.length;i++)uvs.push(u[i]);else for(let i=0;i<p.length/3;i++)uvs.push(0,0);
+   for(let i=0;i<(g.index?.count??g.attributes.position.count);i++)indices.push(offset+(g.index?g.index.getX(i):i));offset+=g.attributes.position.count;g.dispose();parent.remove(o);
+  }
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));geo.setIndex(indices);geo.computeBoundingSphere();
+  const mesh=new T.Mesh(geo,meshes[0].material);mesh.castShadow=meshes.some(o=>o.castShadow);mesh.receiveShadow=meshes.some(o=>o.receiveShadow);parent.add(mesh);
+ }
+}
+function makeDivaActor(id){
+ const p=divaProfiles[id],a=new T.Group();s.add(a);const skin=p.skin,shirt=divaFabric(p),pants=p.skirt?skin:p.pants,H=p.headY,face=new T.Group(),body=new T.Group();a.add(face,body);face.position.y=H;body.position.y=H*.65;body.scale.x=p.body;
+ // Soft, adult caricature proportions rather than the old spherical head.
+ divaBall(0,1.56,0,.225,skin,face,[.80,1.12,.82]);divaBall(0,1.43,.045,.145,skin,face,[.96,.68,.78]);
+ divaShape([[0,1.27],[.077,1.27],[.083,1.39],[.071,1.45],[0,1.45]],.88,skin,body);
+ for(const side of [-1,1]){
+  divaBall(side*.177,1.555,-.003,.048,skin,face,[.54,1.14,.68]);
+  divaBall(side*.175,1.552,.016,.027,0xb67c66,face,[.4,1,.55]);
+  const x=side*.073;
+  divaBall(x,1.605,.163,.047,0xf7e8df,face,[1,.51,.27]);divaBall(x,1.604,.177,.024,p.eyes,face,[.91,1,.35]);divaBall(x,1.603,.184,.012,0x231b1c,face,[.89,1,.4]);divaBall(x-.006,1.611,.188,.005,0xffffff,face);
+  divaLine([[x-.046,1.608,.17],[x,1.624,.180],[x+.043,1.609,.167]],.006,0x392722,face);
+  divaLine([[x-.043,1.65,.161],[x,1.661,.169],[x+.043,1.652,.158]],.008,p.hair,face);
+  if(p.hoops)divaRing(side*.187,1.50,.017,.025,.0045,0xc3a05d,face,.73,1.14,side*.17);
+ }
+ divaBall(0,1.563,.174,.031,skin,face,[.66,1.28,1.02]);divaBall(0,1.543,.194,.022,skin,face,[1,.63,.58]);
+ divaLine([[-.041,1.493,.158],[0,1.487,.171],[.041,1.493,.158]],.007,0x9d5350,face);
+ if(p.glasses){
+  for(const side of [-1,1]){
+   const x=side*.079;
+   divaLine([[x-.057,1.636,.191],[x+.052,1.636,.191],[x+.055,1.576,.191],[x-.050,1.576,.191],[x-.057,1.636,.191]],.008,p.glasses,face);
+   divaLine([[x+side*.052,1.619,.191],[side*.175,1.617,.10],[side*.18,1.61,.008]],.006,p.glasses,face);
+  }divaLine([[-.022,1.614,.197],[0,1.62,.204],[.022,1.614,.197]],.007,p.glasses,face);
+ }
+ if(id==='alice')divaRing(-.025,1.543,.204,.011,.0027,0xbeb7b2,face,.8,1);
+ // Individual hair silhouettes: separate crown, rear hair and shaped locks.
+ const shade=new T.Color(p.hair).multiplyScalar(1.17).getHex();
+ divaBall(0,1.674,-.042,.223,p.hair,face,[.94,.83,.96]);
+ divaBall(0,1.59-p.length*.34,-.108,.22,p.hair,face,[.90,p.length*2.3,.77]);
+ if(p.style==='curls'){
+  for(let i=0;i<30;i++){const t=i*2.399963,cy=1.35+(i%6)*.075,x=Math.sin(t)*(.17+(i%3)*.018),z=-.06+Math.cos(t)*.12;divaBall(x,cy,z,.096,i%5===0?shade:p.hair,face,[1,1.03,.86])}
+  for(let i=0;i<8;i++){const t=i/7*Math.PI;divaBall(Math.cos(t)*.184,1.714+Math.sin(t)*.073,.04,.095,i%3===0?shade:p.hair,face)}
+ }else{
+  for(const side of [-1,1]){
+   for(let j=0;j<4;j++){
+    const q=.145+j*.016,y=1.59-p.length*.39-j*.012,o=divaBall(side*q,y,-.040-j*.025,.103,j===0?shade:p.hair,face,[.49,p.length*3.1,.94]);
+    o.rotation.z=side*(p.style==='waves'?.10+j*.032:.075);
+   }
+   if(p.style==='waves')for(let j=0;j<4;j++){const y=1.57-j*(p.length*.22),x=side*(.183+.019*Math.sin(j*1.8)),m=divaBall(x,y,-.025,.067,j%2?shade:p.hair,face,[.77,1.52,1.03]);m.rotation.z=side*(j%2?.34:-.26)}
+  }
+ }
+ if(p.bangs){for(let i=-3;i<=3;i++){let k=divaBall(i*.045,1.704-.002*Math.abs(i),.135,.070,p.hair,face,[.78,1.06,.68]);k.rotation.z=-i*.045;}}
+ else{const swept=divaBall(-.067,1.72,.111,.154,p.hair,face,[.98,.38,.77]);swept.rotation.z=-.42;const side=divaBall(.117,1.71,.077,.105,shade,face,[.67,.66,1.0]);side.rotation.z=.47;}
+ // Tailored torso, waist and hips. Existing bones are unchanged.
+ divaShape([[0,.87],[.145,.87],[.173,.94],[.15,1.05],[.18,1.19],[.194,1.24],[.174,1.30],[.13,1.35],[.078,1.36],[0,1.36]],.73,shirt,body);
+ divaShape([[0,.75],[.170,.75],[.196,.80],[.19,.88],[.17,.94],[0,.94]],.78,p.skirt?p.pants:p.pants,body);
+ if(p.skirt){
+  const skirt=new T.Mesh(new T.CylinderGeometry(.166,.255,.30,36,1,true),material(p.pants));skirt.position.y=.79;skirt.scale.z=.82;skirt.castShadow=true;body.add(skirt);
+  for(let i=0;i<14;i++){const t=i*Math.PI/7;divaLine([[Math.cos(t)*.17,.935,Math.sin(t)*.14],[Math.cos(t)*.20,.79,Math.sin(t)*.16],[Math.cos(t)*.253,.645,Math.sin(t)*.202]],.012,0x4b4d2e,body)}
+ }
+ if(p.hoodie){divaBall(0,1.243,-.13,.14,p.shirt,body,[1.15,.85,.58]);divaLine([[0,1.33,.092],[0,1.12,.147],[0,.93,.12]],.009,0xc1ac9c,body);for(const q of [-1,1])divaLine([[q*.045,1.32,.10],[q*.06,1.17,.15]],.006,0xe0c9bd,body)}
+ if(id==='alice'){divaRing(0,1.31,.10,.060,.005,0x9b9693,body,1,.45);divaRing(0,1.23,.151,.018,.004,0xccc6bc,body);divaBall(0,1.114,.146,.069,0x466e9a,body,[1.04,.71,.12]);}
+ if(id==='lou'||id==='annalisa'){divaLine([[-.064,1.31,.104],[0,1.27,.146],[.064,1.31,.104]],.005,0xd3ae74,body);divaRing(0,1.25,.148,.014,.004,0xd3ae74,body)}
+ const limbs=[];
+ for(const side of [-1,1]){
+  const arm=new T.Group();arm.position.set(side*.214*p.body,1.286+H*.60,0);a.add(arm);
+  const sleeve=divaShape([[0,-.17],[.063,-.17],[.070,-.095],[.074,-.012],[.064,.035],[.040,.055],[0,.065]],.93,shirt,arm);
+  if(p.offshoulder)sleeve.position.y=-.065;
+  divaBall(0,-.186,0,.061,skin,arm,[.90,1.20,.88]);divaBall(0,-.245,0,.066,skin,arm,[.80,1.75,.82]);divaBall(0,-.39,.012,.066,skin,arm,[.74,1.03,.60]);divaBall(-side*.039,-.37,.029,.026,skin,arm,[.78,1.25,.8]);
+  if(p.tattoo){for(let i=0;i<5;i++){const x=Math.sin(i*2.4)*.026;divaBall(x,-.20-i*.026,-.050,.019,0x53504d,arm,[1,.88,.17]);}divaRing(0,-.347,.004,.046,.006,0x29272b,arm,1,.85);}
+  const leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);
+  divaShape([[0,-.36],[.076,-.36],[.084,-.24],[.107,-.08],[.110,.019],[.081,.056],[0,.056]],.90,pants,leg);
+  const shin=new T.Group();shin.position.y=-.36;leg.add(shin);
+  divaShape([[0,-.35],[.062,-.35],[.072,-.25],[.088,-.13],[.076,0],[0,0]],.95,pants,shin);divaBall(0,-.006,0,.078,pants,shin,[1,1,.97]);
+  if(p.cargo){box(.045,.15,.13,0x45434a,side*.086,-.14,0,leg);box(.055,.032,.14,0x38363c,side*.09,-.065,0,leg);box(.033,.11,.11,0x45434a,side*.07,-.15,0,shin)}
+  if(p.cuffs)divaShape([[.063,-.35],[.074,-.35],[.074,-.30],[.064,-.30]],.95,0x9cacc1,shin);
+  const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);
+  shoe.children[1].material=material(p.shoe);divaBall(0,.026,-.036,.068,p.skirt?skin:p.pants,shoe,[.88,.8,.82]);
+  for(let k=0;k<3;k++)box(.10,.012,.013,p.shoe===0x29272b?0x4b484a:0xf0e9e1,0,.048,.025+k*.027,shoe);
+  divaBatch(arm);divaBatch(leg);divaBatch(shin);divaBatch(shoe);
+  limbs.push({arm,leg,shin,foot,shoe,side});
+ }
+ divaBatch(face);divaBatch(body);a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a;
+}
+
+function makeActor(id){if(divaProfiles[id])return makeDivaActor(id);let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
@@ -753,7 +884,7 @@ function renderUI(){voice.refresh();$('listen').hidden=!voice.active;$('progress
 async function api(extra={}){const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,zone,x:a.position.x+10,y:a.position.z+8.55,heading:a.rotation.y,action:ready?'ready':action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}
 async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;if(busy){if(!force)return;while(busy)await new Promise(r=>setTimeout(r,60))}busy=true;try{let data=await api(extra);connected=true;others=data.players.filter(o=>o.player_id!==playerId);done=Object.fromEntries(data.done.filter(q=>q.task!=='button').map(q=>[q.task,true]));let was=pressed;pressed=data.done.some(q=>q.task==='button');renderUI();if(pressed&&!was&&joined)final();return data}catch(e){connected=false;renderUI();if(force)throw e}finally{busy=false}}
 async function leave(){voice.stop();if(mode==='online'&&joined)try{await api({leave:true})}catch{}joined=false;others=[];connected=false}
-function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'">'+q.name[0]+'</span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. I modelli 3D sono provvisori.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};pressed=soloPressed;setRole(selected);enterZone('dive',0,5.05);if(!mobileRender)setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;setRole(selected);enterZone('dive',0,5.05);if(!mobileRender)setZoom(START_ZOOM);await sync({join:true},true);joined=true;close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};pressed=soloPressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
+function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'"><img src="./avatars/'+q.id+'.webp" alt="" width="44" height="44"></span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. I modelli 3D sono provvisori.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};pressed=soloPressed;setRole(selected);enterZone('dive',0,5.05);if(!mobileRender)setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;setRole(selected);enterZone('dive',0,5.05);if(!mobileRender)setZoom(START_ZOOM);await sync({join:true},true);joined=true;close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};pressed=soloPressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
 function mission(id){if(id==='carla'){carla();return}let q=roles[id],isDone=done[id],can=mode==='solo'||role===id;show('<div class="eyebrow">Postazione di '+q.name+'</div><h2>'+q.tag+'</h2><p>'+(isDone?'✓ Codice già recuperato dalla squadra.':!can?'Solo '+q.name+' può sbloccare il suo terminale. Aiutala a risolvere la prova!':q.q)+'</p>'+(!isDone&&can?(q.options?q.options.map(o=>'<button class="choice" data-answer="'+o+'">'+o+'</button>').join(''):'<label>Soluzione<input id="answer" autocomplete="off"></label><button id="submit" class="red">Verifica</button>')+'<div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);async function check(answer){let correct=false;if(mode==='solo'){correct=norm(answer)===q.answer;if(correct){done[id]=true;persist();renderUI()}}else{try{let data=await sync({solve:{task:id,answer}},true);correct=data.result==='correct'}catch(e){if($('feedback'))$('feedback').textContent=e.message;return}}if(correct){toast('✓ Codice di '+q.name+' recuperato!');mission(id)}else if($('feedback'))$('feedback').textContent='Non è quello giusto. Riprova con la squadra.'}document.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>check(b.dataset.answer));on('submit',()=>check($('answer').value));$('answer')?.addEventListener('keydown',e=>{if(e.key==='Enter')check(e.target.value)})}
 function carla(){if(pressed){final();return}let n=count();show('<div class="eyebrow">Ufficio di Carla</div><h2>'+(n===7?'Carla: ci siamo quasi!':'Carla: ragazze, aiutatemi!')+'</h2><p>«Il famoso pulsante non vuole saperne di funzionare. Mi servono i sette codici!»</p><p><b>'+n+' / 7 codici recuperati</b></p>'+(mode==='online'?'<p>Presenti nella sala di Carla: '+(others.filter(o=>o.zone==='carla').length+1)+' / 7</p>':'<p>Prova individuale: puoi completare tutte le postazioni.</p>')+(n===7?'<p>'+(mode==='online'?'Tutte devono essere nella sala e premere “Sono pronta”.':'Il sistema ora è pronto per il test del pulsante.')+'</p><div class="buttons">'+(mode==='online'?'<button class="gold" id="ready">Sono pronta</button>':'')+'<button class="red" id="press">Premi il pulsantone</button></div><div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);on('ready',async()=>{ready=true;try{await sync({},true);$('feedback').textContent='Pronta! Aspetta le altre.'}catch(e){$('feedback').textContent=e.message}});on('press',async()=>{if(mode==='solo'){pressed=true;persist();renderUI();final()}else{try{let d=await sync({press:true},true);if(d.result==='pressed')final();else if($('feedback'))$('feedback').textContent='Non ancora: servono tutte e sette, nella sala, pronte.'}catch(e){if($('feedback'))$('feedback').textContent=e.message}}})}
 function final(){show('<div class="eyebrow">Sistema stipendi · Operazione completata</div><h2>Bonifico eseguito!</h2><div class="screen" id="screen"><div><h2>🎉 Missione riuscita!</h2><p>La DIVA Crew ha salvato lo stipendio.</p><p>Il finale resta da definire con Sofia.</p></div></div><div class="buttons"><button class="red" id="reveal">Scopri</button><button id="close">Torna in ufficio</button></div>');on('reveal',()=>{$('screen').classList.add('open');$('reveal').disabled=true});on('close',close)}
