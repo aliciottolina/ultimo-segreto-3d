@@ -7,7 +7,7 @@ const heights={sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.0
 const cache=new Map();
 function load(id){
  if(!cache.has(id)){
-  const url=new URL(`./assets/crew/${models[id]}-rigged.glb`,import.meta.url);
+  const url=new URL(`./assets/crew/${models[id]}-rigged.glb?v=88`,import.meta.url);
   cache.set(id,new GLTFLoader().loadAsync(url.href).catch(e=>{cache.delete(id);throw e;}));
  }
  return cache.get(id);
@@ -20,7 +20,7 @@ export async function attachCrew(T,actor){
  if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(heights[id]);
  const meshes=[];
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;o.userData.aliceImported=true;o.material=o.material.clone();if(o.material.map){o.material.map.anisotropy=4;o.material.map.needsUpdate=true;}meshes.push(o)}});
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;o.userData.aliceImported=true;o.material=o.material.clone();if(o.material.map){o.material.map.anisotropy=4;o.material.map.needsUpdate=true;}meshes.push(o)}});
  const body=meshes.find(o=>o.isSkinnedMesh);if(!body)throw Error('Missing crew skinned mesh: '+id);
  const clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
  if(!clips.Idle||!clips.Walk||!clips.Sit)throw Error('Incomplete crew animations: '+id);
