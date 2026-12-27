@@ -412,18 +412,8 @@ function activateRoom(to){
  for(const d of OFFICE_DOORS[zone])for(const v of doorVisuals.get(d.id)||[])v.pivot.rotation.y=v.side*doorAngle(d);
  $('zone').textContent=OFFICE_ZONES[zone];
 }
-function cameraDoorway(){
- if(cameraZoom<DEFAULT_ZOOM||rearCutaway)return null;
- let best=null,score=Infinity;
- for(const d of OFFICE_DOORS[zone]){
-  if(!isDoorOpen(d))continue;
-  const cam=doorCoordinates(d,c.position.x,c.position.z),player=doorCoordinates(d,a.position.x,a.position.z);
-  if(cam.depth<=.015||player.depth>0.20||cam.depth-player.depth<.001)continue;
-  const t=cam.depth/(cam.depth-player.depth),lateral=cam.lateral+(player.lateral-cam.lateral)*t,dist=Math.abs(lateral);
-  if(dist<STANDARD_DOOR.openingHalf-.10&&dist<score){score=dist;best=d;}
- }
- return best;
-}
+// The camera never uses the previous room as its viewpoint in normal play.
+function cameraDoorway(){return null;}
 function renderPortals(dt=0){
  const view=new T.Vector3();c.getWorldDirection(view);
  const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
@@ -433,7 +423,7 @@ function renderPortals(dt=0){
   if(!isDoorOpen(p.d)||rearCutaway&&cutawayState[p.d.side])continue;
   const n=doorOut(p.d),center=doorCenter(p.d),cameraDepth=doorCoordinates(p.d,c.position.x,c.position.z).depth;
   const delta=center.clone().add(new T.Vector3(0,1.3,0)).sub(c.position);
-  const external=cameraZoom>=DEFAULT_ZOOM&&outside===p.d&&cameraDepth>.015&&delta.length()<12;
+  const external=false;
   const opening=new T.Box3().setFromCenterAndSize(center.clone().addScaledVector(doorY,STANDARD_DOOR.openingTop/2),new T.Vector3(Math.abs(n.x)>.5?.40:STANDARD_DOOR.width+.30,STANDARD_DOOR.openingTop+.35,Math.abs(n.z)>.5?.40:STANDARD_DOOR.width+.30));
   if(!external&&(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>28||!frustum.intersectsBox(opening)))continue;
   if(!p.preview)buildDoorwayPreview(p,zone);
@@ -953,7 +943,7 @@ function crossDoor(d){
  const anchor=tr.map(new T.Vector3(cameraAnchorX,0,cameraAnchorZ));
  // Carry the held travel direction across rooms without a delayed camera turn.
  cameraTransition=null;
- cameraEntry=tr.back;
+ cameraEntry=tr.back;chaseAssist=null;
 
  activateRoom(d.to);a.position.copy(pos);a.rotation.y=heading;
  cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;
@@ -1047,7 +1037,7 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
 let cutawayRoom=null,cutawayState={},conferenceFade=1,rearCutaway=false,rearFloor=null;
-const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null;let cameraZoom=START_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
+const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null,chaseAssist=null;let cameraZoom=START_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 // Stationary portrait/orbit camera. Its zoom and yaw are local to this
 // mode; movement always resumes with the normal rear-follow camera.
 let portraitView=null;
@@ -1165,22 +1155,10 @@ function updateWallCutaway(dt=0,immediate=false){
   // the shared doorway wall. Only an explicitly zoomed-out overview cuts
   // away the camera-side wall to expose the room.
   const hidden=cutawayState[side],overview=!portraitView&&cameraZoom<DEFAULT_ZOOM&&!walkZoomReturn;
-  const rear=!portraitView&&rearCutaway&&distance<.10&&facing>-.10;
-  cutawayState[side]=rear||overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10)));
+  cutawayState[side]=overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10)));
  }
- // A narrow visual continuation of the parquet covers the near edge of
- // the frame only while the rear camera is outside a cutaway wall.
- // It is not walkable and is never part of another room or a portal.
- if(!rearFloor){rearFloor=new T.Mesh(new T.PlaneGeometry(1,1),parquetMaterial);rearFloor.rotation.x=-Math.PI/2;rearFloor.position.y=-.018;rearFloor.receiveShadow=true;s.add(rearFloor);}
- rearFloor.visible=rearCutaway&&!portraitView&&Object.values(cutawayState).some(Boolean);
- if(rearFloor.visible){
-  const extend=cameraEntry?Math.max(4.5,cameraDistance+2):4.5,left=cutawayState.left?extend:0,right=cutawayState.right?extend:0,back=cutawayState.back?extend:0,front=cutawayState.front?extend:0;
-  rearFloor.position.x=(right-left)/2;rearFloor.position.z=(front-back)/2;
-  rearFloor.scale.set(b.w+left+right,b.d+front+back,1);
-  const uv=rearFloor.geometry.attributes.uv;
-  for(let i=0;i<4;i++){const u=i%2,v=i<2?1:0;uv.setXY(i,(-left+u*(b.w+left+right))/20,(-front+v*(b.d+front+back))/17.1);}
-  uv.needsUpdate=true;
- }
+ // In ordinary play no synthetic outside floor or cutaway is needed.
+ if(rearFloor)rearFloor.visible=false;
  const outside=cameraDoorway();
  if(cameraEntry){
   const k=doorCoordinates(cameraEntry,c.position.x,c.position.z),n=doorOut(cameraEntry);
@@ -1223,7 +1201,7 @@ function followCamera(dt,immediate=false){
  // The avatar itself turns smoothly; the camera must follow that same
  // orientation without a second, independent angular or position delay.
  rearCutaway=false;
- if(immediate){cameraTransition=null;cameraEntry=null;resetView();}
+ if(immediate){cameraTransition=null;cameraEntry=null;chaseAssist=null;resetView();}
  if(portraitView&&portraitCamera(dt)){$('zoomIn').disabled=portraitView.distance<=1.05;$('zoomOut').disabled=portraitView.distance>=5.8;return;}
  if(!manualLook){cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;}
  const b=bounds(),bxLim=b.x-.38,bzLim=b.z-.38,roomScale=Math.min(1,b.w/20);
@@ -1239,32 +1217,58 @@ function followCamera(dt,immediate=false){
  else if(rz<-.0001)shoulder=Math.min(shoulder,(-bzLim-cameraAnchorZ)/rz);
  shoulder=Math.max(0,shoulder);
  const baseX=cameraAnchorX+rx*shoulder,baseZ=cameraAnchorZ+rz*shoulder;
- // When the rear camera points through an already open entrance, it may
- // stay on the other side instead of collapsing onto the avatar.
- // The rear boom no longer remains in the previous room after crossing.
- const minX=Math.min(-bxLim,baseX),maxX=Math.max(bxLim,baseX),minZ=Math.min(-bzLim,baseZ),maxZ=Math.max(bzLim,baseZ);
- let limit=desired;
- if(bx>.0001)limit=Math.min(limit,(maxX-baseX)/bx);else if(bx<-.0001)limit=Math.min(limit,(minX-baseX)/bx);
- if(bz>.0001)limit=Math.min(limit,(maxZ-baseZ)/bz);else if(bz<-.0001)limit=Math.min(limit,(minZ-baseZ)/bz);
- limit=Math.max(.035,limit);
- const wallLimit=limit;
- // Maintain a usable rear view while backing against an ordinary wall.
- // The doorway clearance/crossing logic and intentional close-ups stay
- // untouched. Only the wall behind the camera may be cut away.
- const nearDoor=OFFICE_DOORS[zone].some(d=>{const p=doorCoordinates(d,a.position.x,a.position.z);return Math.abs(p.depth)<2.1&&Math.abs(p.lateral)<STANDARD_DOOR.openingHalf+.8;});
- const entryRear=!!cameraEntry&&!manualLook&&cameraZoom>=DEFAULT_ZOOM&&bx*doorOut(cameraEntry).x+bz*doorOut(cameraEntry).z>.15;
- const protectRear=!manualLook&&cameraZoom>=DEFAULT_ZOOM&&u<.64&&(entryRear||!nearDoor&&!cameraEntry);
- if(protectRear)limit=Math.max(limit,Math.min(desired,entryRear?desired:3.8));
- // Recover the rear boom more promptly on a phone when turning away
- // from a wall. Keep the existing doorway transition and desktop timing.
- const boomRate=entryRear?20:mobileRender?9.0:7.0;
- if(immediate||dt===0)cameraDistance=limit;else cameraDistance=Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*boomRate)));
- let d=cameraDistance;
- rearCutaway=protectRear&&d>wallLimit+.005;
- let closeX=rearCutaway?baseX+bx*d:T.MathUtils.clamp(baseX+bx*d,minX,maxX),closeZ=rearCutaway?baseZ+bz*d:T.MathUtils.clamp(baseZ+bz*d,minZ,maxZ);
- // Aim exactly along the avatar heading, including at a doorway.
- const ahead=T.MathUtils.lerp(1.6,3.8,smooth),targetH=T.MathUtils.lerp(1.18,1.58,smooth);
- let targetX=closeX-bx*(d+ahead),targetZ=closeZ-bz*(d+ahead);
+ // The chase camera stays INSIDE the current room, including during crossings.
+ // If the normal rear angle touches a wall, pick a nearby diagonal angle
+ // rather than hiding structural walls or placing the player behind a frame.
+ const margin=.56;
+ // In the entrance the glass meeting-room partition is a second physical
+ // boundary, unless the player is actually traversing its open doorway.
+ const partitionSide=zone==='hall'&&Math.abs(a.position.x)>.28&&(!conferenceOpen||Math.abs(a.position.z)>1.05)?Math.sign(a.position.x):0;
+ const minX=partitionSide>0?.30:-b.x+margin,maxX=partitionSide<0?-.30:b.x-margin,minZ=-b.z+margin,maxZ=b.z-margin;
+ const clipped=(x,z)=>({x:T.MathUtils.clamp(x,minX,maxX),z:T.MathUtils.clamp(z,minZ,maxZ)});
+ const anchorX=cameraAnchorX,anchorZ=cameraAnchorZ;
+ let normal=clipped(baseX+bx*desired,baseZ+bz*desired);
+ const minComfort=Math.min(desired,Math.max(1.95,desired*.66));
+ const distTo=p=>Math.hypot(p.x-anchorX,p.z-anchorZ);
+ let aim=normal,assistAngle=0;
+ const normalDist=distTo(normal);
+ if(!manualLook&&normalDist<minComfort-.015){
+  const sidePref=chaseAssist?.zone===zone?chaseAssist.side:0;
+  let score=-Infinity;
+  // Search both flanks, with a persistent side preference to prevent
+  // a left/right flip when the two candidates are equally good.
+  for(const angle of [0,.26,.52,.79,1.05,1.31,1.57,1.83,2.09,2.36,2.62,Math.PI]){
+   for(const side of angle===0?[0]:[-1,1]){
+    const q=angle*side,cs=Math.cos(q),sn=Math.sin(q);
+    const vx=bx*cs-bz*sn,vz=bx*sn+bz*cs;
+    const candidate=clipped(anchorX+vx*desired,anchorZ+vz*desired),distance=distTo(candidate);
+    const value=4.8*Math.min(1,distance/minComfort)+.34*Math.min(1,distance/desired)-angle*.82+(side&&side===sidePref?.28:0);
+    if(value>score){score=value;aim=candidate;assistAngle=q;}
+   }
+  }
+ }
+ // Ease back into the usual rear camera as space becomes available.
+ // Always re-clamp after smoothing, even on the first frame in a new room.
+ if(chaseAssist?.zone===zone&&!immediate&&dt>0&&!manualLook){
+  const p=clipped(anchorX+chaseAssist.dx,anchorZ+chaseAssist.dz);
+  const k=1-Math.exp(-dt*(assistAngle?14:10));
+  const eased=clipped(T.MathUtils.lerp(p.x,aim.x,k),T.MathUtils.lerp(p.z,aim.z,k));
+  // Do not interpolate through the avatar when a door or corner forces a
+  // new flank; instantly use the safe solution rather than an obstructed view.
+  if(distTo(eased)>=Math.min(distTo(aim)*.70,1.65))aim=eased;
+ }
+ const assisted=Math.abs(assistAngle)>.01||normalDist<desired-.10||Math.hypot(aim.x-normal.x,aim.z-normal.z)>.12;
+ if(assisted&&!manualLook)chaseAssist={zone,side:Math.sign(assistAngle)||chaseAssist?.side||0,dx:aim.x-anchorX,dz:aim.z-anchorZ};
+ else chaseAssist=null;
+ let closeX=aim.x,closeZ=aim.z,d=Math.max(.08,distTo(aim));
+ cameraDistance=d;rearCutaway=false;
+ // When squeezed against a wall, aim closer to the avatar and allow a
+ // diagonal view of the destination instead of a view through the doorway.
+ const alignment=((aim.x-anchorX)*bx+(aim.z-anchorZ)*bz)/Math.max(.08,d);
+ const obstruction=assisted?T.MathUtils.smoothstep(Math.max(Math.abs(assistAngle)/1.30,1-normalDist/Math.max(.1,desired),(1-alignment)*1.25),0,1):0;
+ const ahead=T.MathUtils.lerp(T.MathUtils.lerp(1.6,3.8,smooth),.32,obstruction);
+ const targetH=T.MathUtils.lerp(1.18,1.58,smooth);
+ let targetX=anchorX-bx*ahead,targetZ=anchorZ-bz*ahead;
  // The pitch is always oblique, never a bird's-eye angle. Retracting
  // the boom lowers the camera, with closer zooms near eye height.
  // Lift the normal framing just a few degrees. If the ceiling already
@@ -1281,19 +1285,19 @@ function followCamera(dt,immediate=false){
  let lens=T.MathUtils.lerp(.62,1.02,smooth);
  // A collision dolly must not magnify the player. Preserve apparent size
  // while the rear boom is shorter than its normal position.
- if(protectRear&&d<desired){
-  const normalAim=desired+ahead;
+ if(assisted&&d<desired){
+  const normalAim=desired+T.MathUtils.lerp(1.6,3.8,smooth);
   const normalHeight=Math.min(b.h-.36,targetH+Math.tan(previousPitch)*normalAim);
   const reference=Math.hypot(desired,normalHeight-.94);
   const actual=Math.hypot(d,closeY-.94);
-  lens*=Math.min(1,actual/reference);
+  lens*=Math.max(.46,Math.min(1,actual/reference));
  }else lens=Math.max(.51,lens*Math.sqrt(Math.min(1,Math.max(.2,d)/desired)));
  // A compact room has a shorter boom; compensate with equivalent wider
  // optics rather than magnifying the character as soon as the room loads.
  // Restore original high-detail optics progressively when zooming in.
  const compactOptics=Math.pow(roomScale,.82);
  lens*=T.MathUtils.lerp(compactOptics,1,smooth);
- const t=T.MathUtils.clamp((OVERVIEW_START-cameraZoom)/(OVERVIEW_START-MIN_ZOOM),0,1);
+ const t=walkZoomReturn?0:T.MathUtils.clamp((OVERVIEW_START-cameraZoom)/(OVERVIEW_START-MIN_ZOOM),0,1);
  c.up.set(0,1,0);
  if(t>0){
   // The optional wide-room button now also uses an oblique, roughly 29°
@@ -1307,7 +1311,7 @@ function followCamera(dt,immediate=false){
   targetX*=1-t;targetZ*=1-t;c.lookAt(targetX,T.MathUtils.lerp(lookHeight,1,t),targetZ);
  }else{c.position.set(closeX,closeY,closeZ);c.lookAt(targetX,lookHeight,targetZ)}
  if(manualLook&&t===0){
-  let xx=T.MathUtils.clamp(closeX+panX,-bxLim,bxLim),zz=T.MathUtils.clamp(closeZ+panZ,-bzLim,bzLim);
+  let xx=T.MathUtils.clamp(closeX+panX,minX,maxX),zz=T.MathUtils.clamp(closeZ+panZ,minZ,maxZ);
   if(zone==='hall'&&xx*closeX<0&&(!conferenceOpen||Math.abs(zz)>1.18))xx=Math.sign(closeX)*.12;
   c.position.set(xx,T.MathUtils.clamp(closeY+panY,.48,b.h-.40),zz);
   const cp=Math.cos(lookPitch);targetX=xx+Math.sin(lookYaw)*cp*3;targetZ=zz+Math.cos(lookYaw)*cp*3;
@@ -1318,7 +1322,7 @@ function followCamera(dt,immediate=false){
 
  // The closer the collision camera gets to the avatar, the less the
  // avatar blocks the frame. Never alter another player's model.
- const opacity=1-Math.max(T.MathUtils.smoothstep(u,.57,.97),1-T.MathUtils.smoothstep(d,.55,2.1));
+ const opacity=1-Math.max(T.MathUtils.smoothstep(u,.57,.97),1-T.MathUtils.smoothstep(d,.38,1.45));
  avatarViewOpacity(T.MathUtils.lerp(opacity,1,t));
  edgeBlend=0;updateWallCutaway(dt,immediate);
 }
