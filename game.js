@@ -955,7 +955,7 @@ const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new 
 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
-let cutawayRoom=null,cutawayState={},conferenceFade=1;
+let cutawayRoom=null,cutawayState={},conferenceFade=1,rearCutaway=false,rearFloor=null;
 const MIN_ZOOM=.12, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null;let cameraZoom=START_ZOOM,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 // Stationary portrait/orbit camera. Its zoom and yaw are local to this
 // mode; movement always resumes with the normal rear-follow camera.
@@ -1074,7 +1074,21 @@ function updateWallCutaway(dt=0,immediate=false){
   // the shared doorway wall. Only an explicitly zoomed-out overview cuts
   // away the camera-side wall to expose the room.
   const hidden=cutawayState[side],overview=!portraitView&&cameraZoom<DEFAULT_ZOOM&&!walkZoomReturn;
-  cutawayState[side]=overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10)));
+  const rear=!portraitView&&rearCutaway&&distance<.10&&facing>-.10;
+  cutawayState[side]=rear||overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10)));
+ }
+ // A narrow visual continuation of the parquet covers the near edge of
+ // the frame only while the rear camera is outside a cutaway wall.
+ // It is not walkable and is never part of another room or a portal.
+ if(!rearFloor){rearFloor=new T.Mesh(new T.PlaneGeometry(1,1),parquetMaterial);rearFloor.rotation.x=-Math.PI/2;rearFloor.position.y=-.018;rearFloor.receiveShadow=true;s.add(rearFloor);}
+ rearFloor.visible=rearCutaway&&!portraitView&&Object.values(cutawayState).some(Boolean);
+ if(rearFloor.visible){
+  const left=cutawayState.left?4.5:0,right=cutawayState.right?4.5:0,back=cutawayState.back?4.5:0,front=cutawayState.front?4.5:0;
+  rearFloor.position.x=(right-left)/2;rearFloor.position.z=(front-back)/2;
+  rearFloor.scale.set(b.w+left+right,b.d+front+back,1);
+  const uv=rearFloor.geometry.attributes.uv;
+  for(let i=0;i<4;i++){const u=i%2,v=i<2?1:0;uv.setXY(i,(-left+u*(b.w+left+right))/20,(-front+v*(b.d+front+back))/17.1);}
+  uv.needsUpdate=true;
  }
  const outside=cameraDoorway();
  if(cameraEntry){
@@ -1086,7 +1100,7 @@ function updateWallCutaway(dt=0,immediate=false){
   if(o.userData.corridor==='right')o.visible=!cutawayState.right;
   if(o.userData.corridor==='front')o.visible=!cutawayState.front;
   if(o.userData.city)updateCityView(o,b);
-  if(o.userData.roof)o.visible=(portraitView||cameraZoom>=DEFAULT_ZOOM)&&c.position.y<b.h-.15&&(!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
+  if(o.userData.roof)o.visible=(portraitView||cameraZoom>=DEFAULT_ZOOM)&&c.position.y<b.h-.15&&(rearCutaway||!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
  }
  // Only fade the meeting-room divider when it lies directly between
  // the avatar and camera or the camera touches its frame. Never alter
@@ -1117,6 +1131,7 @@ function avatarViewOpacity(opacity){
 function followCamera(dt,immediate=false){
  // The avatar itself turns smoothly; the camera must follow that same
  // orientation without a second, independent angular or position delay.
+ rearCutaway=false;
  if(immediate){cameraTransition=null;cameraEntry=null;resetView();}
  if(portraitView&&portraitCamera(dt)){$('zoomIn').disabled=portraitView.distance<=1.05;$('zoomOut').disabled=portraitView.distance>=5.8;return;}
  if(!manualLook){cameraYaw=a.rotation.y;cameraAnchorX=a.position.x;cameraAnchorZ=a.position.z;}
@@ -1149,12 +1164,20 @@ function followCamera(dt,immediate=false){
  if(bx>.0001)limit=Math.min(limit,(maxX-baseX)/bx);else if(bx<-.0001)limit=Math.min(limit,(minX-baseX)/bx);
  if(bz>.0001)limit=Math.min(limit,(maxZ-baseZ)/bz);else if(bz<-.0001)limit=Math.min(limit,(minZ-baseZ)/bz);
  limit=Math.max(.035,limit);
+ const wallLimit=limit;
+ // Maintain a usable rear view while backing against an ordinary wall.
+ // The doorway clearance/crossing logic and intentional close-ups stay
+ // untouched. Only the wall behind the camera may be cut away.
+ const nearDoor=OFFICE_DOORS[zone].some(d=>{const p=doorCoordinates(d,a.position.x,a.position.z);return Math.abs(p.depth)<2.1&&Math.abs(p.lateral)<STANDARD_DOOR.openingHalf+.8;});
+ const protectRear=!manualLook&&!cameraEntry&&!cameraPassage&&!nearDoor&&cameraZoom>=DEFAULT_ZOOM&&u<.52;
+ if(protectRear)limit=Math.max(limit,Math.min(desired,3.8));
  // Recover the rear boom more promptly on a phone when turning away
  // from a wall. Keep the existing doorway transition and desktop timing.
  const boomRate=mobileRender&&!cameraEntry&&!cameraPassage?9.0:5.5;
  if(immediate||dt===0)cameraDistance=limit;else cameraDistance=Math.min(limit,cameraDistance+(limit-cameraDistance)*(1-Math.exp(-dt*boomRate)));
  let d=cameraDistance;
- let closeX=T.MathUtils.clamp(baseX+bx*d,minX,maxX),closeZ=T.MathUtils.clamp(baseZ+bz*d,minZ,maxZ);
+ rearCutaway=protectRear&&d>wallLimit+.005;
+ let closeX=rearCutaway?baseX+bx*d:T.MathUtils.clamp(baseX+bx*d,minX,maxX),closeZ=rearCutaway?baseZ+bz*d:T.MathUtils.clamp(baseZ+bz*d,minZ,maxZ);
  // Aim exactly along the avatar heading, including at a doorway.
  const ahead=T.MathUtils.lerp(1.6,3.8,smooth),targetH=T.MathUtils.lerp(1.18,1.58,smooth);
  let targetX=closeX-bx*(d+ahead),targetZ=closeZ-bz*(d+ahead);
@@ -1186,7 +1209,15 @@ function followCamera(dt,immediate=false){
   }
  }
  let lens=T.MathUtils.lerp(.62,1.02,smooth);
- lens=Math.max(.51,lens*Math.sqrt(Math.min(1,Math.max(.2,d)/desired)));
+ // A collision dolly must not magnify the player. Preserve apparent size
+ // while the rear boom is shorter than its normal position.
+ if(protectRear&&d<desired){
+  const normalAim=desired+ahead;
+  const normalHeight=Math.min(b.h-.36,targetH+Math.tan(previousPitch)*normalAim);
+  const reference=Math.hypot(desired,normalHeight-.94);
+  const actual=Math.hypot(d,closeY-.94);
+  lens*=Math.min(1,actual/reference);
+ }else lens=Math.max(.51,lens*Math.sqrt(Math.min(1,Math.max(.2,d)/desired)));
  // A compact room has a shorter boom; compensate with equivalent wider
  // optics rather than magnifying the character as soon as the room loads.
  // Restore original high-detail optics progressively when zooming in.
