@@ -1,13 +1,13 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-const url=new URL('./assets/alice-rigged-v71.glb',import.meta.url);
+const url=new URL('./assets/alice-rigged-v72.glb',import.meta.url);
 let source;
 const load=()=>source??=new GLTFLoader().loadAsync(url.href).catch(e=>{source=null;throw e;});
 export async function attachAlice(T,actor){
  if(actor.userData.aliceModel||actor.userData.aliceLoading)return;actor.userData.aliceLoading=true;
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact);
  let gltf;try{gltf=await load()}finally{actor.userData.aliceLoading=false}if(!actor.parent||actor.userData.aliceModel)return;
- const model=clone(gltf.scene);model.scale.setScalar(1.86);
+ const model=clone(gltf.scene);model.scale.setScalar(2.08);
  const meshes=[];
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;o.userData.aliceImported=true;o.material=o.material.clone();meshes.push(o)}});
  const body=meshes.find(o=>o.isSkinnedMesh&&o.name==='Alice_Detail')??meshes.find(o=>o.isSkinnedMesh&&o.geometry.attributes.position.count>10000);
@@ -37,7 +37,7 @@ export async function attachAlice(T,actor){
    let min=Infinity;for(const f of contacts){f.y=Infinity;f.z=0;f.count=0;}
    for(const i of samples){v.fromBufferAttribute(positions,i);body.applyBoneTransform(i,v);body.localToWorld(v);actor.worldToLocal(v);min=Math.min(min,v.y);const f=contacts[positions.getX(i)<0?0:1];f.y=Math.min(f.y,v.y);f.z+=v.z;f.count++;}
    const groundY=ground-(Number.isFinite(min)?min:0);
-   actor.position.y=T.MathUtils.lerp(groundY,seatHeight-.60,sitWeight);for(const f of contacts){f.forward=f.count?f.z/f.count-.06:0;f.lift=Number.isFinite(f.y)?Math.max(0,f.y+actor.position.y-ground):0;}
+   actor.position.y=T.MathUtils.lerp(groundY,seatHeight-.67,sitWeight);for(const f of contacts){f.forward=f.count?f.z/f.count-.06:0;f.lift=Number.isFinite(f.y)?Math.max(0,f.y+actor.position.y-ground):0;}
  };
  for(const o of originals)o.visible=false;
  for(const l of actor.userData.limbs)if(l.contact)l.contact.visible=false;
