@@ -33,3 +33,147 @@ export function softenWalkArms(T,walkClip,idleClip){
  }
  return relaxed;
 }
+
+
+// Preserve the original UV atlas and identity. Soften the physically based
+// response only where it matters: the warm skin tones in the head region.
+// This avoids waxy highlights and strong normal-map artifacts in close-ups.
+export function refineAvatarMaterial(T,mesh){
+ const material=mesh.material.clone();
+ mesh.geometry.computeBoundingBox();
+ const bounds=mesh.geometry.boundingBox,height=Math.max(.001,bounds.max.y-bounds.min.y);
+ // Preserve the authored side setting: a few hair tips need double-sided rendering.
+ material.roughness=Math.max(.86,material.roughness??1);
+ material.metalness=Math.min(.48,material.metalness??0);
+ if(material.normalMap)material.normalScale.set(.66,.66);
+ if(material.map){material.map.anisotropy=8;material.map.needsUpdate=true;}
+ material.envMapIntensity=.68;
+ material.onBeforeCompile=shader=>{
+  shader.uniforms.avatarHeadBase={value:bounds.min.y};
+  shader.uniforms.avatarHeight={value:height};
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform float avatarHeadBase; uniform float avatarHeight; varying float vAvatarHead;')
+   .replace('#include <begin_vertex>','#include <begin_vertex>\nvAvatarHead = smoothstep(0.70,0.83,(position.y-avatarHeadBase)/avatarHeight);');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vAvatarHead;')
+   .replace('#include <map_fragment>',`#include <map_fragment>
+    // The mask excludes black eyelashes, pupils, brows, dark hair and glasses.
+    vec3 faceColor=diffuseColor.rgb;
+    float warm=smoothstep(.018,.11,faceColor.r-faceColor.g)*smoothstep(.005,.075,faceColor.g-faceColor.b);
+    float skin=vAvatarHead*warm*smoothstep(.12,.38,faceColor.r);
+   `)
+   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,max(roughnessFactor,.76),skin);')
+   .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor*=1.0-.95*skin;')
+   .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,.62*skin));')
+   .replace('#include <opaque_fragment>',`// Small neutral portrait fill; does not illuminate the office or flatten the eyes.
+    outgoingLight += diffuseColor.rgb * (.055 + .18*vAvatarHead + .12*skin);
+    #include <opaque_fragment>`);
+ };
+ material.customProgramCacheKey=()=> 'diva-face-soft-v89';
+ return material;
+}
+
+// Retarget an analytic, distance-aware gait to either of the two skeleton
+// conventions. Two-bone leg IK controls the actual ankle path, not the
+// appearance of walking in place. The authored sit and idle clips remain.
+export function createNaturalGait(T,actor,model,body,role){
+ const clamp=T.MathUtils.clamp,lerp=T.MathUtils.lerp,TAU=Math.PI*2;
+ const bones=new Map(body.skeleton.bones.map(b=>[b.name.toLowerCase().replace(/[^a-z0-9]/g,''),b]));
+ const bone=n=>bones.get(n),pelvis=bone('pelvis'),head=bone('head'),chest=bone('chest');
+ actor.updateMatrixWorld(true);
+ const actorQ=new T.Quaternion(),actorInv=new T.Quaternion(),parentQ=new T.Quaternion(),worldQ=new T.Quaternion(),delta=new T.Quaternion(),q=new T.Quaternion(),pitchQ=new T.Quaternion();
+ const xAxis=new T.Vector3(1,0,0),zAxis=new T.Vector3(0,0,1),yAxis=new T.Vector3(0,1,0);
+ const A=new T.Vector3(),B=new T.Vector3(),C=new T.Vector3(),D=new T.Vector3(),pole=new T.Vector3(),knee=new T.Vector3(),dir=new T.Vector3(),v0=new T.Vector3(),v1=new T.Vector3(),target=new T.Vector3(),local=new T.Vector3(),axis=new T.Vector3();
+ actor.getWorldQuaternion(actorQ);actorInv.copy(actorQ).invert();
+ const legs=['l','r'].map((side,i)=>{
+  const thigh=bone('thigh'+side),shin=bone('shin'+side),foot=bone('foot'+side),upper=bone('upperarm'+side),fore=bone('forearm'+side),hand=bone('hand'+side);
+  foot.getWorldPosition(C);const ankle=actor.worldToLocal(C.clone());
+  foot.getWorldQuaternion(q);const footRest=actorInv.clone().multiply(q);
+  return {thigh,shin,foot,upper,fore,hand,ankle,footRest,upperRest:upper.quaternion.clone(),foreRest:fore.quaternion.clone(),handRest:hand?.quaternion.clone(),offset:i*.5};
+ });
+ const pelvisRest=pelvis?.position.clone();const seed=[...role].reduce((n,c)=>n+c.charCodeAt(0),0)*.071;
+ let phase=.13,speed=0,frequency=.8,time=0,amplitude=0,stance=.61,weight=0;
+ function advance(dt,actualSpeed,moving,seated){
+  const desired=moving&&!seated?clamp(actualSpeed,0,4.7):0;
+  speed=lerp(speed,desired,1-Math.exp(-dt*10));
+  weight=lerp(weight,desired>.07?1:0,1-Math.exp(-dt*8));
+  const jog=clamp((speed-2.0)/2.0,0,1);
+  frequency=lerp(.72,1.92,clamp(speed/4.15,0,1));
+  stance=lerp(.63,.46,jog);
+  amplitude=lerp(amplitude,clamp(speed*stance/(2*frequency),.055,.56),1-Math.exp(-dt*10));
+  if(speed>.035)phase=(phase+frequency*dt)%1;time+=dt;
+  return {phase,frequency,speed,weight};
+ }
+ function rotateBone(b,from,to){
+  if(from.lengthSq()<1e-10||to.lengthSq()<1e-10)return;
+  delta.setFromUnitVectors(from.normalize(),to.normalize());
+  b.parent.getWorldQuaternion(parentQ);b.getWorldQuaternion(worldQ);
+  b.quaternion.copy(parentQ.invert().multiply(delta).multiply(worldQ)).normalize();b.updateWorldMatrix(false,true);
+ }
+ function armPose(b,rest,angle,blend){
+  if(!b||!rest)return;
+  b.parent.getWorldQuaternion(parentQ);
+  axis.copy(xAxis).applyQuaternion(actorQ).applyQuaternion(parentQ.invert()).normalize();
+  q.setFromAxisAngle(axis,angle).multiply(rest);
+  b.quaternion.slerp(q,blend).normalize();b.updateWorldMatrix(false,true);
+ }
+ function apply(walkWeight,sitWeight){
+  if(!pelvis)return;
+  if(sitWeight>.02){if(role!=='alice')pelvis.position.copy(pelvisRest);return;}
+  actor.updateMatrixWorld(true);actor.getWorldQuaternion(actorQ);
+  const w=clamp(walkWeight,0,1)*clamp(weight*1.35,0,1),jog=clamp((speed-2.0)/2,0,1);
+  // Calm, asymmetric breathing/weight shift while standing. Gait adds a
+  // controlled flex of the hips; lowering the hips gives knees room to bend.
+  if(pelvisRest){
+   const parentScale=pelvis.parent.getWorldScale(v0).y||1;
+   const lower=(.019+.050*jog+.018*Math.abs(Math.cos(TAU*phase)))*w;
+   pelvis.position.copy(pelvisRest);
+   pelvis.position.y+=((.004*Math.sin(time*1.8+seed))*(1-w)-lower)/parentScale;
+   pelvis.position.x+=.008*Math.sin(time*1.2+seed)*(1-w)/parentScale;
+   pelvis.updateWorldMatrix(false,true);
+  }
+  if(chest){chest.rotateZ((1-w)*.008*Math.sin(time*1.3+seed));chest.updateWorldMatrix(false,true);}
+  if(head){head.rotateY((1-w)*.018*Math.sin(time*.95+seed));head.rotateZ((1-w)*.012*Math.sin(time*.73+seed));head.updateWorldMatrix(false,true);}
+  if(w<.001)return;
+  for(const leg of legs){
+   const {thigh,shin,foot,upper,fore,hand,ankle,footRest,offset}=leg,p=(phase+offset)%1;
+   const swing=p>=stance,t=swing?(p-stance)/(1-stance):p/stance;
+   // Constant backward velocity on the support foot; smooth swing trajectory.
+   const advanceZ=swing?(-1+2*(t*t*(3-2*t))):1-2*t;
+   const lift=swing?Math.pow(Math.sin(Math.PI*t),1.35)*(.075+.085*jog+.027*clamp(speed/2,0,1))*(role==='michela'?.83:1):0;
+   local.copy(ankle);local.z+=amplitude*advanceZ;local.y+=lift;local.x*=1-.10*w;
+   target.copy(local);actor.localToWorld(target);
+   thigh.getWorldPosition(A);shin.getWorldPosition(B);foot.getWorldPosition(C);
+   target.lerpVectors(C,target,w);
+   const upperLen=A.distanceTo(B),lowerLen=B.distanceTo(C);
+   dir.subVectors(target,A);const distance=clamp(dir.length(),Math.abs(upperLen-lowerLen)+.004,(upperLen+lowerLen)*.997);
+   dir.normalize();D.copy(A).addScaledVector(dir,distance);
+   pole.copy(zAxis).applyQuaternion(actorQ);pole.addScaledVector(dir,-pole.dot(dir)).normalize();
+   if(pole.lengthSq()<.001)pole.copy(yAxis).addScaledVector(dir,-yAxis.dot(dir)).normalize();
+   const along=(upperLen*upperLen-lowerLen*lowerLen+distance*distance)/(2*distance),bend=Math.sqrt(Math.max(0,upperLen*upperLen-along*along));
+   knee.copy(A).addScaledVector(dir,along).addScaledVector(pole,bend);
+   rotateBone(thigh,v0.subVectors(B,A),v1.subVectors(knee,A));
+   shin.getWorldPosition(B);foot.getWorldPosition(C);
+   rotateBone(shin,v0.subVectors(C,B),v1.subVectors(D,B));
+   // Smooth heel/toe roll, keeping the support phase almost flat.
+   const roll=swing?.12*Math.sin(TAU*t):.07*Math.cos(Math.PI*t);
+   q.copy(actorQ).multiply(pitchQ.setFromAxisAngle(xAxis,roll)).multiply(footRest);
+   foot.parent.getWorldQuaternion(parentQ);
+   foot.quaternion.slerp(parentQ.invert().multiply(q),w).normalize();foot.updateWorldMatrix(false,true);
+   const opposite=Math.cos(TAU*p),arm=(.24+.21*jog)*(1+.045*Math.sin(seed));
+   // Opposing arms, slight elbow lag and softer wrists.
+   armPose(upper,leg.upperRest,arm*opposite,w);
+   armPose(fore,leg.foreRest,-(.12+.28*jog)-.09*Math.cos(TAU*p-.48),w);
+   armPose(hand,leg.handRest,.035*Math.cos(TAU*p-.72),w);
+  }
+ }
+ // Raise the whole arm for a sip, rather than snapping only the elbow.
+ function sip(amount){
+  if(amount<.001)return;
+  actor.updateMatrixWorld(true);actor.getWorldQuaternion(actorQ);
+  const right=legs[1];
+  armPose(right.upper,right.upperRest,-.38,amount);
+  armPose(right.fore,right.foreRest,-1.15,amount);
+  armPose(right.hand,right.handRest,-.08,amount);
+  if(head){head.rotateX(.065*amount);head.updateWorldMatrix(false,true);}
+ }
+ return {advance,apply,sip};
+}

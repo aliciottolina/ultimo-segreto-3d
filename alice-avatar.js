@@ -1,6 +1,6 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {softenWalkArms} from './avatar-motion.js?v=84';
+import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=89';
 const url=new URL('./assets/alice-rodin-rigged.glb',import.meta.url);
 let source;
 const load=()=>source??=new GLTFLoader().loadAsync(url.href).catch(e=>{source=null;throw e;});
@@ -10,33 +10,34 @@ export async function attachAlice(T,actor){
  let gltf;try{gltf=await load()}finally{actor.userData.aliceLoading=false}if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(2.08);
  const meshes=[];
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;o.userData.aliceImported=true;o.material=o.material.clone();if(o.material.map){o.material.map.anisotropy=4;o.material.map.needsUpdate=true;}meshes.push(o)}});
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;o.userData.aliceImported=true;o.material=refineAvatarMaterial(T,o);meshes.push(o)}});
  const body=meshes.find(o=>o.isSkinnedMesh&&o.name==='Alice_Detail')??meshes.find(o=>o.isSkinnedMesh&&o.geometry.attributes.position.count>10000);
  if(!body)throw Error('Missing Alice skinned mesh');
  const mixer=new T.AnimationMixer(model),clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
  const idle=mixer.clipAction(clips.Idle),walk=mixer.clipAction(softenWalkArms(T,clips.Walk,clips.Idle)),sit=mixer.clipAction(clips.Sit);
  idle.play();walk.play();sit.play();idle.setEffectiveWeight(1);walk.setEffectiveWeight(0);sit.setEffectiveWeight(0);
- actor.add(model);actor.updateMatrixWorld(true);
+ actor.add(model);mixer.update(0);actor.updateMatrixWorld(true);
+ const gait=createNaturalGait(T,actor,model,body,actor.userData.role||'alice');
  const positions=body.geometry.attributes.position,feet=[[],[]];
  // Sample both sole meshes separately, retaining the actual rigged foot locations.
  for(let i=0;i<positions.count;i++)if(positions.getY(i)<.067)feet[positions.getX(i)<0?0:1].push(i);
  const samples=feet.map(indices=>indices.filter((_,i)=>i%Math.max(1,Math.floor(indices.length/160))===0));
  const v=new T.Vector3(),relative=new T.Matrix4(),inverse=new T.Matrix4(),worldAxis=new T.Vector3(),boneAxis=new T.Vector3(),orientation=new T.Quaternion(),actorOrientation=new T.Quaternion(),coffeeRot=new T.Quaternion();const forearm=body.skeleton.getBoneByName('forearm.R');const contacts=[{side:-1},{side:1}];
- let walkWeight=0,sitWeight=0,coffee=0,lastX=actor.position.x,lastZ=actor.position.z,pace=1;
+ let walkWeight=0,sitWeight=0,coffee=0,lastX=actor.position.x,lastZ=actor.position.z;
  const update=(moving,dt,action,ground,seatHeight,surfaceAt)=>{
    const speed=dt>0?Math.hypot(actor.position.x-lastX,actor.position.z-lastZ)/dt:0;
    lastX=actor.position.x;lastZ=actor.position.z;
    const seated=action==='sit',k=1-Math.exp(-dt*13);
-   walkWeight=T.MathUtils.lerp(walkWeight,moving&&!seated?1:0,1-Math.exp(-dt*9));
-   sitWeight=T.MathUtils.lerp(sitWeight,seated?1:0,k);
-   pace=T.MathUtils.lerp(pace,T.MathUtils.clamp(speed/2.1,.40,1.75),1-Math.exp(-dt*7));
-   walk.setEffectiveTimeScale(pace);
+   const dynamics=gait.advance(dt,speed,moving,seated);
+  walkWeight=T.MathUtils.lerp(walkWeight,moving&&!seated?1:0,1-Math.exp(-dt*7));
+   sitWeight=T.MathUtils.lerp(sitWeight,seated?1:0,1-Math.exp(-dt*5.7));
+   walk.setEffectiveTimeScale(0);walk.time=dynamics.phase*walk.getClip().duration;
    idle.setEffectiveWeight((1-walkWeight)*(1-sitWeight));
    walk.setEffectiveWeight(walkWeight*(1-sitWeight));sit.setEffectiveWeight(sitWeight);
-   mixer.update(dt);
-   coffee=T.MathUtils.lerp(coffee,action==='coffee'?1:0,k);
+   mixer.update(dt);gait.apply(walkWeight,sitWeight);
+   coffee=T.MathUtils.lerp(coffee,action==='coffee'?1:0,1-Math.exp(-dt*5.5));
    actor.updateMatrixWorld(true);
-   if(forearm&&coffee>.001){actor.getWorldQuaternion(actorOrientation);forearm.getWorldQuaternion(orientation);worldAxis.set(1,0,0).applyQuaternion(actorOrientation);boneAxis.copy(worldAxis).applyQuaternion(orientation.invert());forearm.quaternion.multiply(coffeeRot.setFromAxisAngle(boneAxis,-1.05*coffee));actor.updateMatrixWorld(true);}
+   gait.sip(coffee);
    relative.multiplyMatrices(inverse.copy(actor.matrixWorld).invert(),body.matrixWorld);
    const sin=Math.sin(actor.rotation.y),cos=Math.cos(actor.rotation.y);let targetY=-Infinity;
    for(let side=0;side<2;side++){

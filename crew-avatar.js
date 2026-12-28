@@ -1,13 +1,13 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {softenWalkArms} from './avatar-motion.js?v=84';
+import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=89';
 // Only the approved six models are attached here; Alice keeps her existing Rodin rig.
 const models={sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
 const heights={sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
 const cache=new Map();
 function load(id){
  if(!cache.has(id)){
-  const url=new URL(`./assets/crew/${models[id]}-rigged.glb?v=88`,import.meta.url);
+  const url=new URL(`./assets/crew/${models[id]}-rigged.glb?v=89`,import.meta.url);
   cache.set(id,new GLTFLoader().loadAsync(url.href).catch(e=>{cache.delete(id);throw e;}));
  }
  return cache.get(id);
@@ -20,7 +20,7 @@ export async function attachCrew(T,actor){
  if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(heights[id]);
  const meshes=[];
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;o.userData.aliceImported=true;o.material=o.material.clone();if(o.material.map){o.material.map.anisotropy=4;o.material.map.needsUpdate=true;}meshes.push(o)}});
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;o.userData.aliceImported=true;o.material=refineAvatarMaterial(T,o);meshes.push(o)}});
  const body=meshes.find(o=>o.isSkinnedMesh);if(!body)throw Error('Missing crew skinned mesh: '+id);
  const clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
  if(!clips.Idle||!clips.Walk||!clips.Sit)throw Error('Incomplete crew animations: '+id);
@@ -30,7 +30,8 @@ export async function attachCrew(T,actor){
  for(let i=0;i<pos.count;i++)if(pos.getY(i)<.10)feet[pos.getX(i)<0?0:1].push(i);
  const samples=feet.map(indices=>indices.filter((_,i)=>i%Math.max(1,Math.floor(indices.length/160))===0));
  if(samples.some(a=>!a.length))throw Error('Missing foot geometry: '+id);
- actor.add(model);actor.updateMatrixWorld(true);
+ actor.add(model);mixer.update(0);actor.updateMatrixWorld(true);
+ const gait=createNaturalGait(T,actor,model,body,actor.userData.role||'alice');
  const v=new T.Vector3(),relative=new T.Matrix4(),inverse=new T.Matrix4(),worldAxis=new T.Vector3(),boneAxis=new T.Vector3(),orientation=new T.Quaternion(),actorOrientation=new T.Quaternion(),coffeeRot=new T.Quaternion();
  const forearm=body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='forearmr');
  const pelvis=body.skeleton.bones.find(b=>b.name.toLowerCase()==='pelvis');
@@ -38,21 +39,21 @@ export async function attachCrew(T,actor){
  const legBones=['L','R'].map(side=>['thigh','shin'].map(n=>body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')===(n+side).toLowerCase())));
  const sitCorrection={annalisa:.31,elisabetta:.16,federica:.15,lou:.19,michela:.325,sofia:.125}[id];
  const adjust=new T.Quaternion(),localX=new T.Vector3(1,0,0);
- const contacts=[{side:-1},{side:1}];let walkWeight=0,sitWeight=0,coffee=0,lastX=actor.position.x,lastZ=actor.position.z,pace=1;
+ const contacts=[{side:-1},{side:1}];let walkWeight=0,sitWeight=0,coffee=0,lastX=actor.position.x,lastZ=actor.position.z;
  const update=(moving,dt,action,ground,seatHeight,surfaceAt)=>{
   const speed=dt>0?Math.hypot(actor.position.x-lastX,actor.position.z-lastZ)/dt:0;
   lastX=actor.position.x;lastZ=actor.position.z;
   const seated=action==='sit',k=1-Math.exp(-dt*13);
-  walkWeight=T.MathUtils.lerp(walkWeight,moving&&!seated?1:0,1-Math.exp(-dt*9));
-  sitWeight=T.MathUtils.lerp(sitWeight,seated?1:0,k);
-  pace=T.MathUtils.lerp(pace,T.MathUtils.clamp(speed/1.5,.36,2.1),1-Math.exp(-dt*8));
-  walk.setEffectiveTimeScale(pace);
+  const dynamics=gait.advance(dt,speed,moving,seated);
+  walkWeight=T.MathUtils.lerp(walkWeight,moving&&!seated?1:0,1-Math.exp(-dt*7));
+  sitWeight=T.MathUtils.lerp(sitWeight,seated?1:0,1-Math.exp(-dt*5.7));
+  walk.setEffectiveTimeScale(0);walk.time=dynamics.phase*walk.getClip().duration;
   idle.setEffectiveWeight((1-walkWeight)*(1-sitWeight));walk.setEffectiveWeight(walkWeight*(1-sitWeight));sit.setEffectiveWeight(sitWeight);
-  mixer.update(dt);coffee=T.MathUtils.lerp(coffee,action==='coffee'?1:0,k);
+  mixer.update(dt);gait.apply(walkWeight,sitWeight);coffee=T.MathUtils.lerp(coffee,action==='coffee'?1:0,1-Math.exp(-dt*5.5));
   // Fit the seated leg angle to each model's actual leg length and to sofa/chair height.
   if(sitWeight>.002){const angle=(sitCorrection+Math.max(0,seatHeight-.59)*2.5)*sitWeight;for(const [thigh,shin] of legBones){thigh?.quaternion.multiply(adjust.setFromAxisAngle(localX,angle));shin?.quaternion.multiply(adjust.setFromAxisAngle(localX,-angle));}}
   actor.updateMatrixWorld(true);
-  if(forearm&&coffee>.001){actor.getWorldQuaternion(actorOrientation);forearm.getWorldQuaternion(orientation);worldAxis.set(1,0,0).applyQuaternion(actorOrientation);boneAxis.copy(worldAxis).applyQuaternion(orientation.invert());forearm.quaternion.multiply(coffeeRot.setFromAxisAngle(boneAxis,-1.05*coffee));actor.updateMatrixWorld(true);}
+  gait.sip(coffee);
   relative.multiplyMatrices(inverse.copy(actor.matrixWorld).invert(),body.matrixWorld);
   const sin=Math.sin(actor.rotation.y),cos=Math.cos(actor.rotation.y);let targetY=-Infinity;
   for(let side=0;side<2;side++){
