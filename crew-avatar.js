@@ -8,8 +8,15 @@ const heights={sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.0
 const cache=new Map();
 function load(id){
  if(!cache.has(id)){
-  const url=new URL(`./assets/crew/${models[id]}-rigged.glb?v=90`,import.meta.url);
-  cache.set(id,new GLTFLoader().loadAsync(url.href).catch(e=>{cache.delete(id);throw e;}));
+  const legacy=new URL(`./assets/crew/${models[id]}-rigged.glb?v=90`,import.meta.url);
+  const url=id==='elisabetta'?new URL('./assets/crew/eli-face-v93.glb',import.meta.url):legacy;
+  const loader=new GLTFLoader();
+  // Preserve gameplay if the new asset ever fails to download; the previous Eli is retained.
+  const loading=loader.loadAsync(url.href).catch(error=>{
+   if(id==='elisabetta'){console.warn('Elisabetta: retrying previous asset',error);return loader.loadAsync(legacy.href);}
+   throw error;
+  });
+  cache.set(id,loading.catch(e=>{cache.delete(id);throw e;}));
  }
  return cache.get(id);
 }
@@ -21,8 +28,14 @@ export async function attachCrew(T,actor){
  if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(heights[id]);
  const meshes=[];
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;o.userData.aliceImported=true;o.material=refineAvatarMaterial(T,o,id);meshes.push(o)}});
- const body=meshes.find(o=>o.isSkinnedMesh);if(!body)throw Error('Missing crew skinned mesh: '+id);
+ // The approved reconstructed face is a second skinned primitive with an authored material.
+ // Applying the old skin/hair recoloring to its small bounding box would distort the approved face.
+ const rebuiltEli=id==='elisabetta'&&gltf.parser?.json?.asset?.generator?.includes('continuous facial retopology');
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;o.userData.aliceImported=true;
+  o.material=rebuiltEli?o.material.clone():refineAvatarMaterial(T,o,id);meshes.push(o);
+ }});
+ const body=meshes.filter(o=>o.isSkinnedMesh).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];
+ if(!body)throw Error('Missing crew skinned mesh: '+id);
  const clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
  if(!clips.Idle||!clips.Walk||!clips.Sit)throw Error('Incomplete crew animations: '+id);
  const mixer=new T.AnimationMixer(model),idle=mixer.clipAction(clips.Idle),walk=mixer.clipAction(softenWalkArms(T,clips.Walk,clips.Idle)),sit=mixer.clipAction(clips.Sit);
