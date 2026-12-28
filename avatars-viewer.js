@@ -169,7 +169,7 @@ try{
   const q=R.find(r=>r.id===id);if(!q)return;
   if(model)model.visible=false;if(!cache.has(id)){const a=makeDivaActor(id);a.position.y=-.024;cache.set(id,a)}model=cache.get(id);model.visible=true;selected=id;
   const current=model;
-  if(!current.userData.aliceModel){status.hidden=false;status.textContent='Caricamento avatar 3D…';const req=id==='alice'?import('./alice-avatar.js?v=89').then(m=>m.attachAlice(T,current)):import('./crew-avatar.js?v=89').then(m=>m.attachCrew(T,current));req.then(()=>{if(current.userData.aliceModel){current.userData.aliceModel.update(false,.016,'',0,.59,()=>0);if(model===current){status.hidden=true;refresh();}}}).catch(e=>{if(model===current){status.hidden=false;status.textContent='Avatar non caricato. Riprova selezionandolo di nuovo.'}console.error(e)})}else status.hidden=true;
+  if(!current.userData.aliceModel){status.hidden=false;status.textContent='Caricamento avatar 3D…';const req=id==='alice'?import('./alice-avatar.js?v=90').then(m=>m.attachAlice(T,current)):import('./crew-avatar.js?v=90').then(m=>m.attachCrew(T,current));req.then(()=>{if(current.userData.aliceModel){current.userData.aliceModel.update(false,.016,'',0,.59,()=>0);if(model===current){status.hidden=true;refresh();}}}).catch(e=>{if(model===current){status.hidden=false;status.textContent='Avatar non caricato. Riprova selezionandolo di nuovo.'}console.error(e)})}else status.hidden=true;
   $('name').textContent=q.name;$('tag').textContent=q.tag;
   for(const button of $('choices').querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.id===id));
   fit();

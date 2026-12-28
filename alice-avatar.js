@@ -1,6 +1,7 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=89';
+import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 const url=new URL('./assets/alice-rodin-rigged.glb',import.meta.url);
 let source;
 const load=()=>source??=new GLTFLoader().loadAsync(url.href).catch(e=>{source=null;throw e;});
@@ -18,26 +19,29 @@ export async function attachAlice(T,actor){
  idle.play();walk.play();sit.play();idle.setEffectiveWeight(1);walk.setEffectiveWeight(0);sit.setEffectiveWeight(0);
  actor.add(model);mixer.update(0);actor.updateMatrixWorld(true);
  const gait=createNaturalGait(T,actor,model,body,actor.userData.role||'alice');
+ const sitting=createSeatedController(T,actor,model,body,actor.userData.role||'alice');
+ const basePose=createPoseCache(body);
  const positions=body.geometry.attributes.position,feet=[[],[]];
  // Sample both sole meshes separately, retaining the actual rigged foot locations.
  for(let i=0;i<positions.count;i++)if(positions.getY(i)<.067)feet[positions.getX(i)<0?0:1].push(i);
  const samples=feet.map(indices=>indices.filter((_,i)=>i%Math.max(1,Math.floor(indices.length/160))===0));
  const v=new T.Vector3(),relative=new T.Matrix4(),inverse=new T.Matrix4(),worldAxis=new T.Vector3(),boneAxis=new T.Vector3(),orientation=new T.Quaternion(),actorOrientation=new T.Quaternion(),coffeeRot=new T.Quaternion();const forearm=body.skeleton.getBoneByName('forearm.R');const contacts=[{side:-1},{side:1}];
  let walkWeight=0,sitWeight=0,coffee=0,lastX=actor.position.x,lastZ=actor.position.z;
- const update=(moving,dt,action,ground,seatHeight,surfaceAt)=>{
+ const update=(moving,dt,action,ground,seatHeight,surfaceAt,seatInfo)=>{
    const speed=dt>0?Math.hypot(actor.position.x-lastX,actor.position.z-lastZ)/dt:0;
    lastX=actor.position.x;lastZ=actor.position.z;
    const seated=action==='sit',k=1-Math.exp(-dt*13);
    const dynamics=gait.advance(dt,speed,moving,seated);
   walkWeight=T.MathUtils.lerp(walkWeight,moving&&!seated?1:0,1-Math.exp(-dt*7));
-   sitWeight=T.MathUtils.lerp(sitWeight,seated?1:0,1-Math.exp(-dt*5.7));
+   sitWeight=sitting.advance(dt,seated);
    walk.setEffectiveTimeScale(0);walk.time=dynamics.phase*walk.getClip().duration;
-   idle.setEffectiveWeight((1-walkWeight)*(1-sitWeight));
-   walk.setEffectiveWeight(walkWeight*(1-sitWeight));sit.setEffectiveWeight(sitWeight);
-   mixer.update(dt);gait.apply(walkWeight,sitWeight);
+   idle.setEffectiveWeight(1-walkWeight*(1-sitWeight));
+   walk.setEffectiveWeight(walkWeight*(1-sitWeight));sit.setEffectiveWeight(0);
+   basePose.restore();mixer.update(dt);basePose.capture();gait.apply(walkWeight,sitWeight);
    coffee=T.MathUtils.lerp(coffee,action==='coffee'?1:0,1-Math.exp(-dt*5.5));
    actor.updateMatrixWorld(true);
    gait.sip(coffee);
+  const seatedPose=sitting.apply(sitWeight,ground,seatHeight,surfaceAt,seatInfo,seated);
    relative.multiplyMatrices(inverse.copy(actor.matrixWorld).invert(),body.matrixWorld);
    const sin=Math.sin(actor.rotation.y),cos=Math.cos(actor.rotation.y);let targetY=-Infinity;
    for(let side=0;side<2;side++){
@@ -51,7 +55,7 @@ export async function attachAlice(T,actor){
     if(Number.isFinite(f.y))targetY=Math.max(targetY,f.ground-f.y);
    }
    const groundY=Number.isFinite(targetY)?targetY:ground;
-   actor.position.y=T.MathUtils.lerp(groundY+.001,seatHeight-.67,sitWeight);
+   if(!seatedPose)actor.position.y=groundY+.001;
    for(const f of contacts)f.lift=Number.isFinite(f.y)?Math.max(0,f.y+actor.position.y-f.ground):0;
 
  };

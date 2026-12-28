@@ -1,13 +1,14 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=89';
+import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 // Only the approved six models are attached here; Alice keeps her existing Rodin rig.
 const models={sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
 const heights={sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
 const cache=new Map();
 function load(id){
  if(!cache.has(id)){
-  const url=new URL(`./assets/crew/${models[id]}-rigged.glb?v=89`,import.meta.url);
+  const url=new URL(`./assets/crew/${models[id]}-rigged.glb?v=90`,import.meta.url);
   cache.set(id,new GLTFLoader().loadAsync(url.href).catch(e=>{cache.delete(id);throw e;}));
  }
  return cache.get(id);
@@ -32,6 +33,8 @@ export async function attachCrew(T,actor){
  if(samples.some(a=>!a.length))throw Error('Missing foot geometry: '+id);
  actor.add(model);mixer.update(0);actor.updateMatrixWorld(true);
  const gait=createNaturalGait(T,actor,model,body,actor.userData.role||'alice');
+ const sitting=createSeatedController(T,actor,model,body,actor.userData.role||'alice');
+ const basePose=createPoseCache(body);
  const v=new T.Vector3(),relative=new T.Matrix4(),inverse=new T.Matrix4(),worldAxis=new T.Vector3(),boneAxis=new T.Vector3(),orientation=new T.Quaternion(),actorOrientation=new T.Quaternion(),coffeeRot=new T.Quaternion();
  const forearm=body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='forearmr');
  const pelvis=body.skeleton.bones.find(b=>b.name.toLowerCase()==='pelvis');
@@ -40,20 +43,19 @@ export async function attachCrew(T,actor){
  const sitCorrection={annalisa:.31,elisabetta:.16,federica:.15,lou:.19,michela:.325,sofia:.125}[id];
  const adjust=new T.Quaternion(),localX=new T.Vector3(1,0,0);
  const contacts=[{side:-1},{side:1}];let walkWeight=0,sitWeight=0,coffee=0,lastX=actor.position.x,lastZ=actor.position.z;
- const update=(moving,dt,action,ground,seatHeight,surfaceAt)=>{
+ const update=(moving,dt,action,ground,seatHeight,surfaceAt,seatInfo)=>{
   const speed=dt>0?Math.hypot(actor.position.x-lastX,actor.position.z-lastZ)/dt:0;
   lastX=actor.position.x;lastZ=actor.position.z;
   const seated=action==='sit',k=1-Math.exp(-dt*13);
   const dynamics=gait.advance(dt,speed,moving,seated);
   walkWeight=T.MathUtils.lerp(walkWeight,moving&&!seated?1:0,1-Math.exp(-dt*7));
-  sitWeight=T.MathUtils.lerp(sitWeight,seated?1:0,1-Math.exp(-dt*5.7));
+  sitWeight=sitting.advance(dt,seated);
   walk.setEffectiveTimeScale(0);walk.time=dynamics.phase*walk.getClip().duration;
-  idle.setEffectiveWeight((1-walkWeight)*(1-sitWeight));walk.setEffectiveWeight(walkWeight*(1-sitWeight));sit.setEffectiveWeight(sitWeight);
-  mixer.update(dt);gait.apply(walkWeight,sitWeight);coffee=T.MathUtils.lerp(coffee,action==='coffee'?1:0,1-Math.exp(-dt*5.5));
-  // Fit the seated leg angle to each model's actual leg length and to sofa/chair height.
-  if(sitWeight>.002){const angle=(sitCorrection+Math.max(0,seatHeight-.59)*2.5)*sitWeight;for(const [thigh,shin] of legBones){thigh?.quaternion.multiply(adjust.setFromAxisAngle(localX,angle));shin?.quaternion.multiply(adjust.setFromAxisAngle(localX,-angle));}}
+  idle.setEffectiveWeight(1-walkWeight*(1-sitWeight));walk.setEffectiveWeight(walkWeight*(1-sitWeight));sit.setEffectiveWeight(0);
+  basePose.restore();mixer.update(dt);basePose.capture();gait.apply(walkWeight,sitWeight);coffee=T.MathUtils.lerp(coffee,action==='coffee'?1:0,1-Math.exp(-dt*5.5));
   actor.updateMatrixWorld(true);
   gait.sip(coffee);
+  const seatedPose=sitting.apply(sitWeight,ground,seatHeight,surfaceAt,seatInfo,seated);
   relative.multiplyMatrices(inverse.copy(actor.matrixWorld).invert(),body.matrixWorld);
   const sin=Math.sin(actor.rotation.y),cos=Math.cos(actor.rotation.y);let targetY=-Infinity;
   for(let side=0;side<2;side++){
@@ -65,7 +67,7 @@ export async function attachCrew(T,actor){
    if(Number.isFinite(f.y))targetY=Math.max(targetY,f.ground-f.y);
   }
   const groundY=Number.isFinite(targetY)?targetY:ground;
-  actor.position.y=T.MathUtils.lerp(groundY+.001,seatHeight+.075-hipHeight,sitWeight);
+  if(!seatedPose)actor.position.y=groundY+.001;
   for(const f of contacts)f.lift=Number.isFinite(f.y)?Math.max(0,f.y+actor.position.y-f.ground):0;
  };
  // Respect the original actor interface, camera fade, contact shadows and multiplayer.
