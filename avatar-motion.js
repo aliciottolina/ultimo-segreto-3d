@@ -38,7 +38,8 @@ export function softenWalkArms(T,walkClip,idleClip){
 // Preserve the original UV atlas and identity. Soften the physically based
 // response only where it matters: the warm skin tones in the head region.
 // This avoids waxy highlights and strong normal-map artifacts in close-ups.
-export function refineAvatarMaterial(T,mesh){
+export function refineAvatarMaterial(T,mesh,role=''){
+ const lou=role==='lou';
  const material=mesh.material.clone();
  mesh.geometry.computeBoundingBox();
  const bounds=mesh.geometry.boundingBox,height=Math.max(.001,bounds.max.y-bounds.min.y);
@@ -51,23 +52,28 @@ export function refineAvatarMaterial(T,mesh){
  material.onBeforeCompile=shader=>{
   shader.uniforms.avatarHeadBase={value:bounds.min.y};
   shader.uniforms.avatarHeight={value:height};
-  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform float avatarHeadBase; uniform float avatarHeight; varying float vAvatarHead;')
-   .replace('#include <begin_vertex>','#include <begin_vertex>\nvAvatarHead = smoothstep(0.70,0.83,(position.y-avatarHeadBase)/avatarHeight);');
-  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vAvatarHead;')
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform float avatarHeadBase; uniform float avatarHeight; varying float vAvatarHead;'+(lou?'\nvarying float vLouFace;':''))
+   .replace('#include <begin_vertex>','#include <begin_vertex>\nvAvatarHead = smoothstep(0.70,0.83,(position.y-avatarHeadBase)/avatarHeight);'+(lou?'\nvLouFace = smoothstep(0.765,0.825,(position.y-avatarHeadBase)/avatarHeight)*smoothstep(-0.035,0.075,position.z);':''));
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vAvatarHead;'+(lou?'\nvarying float vLouFace;':''))
    .replace('#include <map_fragment>',`#include <map_fragment>
     // The mask excludes black eyelashes, pupils, brows, dark hair and glasses.
     vec3 faceColor=diffuseColor.rgb;
     float warm=smoothstep(.018,.11,faceColor.r-faceColor.g)*smoothstep(.005,.075,faceColor.g-faceColor.b);
     float skin=vAvatarHead*warm*smoothstep(.12,.38,faceColor.r);
-   `)
+   `+(lou?`
+    // Lou's source complexion is warm, but the general portrait fill washed
+    // out her cheeks and forehead. Apply a soft, localized warm skin grade.
+    float louTone=vLouFace*warm*smoothstep(.13,.36,faceColor.r);
+    diffuseColor.rgb=mix(faceColor,faceColor*vec3(.74,.62,.55),louTone);
+   `:''))
    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,max(roughnessFactor,.76),skin);')
    .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor*=1.0-.95*skin;')
-   .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,.62*skin));')
+   .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,'+(lou?'(.62*skin-.36*louTone)':' .62*skin')+'));')
    .replace('#include <opaque_fragment>',`// Small neutral portrait fill; does not illuminate the office or flatten the eyes.
-    outgoingLight += diffuseColor.rgb * (.055 + .18*vAvatarHead + .12*skin);
+    outgoingLight += diffuseColor.rgb * (.055 + .18*vAvatarHead + .12*skin${lou?' - louTone*(.18*vAvatarHead+.12*skin)':''});
     #include <opaque_fragment>`);
  };
- material.customProgramCacheKey=()=> 'diva-face-soft-v89';
+ material.customProgramCacheKey=()=> lou?'diva-lou-face-warm-v91':'diva-face-soft-v89';
  return material;
 }
 
