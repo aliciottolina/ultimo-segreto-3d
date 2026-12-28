@@ -39,7 +39,7 @@ export function softenWalkArms(T,walkClip,idleClip){
 // response only where it matters: the warm skin tones in the head region.
 // This avoids waxy highlights and strong normal-map artifacts in close-ups.
 export function refineAvatarMaterial(T,mesh,role=''){
- const lou=role==='lou';
+ const lou=role==='lou',eli=role==='elisabetta',portrait=lou||eli;
  const material=mesh.material.clone();
  mesh.geometry.computeBoundingBox();
  const bounds=mesh.geometry.boundingBox,height=Math.max(.001,bounds.max.y-bounds.min.y);
@@ -52,28 +52,37 @@ export function refineAvatarMaterial(T,mesh,role=''){
  material.onBeforeCompile=shader=>{
   shader.uniforms.avatarHeadBase={value:bounds.min.y};
   shader.uniforms.avatarHeight={value:height};
-  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform float avatarHeadBase; uniform float avatarHeight; varying float vAvatarHead;'+(lou?'\nvarying float vLouFace;':''))
-   .replace('#include <begin_vertex>','#include <begin_vertex>\nvAvatarHead = smoothstep(0.70,0.83,(position.y-avatarHeadBase)/avatarHeight);'+(lou?'\nvLouFace = smoothstep(0.765,0.825,(position.y-avatarHeadBase)/avatarHeight)*smoothstep(-0.035,0.075,position.z);':''));
-  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vAvatarHead;'+(lou?'\nvarying float vLouFace;':''))
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nuniform float avatarHeadBase; uniform float avatarHeight; varying float vAvatarHead;'+(portrait?'\nvarying float vPersonalFace;':'')+(eli?'\nvarying float vEliHairRegion;':''))
+   .replace('#include <begin_vertex>','#include <begin_vertex>\nvAvatarHead = smoothstep(0.70,0.83,(position.y-avatarHeadBase)/avatarHeight);'+(portrait?'\nvPersonalFace = smoothstep(0.765,0.825,(position.y-avatarHeadBase)/avatarHeight)*smoothstep(-0.035,0.075,position.z);':'')+(eli?'\nfloat eliY=(position.y-avatarHeadBase)/avatarHeight;\nfloat eliBack=smoothstep(.565,.605,eliY)*(1.0-smoothstep(-.075,-.025,position.z));\nfloat eliSide=smoothstep(.105,.145,abs(position.x))*smoothstep(.66,.765,eliY);\nvEliHairRegion=max(max(eliBack,eliSide),smoothstep(.855,.92,eliY));':''));
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vAvatarHead;'+(portrait?'\nvarying float vPersonalFace;':'')+(eli?'\nvarying float vEliHairRegion;':''))
    .replace('#include <map_fragment>',`#include <map_fragment>
     // The mask excludes black eyelashes, pupils, brows, dark hair and glasses.
     vec3 faceColor=diffuseColor.rgb;
     float warm=smoothstep(.018,.11,faceColor.r-faceColor.g)*smoothstep(.005,.075,faceColor.g-faceColor.b);
     float skin=vAvatarHead*warm*smoothstep(.12,.38,faceColor.r);
-   `+(lou?`
-    // Lou's source complexion is warm, but the general portrait fill washed
-    // out her cheeks and forehead. Apply a soft, localized warm skin grade.
-    float louTone=vLouFace*warm*smoothstep(.13,.36,faceColor.r);
-    diffuseColor.rgb=mix(faceColor,faceColor*vec3(.74,.62,.55),louTone);
+   `+(eli?`
+    // The original atlas has warm brown strands, skin, burgundy fabric and
+    // pink headphones in one mesh. Combine rest-position and color masks
+    // so only the hair, including the long rear section, becomes dark brown.
+    float eliHair=vEliHairRegion*
+     smoothstep(.004,.028,faceColor.g-faceColor.b)*
+     smoothstep(.13,.32,faceColor.g/(faceColor.r+.0001))*
+     (1.0-smoothstep(.57,.75,faceColor.r))*
+     smoothstep(.025,.075,faceColor.r);
+   `:'')+(portrait?`
+    float portraitTone=vPersonalFace*warm*smoothstep(.13,.36,faceColor.r)${eli?'*(1.0-eliHair)':''};
+    diffuseColor.rgb=mix(faceColor,faceColor*vec3(${lou?'.74,.62,.55':'.80,.69,.62'}),portraitTone);
+   `:'')+(eli?`
+    diffuseColor.rgb=mix(diffuseColor.rgb,faceColor*vec3(.19,.16,.15),eliHair);
    `:''))
-   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,max(roughnessFactor,.76),skin);')
-   .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor*=1.0-.95*skin;')
-   .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,'+(lou?'(.62*skin-.36*louTone)':' .62*skin')+'));')
+   .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,max(roughnessFactor,.76),skin);'+(eli?'\nroughnessFactor=mix(roughnessFactor,max(roughnessFactor,.79),eliHair);':''))
+   .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor*=1.0-.95*skin;'+(eli?'\nmetalnessFactor*=1.0-.85*eliHair;':''))
+   .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,'+(portrait?'max(0.0,.62*skin-.36*portraitTone'+(eli?'-.50*eliHair':'')+')':' .62*skin')+'));')
    .replace('#include <opaque_fragment>',`// Small neutral portrait fill; does not illuminate the office or flatten the eyes.
-    outgoingLight += diffuseColor.rgb * (.055 + .18*vAvatarHead + .12*skin${lou?' - louTone*(.18*vAvatarHead+.12*skin)':''});
+    outgoingLight += diffuseColor.rgb * max(.025,.055 + .18*vAvatarHead + .12*skin${portrait?' - portraitTone*(.18*vAvatarHead+.12*skin)':''}${eli?' - eliHair*(.18*vAvatarHead+.12*skin+.025)':''});
     #include <opaque_fragment>`);
  };
- material.customProgramCacheKey=()=> lou?'diva-lou-face-warm-v91':'diva-face-soft-v89';
+ material.customProgramCacheKey=()=> eli?'diva-eli-face-dark-hair-v92':lou?'diva-lou-face-warm-v91':'diva-face-soft-v89';
  return material;
 }
 
