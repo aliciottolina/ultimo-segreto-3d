@@ -1,6 +1,6 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=92';
+import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=93';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 // Only the approved six models are attached here; Alice keeps her existing Rodin rig.
 const models={sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
@@ -21,7 +21,9 @@ export async function attachCrew(T,actor){
  if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(heights[id]);
  const meshes=[];
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;o.userData.aliceImported=true;o.material=refineAvatarMaterial(T,o,id);meshes.push(o)}});
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=true;
+ if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
+ o.userData.aliceImported=true;o.material=refineAvatarMaterial(T,o,id);meshes.push(o)}});
  const body=meshes.find(o=>o.isSkinnedMesh);if(!body)throw Error('Missing crew skinned mesh: '+id);
  const clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
  if(!clips.Idle||!clips.Walk||!clips.Sit)throw Error('Incomplete crew animations: '+id);
@@ -29,7 +31,7 @@ export async function attachCrew(T,actor){
  idle.play();walk.play();sit.play();idle.setEffectiveWeight(1);walk.setEffectiveWeight(0);sit.setEffectiveWeight(0);
  const pos=body.geometry.attributes.position,feet=[[],[]];
  for(let i=0;i<pos.count;i++)if(pos.getY(i)<.10)feet[pos.getX(i)<0?0:1].push(i);
- const samples=feet.map(indices=>indices.filter((_,i)=>i%Math.max(1,Math.floor(indices.length/160))===0));
+ const samples=feet.map(indices=>indices.filter((_,i)=>i%Math.max(1,Math.ceil(indices.length/80))===0));
  if(samples.some(a=>!a.length))throw Error('Missing foot geometry: '+id);
  actor.add(model);mixer.update(0);actor.updateMatrixWorld(true);
  const gait=createNaturalGait(T,actor,model,body,actor.userData.role||'alice');
@@ -43,6 +45,7 @@ export async function attachCrew(T,actor){
  const sitCorrection={annalisa:.31,elisabetta:.16,federica:.15,lou:.19,michela:.325,sofia:.125}[id];
  const adjust=new T.Quaternion(),localX=new T.Vector3(1,0,0);
  const contacts=[{side:-1},{side:1}];let walkWeight=0,sitWeight=0,coffee=0,lastX=actor.position.x,lastZ=actor.position.z;
+ const footPoints=samples.map(indices=>new Float32Array(indices.length*3));
  const update=(moving,dt,action,ground,seatHeight,surfaceAt,seatInfo)=>{
   const speed=dt>0?Math.hypot(actor.position.x-lastX,actor.position.z-lastZ)/dt:0;
   lastX=actor.position.x;lastZ=actor.position.z;
@@ -59,9 +62,9 @@ export async function attachCrew(T,actor){
   relative.multiplyMatrices(inverse.copy(actor.matrixWorld).invert(),body.matrixWorld);
   const sin=Math.sin(actor.rotation.y),cos=Math.cos(actor.rotation.y);let targetY=-Infinity;
   for(let side=0;side<2;side++){
-   const f=contacts[side],points=[];f.y=Infinity;
-   for(const i of samples[side]){v.fromBufferAttribute(pos,i);body.applyBoneTransform(i,v);v.applyMatrix4(relative);f.y=Math.min(f.y,v.y);points.push([v.x,v.y,v.z]);}
-   let x=0,z=0,count=0;for(const p of points)if(p[1]<=f.y+.035){x+=p[0];z+=p[2];count++;}
+   const f=contacts[side],points=footPoints[side];f.y=Infinity;let k=0;
+   for(const i of samples[side]){v.fromBufferAttribute(pos,i);body.applyBoneTransform(i,v);v.applyMatrix4(relative);f.y=Math.min(f.y,v.y);points[k++]=v.x;points[k++]=v.y;points[k++]=v.z;}
+   let x=0,z=0,count=0;for(let i=0;i<points.length;i+=3)if(points[i+1]<=f.y+.035){x+=points[i];z+=points[i+2];count++;}
    f.x=count?x/count:f.side*.12;f.forward=count?z/count-.06:0;
    f.ground=surfaceAt?surfaceAt(actor.position.x+f.x*cos+(f.forward+.06)*sin,actor.position.z-f.x*sin+(f.forward+.06)*cos):ground;
    if(Number.isFinite(f.y))targetY=Math.max(targetY,f.ground-f.y);
@@ -71,9 +74,14 @@ export async function attachCrew(T,actor){
   for(const f of contacts)f.lift=Number.isFinite(f.y)?Math.max(0,f.y+actor.position.y-f.ground):0;
  };
  // Respect the original actor interface, camera fade, contact shadows and multiplayer.
- for(const o of originals)o.visible=false;
+ for(const o of originals){o.visible=false;o.removeFromParent();}
  for(const l of actor.userData.limbs??[])if(l.contact)l.contact.visible=false;
- actor.userData.aliceModel={update,view:()=>{},meshes,contacts};
+ actor.userData.detachedFallback=originals;
+ actor.userData.aliceModel={update,view:()=>{},meshes,contacts,dispose(){
+  mixer.stopAllAction();mixer.uncacheRoot(model);
+  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
+  for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();
+ }};
  actor.userData.crewRigged=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;
  update(false,0,'',0,.59,()=>0);
 }
