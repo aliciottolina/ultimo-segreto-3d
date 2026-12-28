@@ -9,15 +9,16 @@ const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
 let graphicsLost=false,lowGraphics=false;
 const mobileRender=(matchMedia('(pointer:coarse)').matches||(globalThis.navigator?.maxTouchPoints||0)>0)&&Math.min(innerWidth,innerHeight)<900;
-const mobilePixels=()=>Math.min(devicePixelRatio,1.65,Math.sqrt(1500000/(innerWidth*innerHeight)));
-const mobileFloor=()=>Math.min(devicePixelRatio,1.0);
+const pixelCap=()=>Math.min(devicePixelRatio||1,mobileRender?1.12:1.35,Math.sqrt((mobileRender?950000:1500000)/Math.max(1,innerWidth*innerHeight)));
+const pixelFloor=()=>Math.min(pixelCap(),mobileRender?.62:.70,Math.sqrt(600000/Math.max(1,innerWidth*innerHeight)));
+
 function graphicsMessage(message){
  const panel=$('graphicsError');if(!panel)return;
  $('graphicsMessage').textContent=message;panel.hidden=!message;
 }
 function createRenderer(){
  const safe=new URLSearchParams(globalThis.location?.search||'').get('safe3d')==='1';
- const normal={antialias:true,powerPreference:'high-performance'};
+ const normal={antialias:!mobileRender,powerPreference:'high-performance'};
  const light={antialias:false,powerPreference:'default'};
  const low={antialias:false,powerPreference:'low-power'};
  const choices=safe?[low,light,normal]:[normal,light,low];
@@ -44,14 +45,16 @@ function createRenderer(){
 }
 const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,125),r=createRenderer();
 const depthLighting=makeDepthLighting(T,r,!lowGraphics&&!mobileRender);
-let renderRatio=Math.min(devicePixelRatio,lowGraphics?.9:mobileRender?Math.min(1.45,mobilePixels()):1.5),frameAverage=1/60,qualityCount=0,qualityTime=0,lastShadow=-Infinity;
-r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;if(mobileRender||lowGraphics){r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;}r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=mobileRender?1.04:.98;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
+let performanceTier=lowGraphics?0:1,renderRatio=Math.min(pixelCap(),lowGraphics?.75:mobileRender?.90:1.15),frameAverage=1/60,qualityCount=0,qualityTime=0,lastShadow=-Infinity,fastWindows=0,lastQualityChange=0;
+let movingNow=false,lastFrameDraw=-Infinity,shadowDirty=true,renderFailures=0;
+
+r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=mobileRender?1.04:.98;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
 r.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();graphicsLost=true;graphicsMessage('La grafica 3D si è interrotta. Sto aspettando il ripristino…');});
-r.domElement.addEventListener('webglcontextrestored',()=>{graphicsLost=false;graphicsMessage('');});
+r.domElement.addEventListener('webglcontextrestored',()=>{graphicsLost=false;performanceTier=0;renderRatio=pixelFloor();r.setPixelRatio(renderRatio);r.shadowMap.needsUpdate=true;shadowDirty=true;lastFrameDraw=-Infinity;renderFailures=0;graphicsMessage('');});
 
 // Warm cinematic key, neutral daylight fill and softer contact shading.
 s.add(new T.HemisphereLight(0xf1f1ea,0xa99b86,.76));
-const sun=new T.DirectionalLight(0xffe6c6,1.88);sun.position.set(-9,12,-6);sun.castShadow=true;const shadowSize=lowGraphics?512:mobileRender?1024:1536;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.normalBias=.008;sun.shadow.bias=-.00006;sun.shadow.radius=3.6;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
+const sun=new T.DirectionalLight(0xffe6c6,1.88);sun.position.set(-9,12,-6);sun.castShadow=true;const shadowSize=lowGraphics?384:mobileRender?512:1024;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.normalBias=.008;sun.shadow.bias=-.00006;sun.shadow.radius=3.6;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
 const windowFill=new T.DirectionalLight(0xcce3ff,.55);windowFill.position.set(-12,6,-7);s.add(windowFill);
 const softFill=new T.DirectionalLight(0xffdbb9,.20);softFill.position.set(6,5,-4);s.add(softFill);
 // Three reusable local luminaires: warm pools under the ceiling and by the seating.
@@ -431,7 +434,7 @@ function passAt(x,z){
 }
 // A doorway is an actual 3D opening. Its adjoining room is drawn in the
 // same scene and depth buffer, with material clipping at the jambs.
-const doorwayPreviews=new Set(),doorY=new T.Vector3(0,1,0);
+const doorwayPreviews=new Set(),doorY=new T.Vector3(0,1,0);const visiblePortals=new Set();
 function makePortal(d,g){
  doorPortals.set(d.id,{d,frame:g,preview:null,planes:Array.from({length:5},()=>new T.Plane()),pairs:[]});
 }
@@ -439,13 +442,13 @@ function buildDoorwayPreview(p,from){
  const tr=doorTransform(from,p.d),dest=ensureRoom(p.d.to),root=new T.Group(),mats=new Map();
  root.rotation.y=-tr.angle;
  root.position.copy(doorCenter(p.d)).sub(doorCenter(tr.back).applyAxisAngle(doorY,-tr.angle));
- root.visible=false;s.add(root);p.preview=root;p.destination=dest;p.returnSide=tr.back.side;doorwayPreviews.add(p);
+ root.visible=false;p.preview=root;p.destination=dest;p.returnSide=tr.back.side;doorwayPreviews.add(p);
  const n=doorOut(p.d),right=new T.Vector3(n.z,0,-n.x),center=doorCenter(p.d);
  const activeHalf=ROOM_SIZES[from][Math.abs(n.x)>.5?1:0]/2;
  const backNormal=doorOut(tr.back),priorHalf=ROOM_SIZES[p.d.to][Math.abs(backNormal.x)>.5?1:0]/2;
  const activeMid=-center.dot(right),priorMid=root.position.clone().sub(center).dot(right);
  const activeMin=activeMid-activeHalf,activeMax=activeMid+activeHalf,priorMin=priorMid-priorHalf,priorMax=priorMid+priorHalf;
- const returns=new T.Group();returns.position.copy(center);returns.rotation.y=doorYaw(p.d);returns.visible=false;s.add(returns);p.returns=returns;
+ const returns=new T.Group();returns.position.copy(center);returns.rotation.y=doorYaw(p.d);returns.visible=false;p.returns=returns;
  const wallH=ROOM_SIZES[from][2];
  // The cutaway is limited to the overlap between the real rooms. Outside
  // that footprint the shared wall remains solid, closing lateral voids.
@@ -491,12 +494,15 @@ function restoreRoom(state){
 function ensureRoom(to){
  if(roomCache.has(to))return roomCache.get(to);
  const from=zone,old=captureRoom();zone=to;constructRoom();const state=captureRoom();roomCache.set(to,state);
- state.group.visible=false;zone=from;restoreRoom(old);if(from!=='room3'&&cityGroup)roomGroup.add(cityGroup);$('zone').textContent=OFFICE_ZONES[from];return state;
+ state.group.visible=false;s.remove(state.group);zone=from;restoreRoom(old);if(from!=='room3'&&cityGroup)roomGroup.add(cityGroup);$('zone').textContent=OFFICE_ZONES[from];return state;
 }
 function activateRoom(to){
  const old=captureRoom();if(roomCache.has(zone))roomCache.set(zone,old);
  const state=ensureRoom(to);
- old.group.visible=false;zone=to;restoreRoom(state);state.group.visible=true;
+ if(old.group!==state.group){old.group.visible=false;s.remove(old.group);}
+ zone=to;restoreRoom(state);state.group.visible=true;if(state.group.parent!==s)s.add(state.group);
+ for(const p of doorwayPreviews){if(p.preview?.parent===s)s.remove(p.preview);if(p.returns?.parent===s)s.remove(p.returns);p.preview.visible=false;p.external=false;}
+ shadowDirty=true;
  if(zone!=='room3'&&cityGroup)roomGroup.add(cityGroup);
  lightRoom(zone);r.shadowMap.needsUpdate=true;
  if(cityGroup)cityGroup.visible=zone!=='room3';
@@ -508,7 +514,7 @@ function cameraDoorway(){return null;}
 function renderPortals(dt=0){
  const view=new T.Vector3();c.getWorldDirection(view);
  const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
- for(const p of doorwayPreviews){p.preview.visible=false;if(p.returns)p.returns.visible=false;p.external=false;}
+ const visibleNow=new Set();
  const outside=cameraDoorway();
  for(const p of doorPortals.values()){
   if(!isDoorOpen(p.d)||rearCutaway&&cutawayState[p.d.side])continue;
@@ -518,7 +524,8 @@ function renderPortals(dt=0){
   const opening=new T.Box3().setFromCenterAndSize(center.clone().addScaledVector(doorY,STANDARD_DOOR.openingTop/2),new T.Vector3(Math.abs(n.x)>.5?.40:STANDARD_DOOR.width+.30,STANDARD_DOOR.openingTop+.35,Math.abs(n.z)>.5?.40:STANDARD_DOOR.width+.30));
   if(!external&&(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>(mobileRender?13:28)||!frustum.intersectsBox(opening)))continue;
   if(!p.preview)buildDoorwayPreview(p,zone);
-  p.external=external;p.returns.visible=external;
+  if(p.preview.parent!==s)s.add(p.preview);visibleNow.add(p);p.external=external;p.returns.visible=external;
+  if(external&&p.returns.parent!==s)s.add(p.returns);else if(!external&&p.returns.parent===s)s.remove(p.returns);
   const boundary=center.clone().addScaledVector(n,-.002);
   p.planes[0].setFromNormalAndCoplanarPoint(n,boundary);
   if(external){
@@ -533,14 +540,18 @@ function renderPortals(dt=0){
    for(let i=0;i<4;i++){const plane=p.planes[i+1];plane.setFromCoplanarPoints(c.position,corners[i],corners[(i+1)%4]);if(plane.distanceToPoint(mid)<0)plane.negate();}
   }
   // Update animation and transforms, with no secondary renderer or texture.
-  for(const npc of p.destination.ambientPeople)updateAmbientPerson(npc,dt);
-  for(const {src,o,force} of p.pairs){
+  p.elapsed=(p.elapsed||0)+dt;
+  if(p.elapsed>=(performanceTier===0?.12:.065)||!visiblePortals.has(p)){
+   for(const npc of p.destination.ambientPeople)updateAmbientPerson(npc,Math.min(p.elapsed,.15));p.elapsed=0;
+   for(const {src,o,force} of p.pairs){
    o.position.copy(src.position);o.quaternion.copy(src.quaternion);o.scale.copy(src.scale);
    o.visible=(force||src.visible)&&!(external&&src.userData.wall===p.returnSide);
-  }
+  }}
   // Keep the reciprocal door a single leaf, not two overlapping doors.
   p.preview.visible=true;
  }
+ for(const p of visiblePortals)if(!visibleNow.has(p)){p.preview.visible=false;p.external=false;s.remove(p.preview);if(p.returns)s.remove(p.returns);}
+ visiblePortals.clear();for(const p of visibleNow)visiblePortals.add(p);
 }
 
 function mainEntrance(){
@@ -575,8 +586,8 @@ function mirror(x,y,z,w,h,angle=0,wall='back'){
  const mesh=new T.Mesh(new T.PlaneGeometry(w,h),mat);mesh.position.z=.044;mesh.userData.mirrorTarget=rt;group.add(mesh);
  let last=-Infinity,lastPos=new T.Vector3(Infinity,Infinity,Infinity),lastRot=new T.Quaternion(),lastZoom=-1;
  mesh.onBeforeRender=(renderer,scene,cam)=>{
-  if(reflectionActive||cam!==c||(mobileRender?cameraZoom<=MIN_ZOOM:cameraZoom<DEFAULT_ZOOM))return;
-  const elapsed=performance.now()-last,moved=lastPos.distanceToSquared(cam.position)>.000025||lastRot.angleTo(cam.quaternion)>.003||Math.abs(lastZoom-cam.zoom)>.002;if(elapsed<(mobileRender?350:125)||(!moved&&elapsed<(mobileRender?700:250)))return;
+  if(reflectionActive||cam!==c||movingNow||performanceTier===0||modal||(mobileRender?cameraZoom<=MIN_ZOOM:cameraZoom<DEFAULT_ZOOM))return;
+  const elapsed=performance.now()-last,moved=lastPos.distanceToSquared(cam.position)>.000025||lastRot.angleTo(cam.quaternion)>.003||Math.abs(lastZoom-cam.zoom)>.002;if(elapsed<(mobileRender?850:500)||(!moved&&elapsed<1400))return;
   const p=new T.Vector3(),n=new T.Vector3(0,0,1),q=new T.Quaternion();mesh.getWorldPosition(p);mesh.getWorldQuaternion(q);n.applyQuaternion(q);
   const from=cam.position.clone().sub(p);if(from.dot(n)<=0)return;
   last=performance.now();lastPos.copy(cam.position);lastRot.copy(cam.quaternion);lastZoom=cam.zoom;const dir=new T.Vector3();cam.getWorldDirection(dir);virtual.copy(cam,false);virtual.position.copy(cam.position).addScaledVector(n,-2*from.dot(n));virtual.up.set(0,1,0).reflect(n);virtual.lookAt(virtual.position.clone().add(dir.reflect(n)));virtual.updateMatrixWorld(true);matrix.multiplyMatrices(virtual.projectionMatrix,virtual.matrixWorldInverse);
@@ -691,14 +702,25 @@ function updateAutomaticDoors(dt,positions=doorOccupants()){
  if(zone==='hall'&&conferenceDoor){
   conferenceAngle=angle;conferenceOpen=passable;
   for(const v of conferenceDoor)v.pivot.rotation.y=v.side*angle;
-  if(passable)obs=obs.filter(o=>o!==conferenceBlock);else if(!obs.includes(conferenceBlock))obs.push(conferenceBlock);
+  if(passable){const i=obs.indexOf(conferenceBlock);if(i!==-1)obs.splice(i,1)}else if(!obs.includes(conferenceBlock))obs.push(conferenceBlock);
  }else if(hall?.conferenceDoor){
   hall.conferenceAngle=angle;hall.conferenceOpen=passable;
   for(const v of hall.conferenceDoor)v.pivot.rotation.y=v.side*angle;
-  if(passable)hall.obs=hall.obs.filter(o=>o!==hall.conferenceBlock);else if(!hall.obs.includes(hall.conferenceBlock))hall.obs.push(hall.conferenceBlock);
+  if(passable){const i=hall.obs.indexOf(hall.conferenceBlock);if(i!==-1)hall.obs.splice(i,1)}else if(!hall.obs.includes(hall.conferenceBlock))hall.obs.push(hall.conferenceBlock);
  }
 }
 let ambientPeople=[];
+let roomWarmPending=false;
+function warmAdjacent(){
+ if(roomWarmPending||graphicsLost||document.hidden||movingNow||!roomCache.size)return;
+ const candidates=OFFICE_DOORS[zone].filter(d=>!roomCache.has(d.to));
+ if(!candidates.length)return;
+ const nearest=candidates.sort((d,e)=>Math.hypot(X(d.x)-a.position.x,Z(d.z)-a.position.z)-Math.hypot(X(e.x)-a.position.x,Z(e.z)-a.position.z))[0];
+ if(!modal&&Math.hypot(X(nearest.x)-a.position.x,Z(nearest.z)-a.position.z)>4.8)return;
+ const from=zone;roomWarmPending=true;
+ const run=()=>{roomWarmPending=false;if(zone!==from||graphicsLost||movingNow||document.hidden||roomCache.has(nearest.to))return;try{ensureRoom(nearest.to)}catch(e){console.warn('Room preload:',e)}};
+ if('requestIdleCallback' in window)requestIdleCallback(run,{timeout:850});else setTimeout(run,120);
+}
 function buildRoom(){
  if(!roomCache.size){s.remove(roomGroup);constructRoom();lightRoom(zone);roomCache.set(zone,captureRoom());}
  else activateRoom(zone);
@@ -887,7 +909,7 @@ function makeDivaActor(id){
  divaBatch(face);divaBatch(body);a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a;
 }
 
-function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(globalThis.location?.protocol?.startsWith('http')){if(id==='alice')import('./alice-avatar.js?v=90').then(m=>m.attachAlice(T,actor)).catch(e=>console.warn('Alice avatar: fallback',e));else import('./crew-avatar.js?v=93').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(globalThis.location?.protocol?.startsWith('http')){if(id==='alice')import('./alice-avatar.js?v=94').then(m=>m.attachAlice(T,actor)).catch(e=>console.warn('Alice avatar: fallback',e));else import('./crew-avatar.js?v=94').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
@@ -959,7 +981,16 @@ function addManager(id,x,z){
  return npc;
 }
 let a=makeActor(role);const remote=new Map();a.position.set(0,-.021,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
-function setRole(id){let old=a.position.clone(),rot=a.rotation.y;s.remove(a);role=id;a=makeActor(id);a.position.copy(old);a.rotation.y=rot;renderUI()}
+function releaseActor(actor){
+ if(!actor)return;actor.removeFromParent();actor.userData.aliceModel?.dispose?.();
+ // Dispose actor-owned resources; shared primitive geometries and textures are left intact.
+ const cachedGeo=new Set([...geometries.values(),sphere,shoeSoleGeo,contactGeometry,...divaShapeCache.values(),...divaSpheres]);
+ const cachedMat=new Set([...materials.values(),...divaPatternCache.values(),footShadowMaterial,contactMaterial]);
+ for(const root of [actor,...(actor.userData.detachedFallback||[])])root.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isMesh&&!o.userData.aliceImported){if(!cachedGeo.has(o.geometry))o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])if(!cachedMat.has(m))m.dispose();}});
+ actor.clear();
+}
+function setRole(id){if(id===role)return;let old=a.position.clone(),rot=a.rotation.y;releaseActor(a);role=id;a=makeActor(id);a.position.copy(old);a.rotation.y=rot;shadowDirty=true;renderUI()}
+
 // Feet are solved against the actual walking surface, not the avatar pivot.
 // The rug list is stored with each room, so it remains correct after a doorway transition.
 function groundAt(x,z,group=roomGroup){
@@ -1019,7 +1050,16 @@ function poseSeated(actor,seatHeight){
 }
 function seatProfile(q){const sofa=!!q&&/divano/i.test(q.name);return {height:.59,front:sofa?.50:.35,sofa};}
 function animateActor(actor,moving,dt,action=''){
- const d=actor.userData;const seat=action==='sit'?(actor===a&&seated?.seat||targets.filter(q=>q.type==='seat').sort((q,v)=>Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z)-Math.hypot(v.sx-actor.position.x,v.sz-actor.position.z))[0]):null;
+ const d=actor.userData;
+ if(d.lastRenderedModel!==d.aliceModel){d.lastRenderedModel=d.aliceModel;shadowDirty=true;}
+ // Local walking and seat transitions retain full update frequency; distant
+ // peers and idle poses do not need to resolve full IK every display refresh.
+ let interval=actor===a?(moving||action==='sit'&&seatTransfer?0:1/30):(moving?1/30:1/16);
+ if(performanceTier===0)interval=Math.max(interval,actor===a?1/30:1/20);
+ d.poseElapsed=(d.poseElapsed||0)+dt;if(d.previousPoseAction===action&&d.previousMoving===moving&&d.poseElapsed<interval)return;
+ dt=Math.min(.18,d.poseElapsed);d.poseElapsed=0;d.previousPoseAction=action;d.previousMoving=moving;
+ let seat=null;if(action==='sit'){if(actor===a&&seated?.seat)seat=seated.seat;else if(d.cachedSeatZone===zone&&d.cachedSeat)seat=d.cachedSeat;else{let best=Infinity;for(const q of targets)if(q.type==='seat'){const dist=Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z);if(dist<best){best=dist;seat=q}}d.cachedSeat=seat;d.cachedSeatZone=zone;}}else d.cachedSeat=null;
+
  if(d.aliceModel){const profile=seat?seatProfile(seat):undefined;d.aliceModel.update(moving,dt,action,groundAt(actor.position.x,actor.position.z),profile?.height??.59,groundAt,profile);for(const l of d.limbs){const f=d.aliceModel.contacts.find(f=>f.side===l.side);if(f)footContact(actor,l,f.forward,f.ground??footGround(actor,l.side,f.forward+.06),f.lift,f.x);}actorGroundShadow(actor);return;}const k=1-Math.exp(-dt*12);d.stride=T.MathUtils.lerp(d.stride,moving&&action!=='sit'?1:0,k);
  if(moving)d.phase+=dt*11.5;else if(d.stride<.015)d.stride=0;
  for(const l of d.limbs){l.foot.scale.y=1;const swing=-l.side*Math.cos(d.phase)*.24*d.stride;l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,action==='coffee'&&l.side===1?-1.25:-.025+swing,k);l.arm.rotation.z=T.MathUtils.lerp(l.arm.rotation.z,l.side*.055,k);if(l.elbow)l.elbow.rotation.x=T.MathUtils.lerp(l.elbow.rotation.x,-.12-.10*d.stride*(.5+.5*Math.cos(d.phase+l.side*.2)),k)}
@@ -1048,7 +1088,25 @@ function crossDoor(d){
  renderUI();sync();
 }
 function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
-function go(q){if(!q||pendingDoor)return;if(seated){stand();if(seatTransfer)seatTransfer.after=q;return;}if(seatTransfer){seatTransfer.after=q;return;}ready=false;if(distance(q)<1.15){if(q.type!=='walk')use(q);return}let step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5}),clear=i=>valid(p(i).x,p(i).z,true),start=cell(a.position.x,a.position.z),goal=cell(q.x,q.z);if(!clear(goal)){let best=Infinity;for(let i=0;i<N*M;i++)if(clear(i)){let v=p(i),d=Math.hypot(v.x-q.x,v.z-q.z);if(d<best){best=d;goal=i}}}let open=[start],came=new Map(),cost=new Map([[start,0]]),seen=new Set(),h=i=>Math.hypot(p(i).x-p(goal).x,p(i).z-p(goal).z);while(open.length){open.sort((a,b)=>cost.get(b)+h(b)-cost.get(a)-h(a));let i=open.pop();if(i===goal)break;if(seen.has(i))continue;seen.add(i);let ix=i%N,iz=Math.floor(i/N);for(let dx of [-1,0,1])for(let dz of [-1,0,1]){if(!dx&&!dz)continue;let nx=ix+dx,nz=iz+dz,j=nx+N*nz;if(nx<0||nx>=N||nz<0||nz>=M||!clear(j)||seen.has(j)||dx&&dz&&(!clear(i+dx)||!clear(i+dz*N)))continue;let n=cost.get(i)+Math.hypot(dx,dz);if(n<(cost.get(j)??Infinity)){cost.set(j,n);came.set(j,i);open.push(j)}}}if(!came.has(goal)&&start!==goal){toast('Il passaggio è bloccato.');return}path=[];for(let i=goal;i!==start&&came.has(i);i=came.get(i))path.unshift(p(i));target=q;if(!path.length){target=null;if(q.type!=='walk')use(q)}}
+function go(q){
+ if(!q||pendingDoor)return;if(seated){stand();if(seatTransfer)seatTransfer.after=q;return;}if(seatTransfer){seatTransfer.after=q;return;}
+ ready=false;path=[];target=null;stuckRoute=0;if(distance(q)<1.15&&q.type!=='walk'){use(q);return}
+ const direct=(u,v)=>{const n=Math.max(1,Math.ceil(Math.hypot(v.x-u.x,v.z-u.z)/.12));for(let i=1;i<=n;i++){const f=i/n;if(!valid(u.x+(v.x-u.x)*f,u.z+(v.z-u.z)*f,true))return false}return true};
+ if(direct(a.position,q)){path=[{x:q.x,z:q.z}];target=q;return;}
+ const step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5});
+ const checked=new Int8Array(N*M),clear=i=>{if(checked[i])return checked[i]===1;const v=p(i),ok=valid(v.x,v.z,true);checked[i]=ok?1:-1;return ok};
+ const start=cell(a.position.x,a.position.z);let goal=cell(q.x,q.z);
+ if(!clear(goal)){let best=Infinity;for(let i=0;i<N*M;i++)if(clear(i)){const v=p(i),d=Math.hypot(v.x-q.x,v.z-q.z);if(d<best){best=d;goal=i}}}
+ if(!clear(goal)){toast('Il passaggio è bloccato.');return;}
+ const dest=p(goal),h=i=>{const v=p(i);return Math.hypot(v.x-dest.x,v.z-dest.z)},open=[start],came=new Map(),cost=new Map([[start,0]]),seen=new Set();let found=false;
+ while(open.length){open.sort((a,b)=>cost.get(b)+h(b)-cost.get(a)-h(a));const i=open.pop();if(i===goal){found=true;break}if(seen.has(i))continue;seen.add(i);const ix=i%N,iz=Math.floor(i/N);
+  for(const dx of [-1,0,1])for(const dz of [-1,0,1]){if(!dx&&!dz)continue;const nx=ix+dx,nz=iz+dz,j=nx+N*nz;if(nx<0||nx>=N||nz<0||nz>=M||!clear(j)||seen.has(j)||dx&&dz&&(!clear(i+dx)||!clear(i+dz*N)))continue;const n=cost.get(i)+Math.hypot(dx,dz);if(n<(cost.get(j)??Infinity)){cost.set(j,n);came.set(j,i);open.push(j)}}
+ }
+ if(!found){toast('Il passaggio è bloccato.');return}
+ let nodes=[];for(let i=goal;i!==start&&came.has(i);i=came.get(i))nodes.unshift(p(i));if(direct(nodes.at(-1)||a.position,q))nodes.push(q);
+ let from=a.position;while(nodes.length){let k=nodes.length-1;while(k>0&&!direct(from,nodes[k]))k--;if(!direct(from,nodes[k]))break;from=nodes[k];path.push(from);nodes.splice(0,k+1)}
+ target=path.length?q:null;if(!path.length&&q.type!=='walk'&&distance(q)<1.5)use(q);
+}
 let seatTransfer=null;
 function beginSeatTransfer(x,z,yaw,duration,kind){
  seatTransfer={x,z,yaw,duration,kind,u:0,fromX:a.position.x,fromZ:a.position.z,fromYaw:a.rotation.y,after:null};
@@ -1068,10 +1126,14 @@ function persist(){if(mode==='solo'){soloDone=done;soloPressed=pressed;localStor
 function count(){return R.filter(q=>done[q.id]).length}
 const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,joined,online:mode==='online'&&joined}),notify:toast});
 let listen=true;$('listen').onclick=()=>{listen=!listen;$('listen').textContent=listen?'Disattiva ascolto':'Riattiva ascolto';voice.setListening(listen);document.querySelectorAll('audio').forEach(el=>el.muted=!listen)};
-function renderUI(){voice.refresh();$('listen').hidden=!voice.active;$('progress').style.width=count()/7*100+'%';$('mini-progress').textContent=count()+'/7';$('objective').textContent=pressed?'Bonifico eseguito!':count()===7?'Il pulsante è quasi pronto':'Sistema bloccato';$('mission').textContent=pressed?'Missione completata.':count()===7?'Riunitevi nella sala di Carla.':'Trova la tua postazione e recupera il codice.';$('connection').textContent=(mode==='online'?(connected?'Online · ':'Connessione… · ')+room:'Prova individuale · LIBERA')+' · '+count()+'/7';let online=new Set([role,...others.map(o=>o.role)]);$('team').innerHTML=R.map(q=>'<span class="'+(done[q.id]?'done':online.has(q.id)?'online':'')+'">'+q.name+(q.id===role?' (tu)':'')+'</span>').join('');$('inventory').innerHTML=R.map(q=>'<span title="'+q.name+'" class="token '+(done[q.id]?'done':'')+'">'+q.icon+'</span>').join('')}
-async function api(extra={}){const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,zone,x:a.position.x+10,y:a.position.z+8.55,heading:a.rotation.y,action:ready?'ready':action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}
-async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;if(busy){if(!force)return;while(busy)await new Promise(r=>setTimeout(r,60))}busy=true;try{let data=await api(extra);connected=true;others=data.players.filter(o=>o.player_id!==playerId);done=Object.fromEntries(data.done.filter(q=>q.task!=='button').map(q=>[q.task,true]));let was=pressed;pressed=data.done.some(q=>q.task==='button');renderUI();if(pressed&&!was&&joined)final();return data}catch(e){connected=false;renderUI();if(force)throw e}finally{busy=false}}
-async function leave(){voice.stop();if(mode==='online'&&joined)try{await api({leave:true})}catch{}joined=false;others=[];connected=false}
+let hudSignature='';
+function renderUI(){const signature=JSON.stringify([mode,room,joined,connected,role,pressed,R.map(q=>!!done[q.id]),others.map(o=>o.role).sort()]);if(signature===hudSignature)return;hudSignature=signature;voice.refresh();$('listen').hidden=!voice.active;$('progress').style.width=count()/7*100+'%';$('mini-progress').textContent=count()+'/7';$('objective').textContent=pressed?'Bonifico eseguito!':count()===7?'Il pulsante è quasi pronto':'Sistema bloccato';$('mission').textContent=pressed?'Missione completata.':count()===7?'Riunitevi nella sala di Carla.':'Trova la tua postazione e recupera il codice.';$('connection').textContent=(mode==='online'?(connected?'Online · ':'Connessione… · ')+room:'Prova individuale · LIBERA')+' · '+count()+'/7';let online=new Set([role,...others.map(o=>o.role)]);$('team').innerHTML=R.map(q=>'<span class="'+(done[q.id]?'done':online.has(q.id)?'online':'')+'">'+q.name+(q.id===role?' (tu)':'')+'</span>').join('');$('inventory').innerHTML=R.map(q=>'<span title="'+q.name+'" class="token '+(done[q.id]?'done':'')+'">'+q.icon+'</span>').join('')}
+async function api(extra={}){
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
+ try{const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({room,player:playerId,token,role,zone,x:a.position.x+10,y:a.position.z+8.55,heading:a.rotation.y,action:ready?'ready':action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}finally{clearTimeout(timeout)}
+}
+async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;if(busy){if(!force)return;while(busy)await new Promise(r=>setTimeout(r,60))}busy=true;const syncingRoom=room,syncingRole=role;try{let data=await api(extra);if(syncingRoom!==room||syncingRole!==role||mode!=='online')return;connected=true;const received=performance.now();others=data.players.filter(o=>o.player_id!==playerId).map(o=>{const old=others.find(p=>p.player_id===o.player_id);return {...o,received,travelMs:old&&old.zone===o.zone?Math.max(350,Math.min(1300,received-(old.received??received-800))):0}});done=Object.fromEntries(data.done.filter(q=>q.task!=='button').map(q=>[q.task,true]));let was=pressed;pressed=data.done.some(q=>q.task==='button');renderUI();if(pressed&&!was&&joined)final();return data}catch(e){connected=false;renderUI();if(force)throw e}finally{busy=false}}
+async function leave(){voice.stop();const wasOnline=mode==='online'&&joined;joined=false;if(wasOnline){while(busy)await new Promise(r=>setTimeout(r,60));try{await api({leave:true})}catch{}}others=[];connected=false}
 function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'"><img src="./avatars/'+q.id+'.webp" alt="" width="44" height="44"></span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. Ogni personaggio dispone del proprio avatar 3D.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};pressed=soloPressed;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);await sync({join:true},true);joined=true;close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};pressed=soloPressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
 function mission(id){if(id==='carla'){carla();return}let q=roles[id],isDone=done[id],can=mode==='solo'||role===id;show('<div class="eyebrow">Postazione di '+q.name+'</div><h2>'+q.tag+'</h2><p>'+(isDone?'✓ Codice già recuperato dalla squadra.':!can?'Solo '+q.name+' può sbloccare il suo terminale. Aiutala a risolvere la prova!':q.q)+'</p>'+(!isDone&&can?(q.options?q.options.map(o=>'<button class="choice" data-answer="'+o+'">'+o+'</button>').join(''):'<label>Soluzione<input id="answer" autocomplete="off"></label><button id="submit" class="red">Verifica</button>')+'<div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);async function check(answer){let correct=false;if(mode==='solo'){correct=norm(answer)===q.answer;if(correct){done[id]=true;persist();renderUI()}}else{try{let data=await sync({solve:{task:id,answer}},true);correct=data.result==='correct'}catch(e){if($('feedback'))$('feedback').textContent=e.message;return}}if(correct){toast('✓ Codice di '+q.name+' recuperato!');mission(id)}else if($('feedback'))$('feedback').textContent='Non è quello giusto. Riprova con la squadra.'}document.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>check(b.dataset.answer));on('submit',()=>check($('answer').value));$('answer')?.addEventListener('keydown',e=>{if(e.key==='Enter')check(e.target.value)})}
 function carla(){if(pressed){final();return}let n=count();show('<div class="eyebrow">Ufficio di Carla</div><h2>'+(n===7?'Carla: ci siamo quasi!':'Carla: ragazze, aiutatemi!')+'</h2><p>«Il famoso pulsante non vuole saperne di funzionare. Mi servono i sette codici!»</p><p><b>'+n+' / 7 codici recuperati</b></p>'+(mode==='online'?'<p>Presenti nella sala di Carla: '+(others.filter(o=>o.zone==='carla').length+1)+' / 7</p>':'<p>Prova individuale: puoi completare tutte le postazioni.</p>')+(n===7?'<p>'+(mode==='online'?'Tutte devono essere nella sala e premere “Sono pronta”.':'Il sistema ora è pronto per il test del pulsante.')+'</p><div class="buttons">'+(mode==='online'?'<button class="gold" id="ready">Sono pronta</button>':'')+'<button class="red" id="press">Premi il pulsantone</button></div><div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);on('ready',async()=>{ready=true;try{await sync({},true);$('feedback').textContent='Pronta! Aspetta le altre.'}catch(e){$('feedback').textContent=e.message}});on('press',async()=>{if(mode==='solo'){pressed=true;persist();renderUI();final()}else{try{let d=await sync({press:true},true);if(d.result==='pressed')final();else if($('feedback'))$('feedback').textContent='Non ancora: servono tutte e sette, nella sala, pronte.'}catch(e){if($('feedback'))$('feedback').textContent=e.message}}})}
@@ -1122,7 +1184,7 @@ if(nativeTouchJoy){
 addEventListener('keydown',e=>{if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=portraitView?a.rotation.y:viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k]))keyYaw=null});
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true}});
+document.addEventListener('visibilitychange',()=>{keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true;if(!document.hidden){clock.getDelta();lastFrameDraw=-Infinity;shadowDirty=true;}});
 $('near').onclick=()=>seated?stand():use(near);
 const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();function tapWorld(e){if(modal||pendingDoor)return;ray.setFromCamera(new T.Vector2(e.clientX/r.domElement.clientWidth*2-1,-e.clientY/r.domElement.clientHeight*2+1),c);let hits=ray.intersectObjects(roomGroup.children,true);for(const hit of hits){const o=hit.object;if(!o.visible||o.userData.city||o.parent?.userData.city||(o.material?.transparent&&o.userData.target?.type!=='door'))continue;let visible=true;for(let p=o.parent;p;p=p.parent)if(!p.visible)visible=false;if(!visible)continue;if(o.userData.target&&(o.userData.plaque||o.userData.target.type==='door')){const q=o.userData.target;go(q);return}break}if(ray.ray.intersectPlane(plane,point)&&Math.abs(point.x)<bounds().x&&Math.abs(point.z)<bounds().z){let q=targets.filter(t=>Math.hypot(t.x-point.x,t.z-point.z)<.8).sort((a,b)=>Math.hypot(a.x-point.x,a.z-point.z)-Math.hypot(b.x-point.x,b.z-point.z))[0];if(q)go(q);else if(valid(point.x,point.z))go({x:point.x,z:point.z,type:'walk'})}};
 
@@ -1286,6 +1348,7 @@ function updateWallCutaway(dt=0,immediate=false){
  }
 }
 function avatarViewOpacity(opacity){
+ opacity=Math.round(opacity*32)/32;
  if(a.userData.cameraOpacity===opacity)return;a.userData.cameraOpacity=opacity;
  a.visible=opacity>.015;
  // Only the local avatar is affected; other characters share normal materials.
@@ -1437,49 +1500,89 @@ function followCamera(dt,immediate=false){
  avatarViewOpacity(T.MathUtils.lerp(opacity,1,t));
  edgeBlend=0;updateWallCutaway(dt,immediate);
 }
-const clock=new T.Clock();let lastPoll=0;
-// A stationary portrait can use a finer render scale without taxing movement.
-let portraitQuality=false,walkingRenderRatio=renderRatio;
-function adaptRenderQuality(raw){
- const active=!!portraitView&&!lowGraphics;
- if(active!==portraitQuality){
-  portraitQuality=active;
-  if(active){walkingRenderRatio=renderRatio;renderRatio=mobileRender?mobilePixels():Math.min(devicePixelRatio,2);}
-  else renderRatio=walkingRenderRatio;
-  r.setPixelRatio(renderRatio);frameAverage=1/60;qualityTime=0;qualityCount=0;
- }
- if(!mobileRender||raw<.003)return;
+const clock=new T.Clock();let lastPoll=0,stuckRoute=0,lastWarm=-Infinity,ambientElapsed=0;
+function adaptRenderQuality(raw,now){
+ if(!Number.isFinite(raw)||raw<=.001||modal)return;
  raw=Math.min(raw,.25);
- frameAverage+=.045*(raw-frameAverage);qualityTime+=raw;qualityCount++;
- if(qualityTime<2.5||qualityCount<15)return;
- const max=lowGraphics?Math.min(devicePixelRatio,.9):mobilePixels();
- const min=Math.min(max,lowGraphics?.78:mobileFloor());let next=renderRatio;
- if(frameAverage>.042)next=Math.max(min,renderRatio-.12);
- else if(frameAverage<.024)next=Math.min(max,renderRatio+.08);
- if(Math.abs(next-renderRatio)>.025){renderRatio=next;r.setPixelRatio(renderRatio);}
- qualityTime=0;qualityCount=0;
+ frameAverage+=.10*(raw-frameAverage);qualityTime+=raw;qualityCount++;
+ if(qualityTime<1.6||qualityCount<10)return;
+ const max=pixelCap(),min=pixelFloor();let next=renderRatio;
+ if(frameAverage>.029&&now-lastQualityChange>1700){
+  next=Math.max(min,renderRatio-.14);if(performanceTier>0)performanceTier--;fastWindows=0;
+ }else if(frameAverage<.019&&!lowGraphics){if(++fastWindows>=4&&now-lastQualityChange>7000){next=Math.min(max,renderRatio+.08);if(performanceTier<2)performanceTier++;fastWindows=0}}
+ else fastWindows=0;
+ if(Math.abs(next-renderRatio)>.025){renderRatio=next;r.setPixelRatio(renderRatio);lastQualityChange=now;shadowDirty=true;}
+ qualityTime=qualityCount=0;
 }
-function loop(){requestAnimationFrame(loop);if(graphicsLost){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;clock.getDelta();return;}let rawDt=clock.getDelta(),dt=mobileRender?movementFrameTime(rawDt):Math.min(rawDt,.05),x=0,z=0,power=0,mobileSpeed=null;adaptRenderQuality(rawDt);
+function loop(){
+ requestAnimationFrame(loop);const rawDt=clock.getDelta(),now=performance.now();
+ if(graphicsLost||document.hidden){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;return;}
+ // Rendering the unchanged scene under a lobby or mission dialog at 60 Hz
+ // drains GPU and gets in the way of the UI; keep the network heartbeat alive.
+ if(modal&&!seatTransfer&&now-lastFrameDraw<100){if(mode==='online'&&joined&&now-lastPoll>850){lastPoll=now;sync()}return}
+ const dt=movementFrameTime(rawDt),renderDt=modal?.016:rawDt;let x=0,z=0,power=0,mobileSpeed=null;adaptRenderQuality(rawDt,now);
+ try{
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
  let j=Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>JOY_DEADZONE?joyX:kx,dy=j>JOY_DEADZONE?-joyY:ky;if(j<=JOY_DEADZONE)yaw=keyYaw??a.rotation.y;
  if(!modal&&!pendingDoor&&seated&&Math.hypot(dx,dy)>JOY_DEADZONE)stand();advanceSeatTransfer(dt);
  if(!seatTransfer&&!modal&&!pendingDoor&&Math.hypot(dx,dy)>JOY_DEADZONE){path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));if(mobileRender&&j>JOY_DEADZONE){const command=mobileMotion(joyX,joyY,yaw);x=command.x;z=command.z;mobileSpeed=command.speed;}else{x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}}
- else if(!seatTransfer&&!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.14){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<1.5)use(dest)}x=z=0}}
+ else if(!seatTransfer&&!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.12){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<1.5)use(dest);x=z=0}else{x=path[0].x-a.position.x;z=path[0].z-a.position.z}}}
  updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
 
  $('portraitView').disabled=!!(x||z)||modal;
  let moving=false;
  if(x||z){if(portraitView||manualLook||(mobileRender&&mobileOrbit))resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*(mobileRender?12:8))),(mobileRender?8.5:4.8)*dt);
   const speed=mobileSpeed??(keys.shift?4.0:mobileRender?MOBILE_TOP_SPEED:2.75)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12)));
-  const steps=mobileRender?movementSubsteps(dt):1,step=dt/steps;
+  const steps=movementSubsteps(dt),step=dt/steps;
   for(let i=0;i<steps;i++){
-   const nx=a.position.x+x*step*speed,nz=a.position.z+z*step*speed;
+   const travel=path.length?Math.min(step*speed,Math.hypot(path[0].x-a.position.x,path[0].z-a.position.z)):step*speed;const nx=a.position.x+x*travel,nz=a.position.z+z*travel;
    if(valid(nx,a.position.z)){moving ||= Math.abs(nx-a.position.x)>.0001;a.position.x=nx}
    if(valid(a.position.x,nz)){moving ||= Math.abs(nz-a.position.z)>.0001;a.position.z=nz}
    const passage=passAt(a.position.x,a.position.z);
    if(passage&&doorCoordinates(passage,a.position.x,a.position.z).depth>=0){crossDoor(passage);break;}
   }
  }
-restoreWalkingZoom(dt,!!(x||z));if(action!=='sit'&&performance.now()>actionUntil)action='';animateActor(a,moving,dt,action);near=targets.filter(q=>q.type!=='door'&&q.type!=='conference'&&distance(q)<1.28).sort((q,v)=>distance(q)-distance(v))[0];const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?(mobileRender?'Alzati':'Alzati · E'):near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;let ids=new Set();for(let o of others){if(o.zone!==zone)continue;ids.add(o.player_id);let b=remote.get(o.player_id);if(!b||b.userData.role!==o.role){if(b)s.remove(b);b=makeActor(o.role);b.position.set(X(o.x),0,Z(o.y));label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b)}let nx=X(o.x),nz=Z(o.y),m=Math.hypot(nx-b.position.x,nz-b.position.z)>.04;b.position.x=T.MathUtils.lerp(b.position.x,nx,1-Math.exp(-dt*12));b.position.z=T.MathUtils.lerp(b.position.z,nz,1-Math.exp(-dt*12));b.rotation.y+=Math.atan2(Math.sin(o.heading-b.rotation.y),Math.cos(o.heading-b.rotation.y))*Math.min(1,dt*12);animateActor(b,m,dt,o.action)}for(const [id,b] of remote)if(!ids.has(id)){s.remove(b);remote.delete(id)}updateAmbient(dt);followCamera(dt);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);if((mobileRender||lowGraphics)&&performance.now()-lastShadow>=(mobileRender?160:38)){r.shadowMap.needsUpdate=true;lastShadow=performance.now()}depthLighting.render(s,c,rawDt);if(mode==='online'&&joined&&performance.now()-lastPoll>800){lastPoll=performance.now();sync()}if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;}
-if(!lowGraphics)availableFurniture=await loadFurniture(mobileRender?15000:8000);buildRoom();renderUI();$('startup').hidden=true;loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();if(mobileRender&&!lowGraphics)renderRatio=Math.min(mobilePixels(),Math.max(mobileFloor(),renderRatio));r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);followCamera(0)});addEventListener('pagehide',event=>{if(!event.persisted){try{depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
+ movingNow=moving||!!seatTransfer||!!(x||z);
+ if(path.length&&!moving&&!modal){stuckRoute+=dt;if(stuckRoute>1.3){path=[];target=null;stuckRoute=0;toast('Passaggio bloccato. Scegli un altro punto.')}}else stuckRoute=0;
+ restoreWalkingZoom(dt,!!(x||z));
+ if(action!=='sit'&&now>actionUntil)action='';
+ animateActor(a,moving,dt,action);
+ near=null;let bestDistance=1.28;for(const q of targets){if(q.type==='door'||q.type==='conference')continue;const d=distance(q);if(d<bestDistance){near=q;bestDistance=d}}
+ const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?(mobileRender?'Alzati':'Alzati · E'):near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';
+ if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;
+ let ids=new Set();
+ for(const o of others){
+  if(o.zone!==zone||!roles[o.role])continue;ids.add(o.player_id);
+  let b=remote.get(o.player_id),nx=X(o.x),nz=Z(o.y);
+  if(!b||b.userData.role!==o.role){if(b)releaseActor(b);b=makeActor(o.role);b.position.set(nx,0,nz);b.rotation.y=o.heading||0;label(roles[o.role].name,0,2.13,0,b);remote.set(o.player_id,b);shadowDirty=true}
+  const movedPacket=b.userData.packet!==o.received;
+  if(movedPacket){b.userData.packet=o.received;b.userData.remoteFromX=b.position.x;b.userData.remoteFromZ=b.position.z;if(Math.hypot(nx-b.position.x,nz-b.position.z)>5){b.userData.remoteFromX=nx;b.userData.remoteFromZ=nz}}
+  const alpha=o.travelMs?T.MathUtils.clamp((now-o.received)/o.travelMs,0,1):1,prevX=b.position.x,prevZ=b.position.z;
+  b.position.x=T.MathUtils.lerp(b.userData.remoteFromX??nx,nx,alpha);b.position.z=T.MathUtils.lerp(b.userData.remoteFromZ??nz,nz,alpha);
+  const m=Math.hypot(b.position.x-prevX,b.position.z-prevZ)>.0005;
+  b.rotation.y+=Math.atan2(Math.sin((o.heading||0)-b.rotation.y),Math.cos((o.heading||0)-b.rotation.y))*Math.min(1,dt*10);
+  animateActor(b,m,dt,o.action);if(m)shadowDirty=true;
+ }
+ for(const [id,b] of remote)if(!ids.has(id)){releaseActor(b);remote.delete(id);shadowDirty=true}
+ ambientElapsed+=dt;if(ambientElapsed>=1/25){updateAmbient(ambientElapsed);ambientElapsed=0;}
+ followCamera(dt);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);
+ // Static contact shadows remain in every frame, while the expensive sun
+ // map is refreshed at a bounded interval rather than a full second render.
+ if(movingNow||ambientPeople.length||[...doorMotions.values()].some(m=>m.progress>0&&m.progress<1)||conferenceMotion.progress>0&&conferenceMotion.progress<1)shadowDirty=true;
+ const shadowInterval=performanceTier===0?300:mobileRender?170:105;
+ if(shadowDirty&&now-lastShadow>=shadowInterval){r.shadowMap.needsUpdate=true;lastShadow=now;shadowDirty=false}
+ // Keep the elaborate depth lighting available for a stationary portrait on
+ // a fast PC. Gameplay uses the existing physically lit materials, sky and contacts.
+ if(performanceTier===2&&!mobileRender&&!movingNow&&portraitView&&!modal)depthLighting.render(s,c,renderDt);else{r.setRenderTarget(null);r.render(s,c)}
+ lastFrameDraw=now;renderFailures=0;
+ if(now-lastWarm>1600){lastWarm=now;warmAdjacent()}
+ if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync()}
+ if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;
+ }catch(err){
+  console.warn('3D frame recovery:',err);performanceTier=0;shadowDirty=true;
+  if(++renderFailures>=3){graphicsLost=true;graphicsMessage('La grafica si è interrotta. Premi Riprova in modalità leggera per riprendere il gioco.');}
+ }
+}
+
+if(!lowGraphics)availableFurniture=await loadFurniture(mobileRender?8000:6000);buildRoom();renderUI();$('startup').hidden=true;loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();renderRatio=Math.max(pixelFloor(),Math.min(pixelCap(),renderRatio));r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);shadowDirty=true;lastFrameDraw=-Infinity;followCamera(0)});addEventListener('pagehide',event=>{if(!event.persisted){try{depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
 
