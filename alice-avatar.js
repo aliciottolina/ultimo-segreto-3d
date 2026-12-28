@@ -1,6 +1,6 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=89';
+import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=94';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 const url=new URL('./assets/alice-rodin-rigged.glb',import.meta.url);
 let source;
@@ -11,7 +11,9 @@ export async function attachAlice(T,actor){
  let gltf;try{gltf=await load()}finally{actor.userData.aliceLoading=false}if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(2.08);
  const meshes=[];
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=false;o.userData.aliceImported=true;o.material=refineAvatarMaterial(T,o);meshes.push(o)}});
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=true;
+ if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
+ o.userData.aliceImported=true;o.material=refineAvatarMaterial(T,o);meshes.push(o)}});
  const body=meshes.find(o=>o.isSkinnedMesh&&o.name==='Alice_Detail')??meshes.find(o=>o.isSkinnedMesh&&o.geometry.attributes.position.count>10000);
  if(!body)throw Error('Missing Alice skinned mesh');
  const mixer=new T.AnimationMixer(model),clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
@@ -24,9 +26,10 @@ export async function attachAlice(T,actor){
  const positions=body.geometry.attributes.position,feet=[[],[]];
  // Sample both sole meshes separately, retaining the actual rigged foot locations.
  for(let i=0;i<positions.count;i++)if(positions.getY(i)<.067)feet[positions.getX(i)<0?0:1].push(i);
- const samples=feet.map(indices=>indices.filter((_,i)=>i%Math.max(1,Math.floor(indices.length/160))===0));
+ const samples=feet.map(indices=>indices.filter((_,i)=>i%Math.max(1,Math.ceil(indices.length/80))===0));
  const v=new T.Vector3(),relative=new T.Matrix4(),inverse=new T.Matrix4(),worldAxis=new T.Vector3(),boneAxis=new T.Vector3(),orientation=new T.Quaternion(),actorOrientation=new T.Quaternion(),coffeeRot=new T.Quaternion();const forearm=body.skeleton.getBoneByName('forearm.R');const contacts=[{side:-1},{side:1}];
  let walkWeight=0,sitWeight=0,coffee=0,lastX=actor.position.x,lastZ=actor.position.z;
+ const footPoints=samples.map(indices=>new Float32Array(indices.length*3));
  const update=(moving,dt,action,ground,seatHeight,surfaceAt,seatInfo)=>{
    const speed=dt>0?Math.hypot(actor.position.x-lastX,actor.position.z-lastZ)/dt:0;
    lastX=actor.position.x;lastZ=actor.position.z;
@@ -45,11 +48,11 @@ export async function attachAlice(T,actor){
    relative.multiplyMatrices(inverse.copy(actor.matrixWorld).invert(),body.matrixWorld);
    const sin=Math.sin(actor.rotation.y),cos=Math.cos(actor.rotation.y);let targetY=-Infinity;
    for(let side=0;side<2;side++){
-    const f=contacts[side],points=[];f.y=Infinity;
-    for(const i of samples[side]){v.fromBufferAttribute(positions,i);body.applyBoneTransform(i,v);v.applyMatrix4(relative);f.y=Math.min(f.y,v.y);points.push([v.x,v.y,v.z]);}
+    const f=contacts[side],points=footPoints[side];f.y=Infinity;let k=0;
+    for(const i of samples[side]){v.fromBufferAttribute(positions,i);body.applyBoneTransform(i,v);v.applyMatrix4(relative);f.y=Math.min(f.y,v.y);points[k++]=v.x;points[k++]=v.y;points[k++]=v.z;}
     // Lowest weighted part of the actual sole, not the pivot or leg joint.
     let x=0,z=0,count=0;
-    for(const p of points)if(p[1]<=f.y+.045){x+=p[0];z+=p[2];count++;}
+    for(let i=0;i<points.length;i+=3)if(points[i+1]<=f.y+.045){x+=points[i];z+=points[i+2];count++;}
     f.x=count?x/count:f.side*.12;f.forward=count?z/count-.06:0;
     f.ground=surfaceAt?surfaceAt(actor.position.x+f.x*cos+(f.forward+.06)*sin,actor.position.z-f.x*sin+(f.forward+.06)*cos):ground;
     if(Number.isFinite(f.y))targetY=Math.max(targetY,f.ground-f.y);
@@ -59,9 +62,14 @@ export async function attachAlice(T,actor){
    for(const f of contacts)f.lift=Number.isFinite(f.y)?Math.max(0,f.y+actor.position.y-f.ground):0;
 
  };
- for(const o of originals)o.visible=false;
+ for(const o of originals){o.visible=false;o.removeFromParent();}
  for(const l of actor.userData.limbs)if(l.contact)l.contact.visible=false;
- actor.userData.aliceModel={update,view:()=>{},meshes,contacts};
+ actor.userData.detachedFallback=originals;
+ actor.userData.aliceModel={update,view:()=>{},meshes,contacts,dispose(){
+  mixer.stopAllAction();mixer.uncacheRoot(model);
+  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
+  for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();
+ }};
  delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;
 }
 
