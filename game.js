@@ -1,6 +1,6 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
-import {officeLayout} from './office-layout.js?v=99';
+import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=102';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=100';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,GESTURES} from './mission-objects.js?v=99';
@@ -58,7 +58,7 @@ r.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();
 r.domElement.addEventListener('webglcontextrestored',()=>{graphicsLost=false;performanceTier=0;renderRatio=preferredPixelRatio();r.setPixelRatio(renderRatio);r.shadowMap.needsUpdate=true;shadowDirty=true;lastFrameDraw=-Infinity;renderFailures=0;graphicsMessage('');});
 
 // Warm cinematic key, neutral daylight fill and softer contact shading.
-s.add(new T.HemisphereLight(0xf1f1ea,0xa99b86,.76));
+const roomHemisphere=new T.HemisphereLight(0xf1f1ea,0xa99b86,.76);s.add(roomHemisphere);
 const sun=new T.DirectionalLight(0xffe6c6,1.88);sun.position.set(-9,12,-6);sun.castShadow=true;const shadowSize=lowGraphics?512:mobileRender?1024:1536;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.normalBias=.008;sun.shadow.bias=-.00006;sun.shadow.radius=3.6;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
 const windowFill=new T.DirectionalLight(0xcce3ff,.55);windowFill.position.set(-12,6,-7);s.add(windowFill);
 const softFill=new T.DirectionalLight(0xffdbb9,.20);softFill.position.set(6,5,-4);s.add(softFill);
@@ -66,9 +66,14 @@ const softFill=new T.DirectionalLight(0xffdbb9,.20);softFill.position.set(6,5,-4
 // No extra shadow maps: the directional key supplies coherent real shadows.
 const interiorLights=[0xffe7c6,0xffeed8,0xffdfb5].map(color=>{const light=new T.PointLight(color,0,15,2);s.add(light);return light;});
 function lightRoom(id){
- const b=bounds(),compact=b.w<15,positions=id==='hall'?[[-.25,-.28],[.28,0],[-.25,.31]]:[[-.30,-.20],[.29,.10],[.10,.35]];
- for(let i=0;i<interiorLights.length;i++){const light=interiorLights[i],[x,z]=positions[i];light.position.set(x*b.w,b.h-(i===2?1.30:.8),z*b.d);light.intensity=(compact?[12,15,8]:[21,27,17])[i]*(lowGraphics?.76:1);light.distance=compact?10:14;}
- if(id==='room3'){sun.intensity=.85;windowFill.intensity=.22;}else{sun.intensity=1.88;windowFill.intensity=.56;}
+ const b=bounds(),compact=b.w<15,bright=id==='dive',positions=id==='hall'?[[-.25,-.28],[.28,0],[-.25,.31]]:[[-.30,-.20],[.29,.10],[.10,.35]];
+ // Reuse the same fixtures, shadow map and rendering budget. A brighter
+ // neutral bounce restores visibility even in areas hidden from the windows.
+ roomHemisphere.color.setHex(bright?0xfff8f2:0xf1f1ea);roomHemisphere.groundColor.setHex(bright?0xeadecf:0xa99b86);roomHemisphere.intensity=bright?1.38:.76;
+ for(let i=0;i<interiorLights.length;i++){const light=interiorLights[i],[x,z]=positions[i];light.position.set(x*b.w,b.h-(i===2?1.30:.8),z*b.d);light.color.setHex(bright?[0xfff1de,0xfff6e8,0xffecd9][i]:[0xffe7c6,0xffeed8,0xffdfb5][i]);light.intensity=(compact?[12,15,8]:bright?[35,42,30]:[21,27,17])[i]*(lowGraphics?.76:1);light.distance=compact?10:14;}
+ if(id==='room3'){sun.intensity=.85;windowFill.intensity=.22;}else{sun.intensity=bright?2.05:1.88;windowFill.intensity=bright?.90:.56;}
+ softFill.intensity=bright?.48:.20;r.toneMappingExposure=bright?(mobileRender?1.16:1.13):(mobileRender?1.04:.98);
+ s.environmentIntensity=bright?(mobileRender?.47:.43):(mobileRender?.38:.33);
 }
 // A small image-based lighting probe with window-shaped reflectors gives
 // polished surfaces a real range of reflections instead of a uniform shine.
@@ -239,7 +244,7 @@ function framedArt(side,along,y,w,h,variant=0){
  box(w-.08,h-.08,.018,0xf5eee0,0,0,.038,g);
  if(!artMaps.has(variant)){
   const cv=textureCanvas(384,480),ctx=cv.getContext('2d'),rng=materialRng(690+variant*132);
-  const palette=[['#efe3ce','#59776b','#c69b81','#a5b4a1','#c4a27b'],['#e9dfd0','#727b90','#c3939c','#4f655a','#d2ad89'],['#f1e8d8','#a77f68','#456a63','#c3bd98','#d0b4a4']][variant%3];
+  const palette=[['#efe3ce','#59776b','#c69b81','#a5b4a1','#c4a27b'],['#e9dfd0','#727b90','#c3939c','#4f655a','#d2ad89'],['#f1e8d8','#a77f68','#456a63','#c3bd98','#d0b4a4'],['#fff1dc','#55a49c','#ee9caa','#b7d8c6','#edc56c'],['#fff0e9','#a677b5','#ec9b74','#f0c1d6','#e1b76e'],['#fff2e0','#438f98','#f0b464','#a0d4c8','#e5a9bd']][variant%6];
   ctx.fillStyle=palette[0];ctx.fillRect(0,0,384,480);
   // Original layered gouache landscape/abstract botanical forms.
   function shape(c,draw){ctx.fillStyle=c;ctx.beginPath();draw();ctx.closePath();ctx.fill();}
@@ -255,9 +260,9 @@ function framedArt(side,along,y,w,h,variant=0){
 }
 function wallDecor(id){
  if(id==='dive'){
-  for(const [z,k] of [[4.35,0],[9.75,1],[15.15,2]])framedArt('left',z,2.65,1.35,1.65,k);
-  framedArt('right',1.50,2.53,1.42,1.66,1);framedArt('right',15.60,2.60,1.32,1.60,2);
-  framedArt('front',7.0,2.65,1.22,1.50,0);framedArt('front',13.0,2.65,1.22,1.50,1);
+  for(const [z,k] of [[4.35,3],[9.75,4],[15.15,5]])framedArt('left',z,2.65,1.35,1.65,k);
+  framedArt('right',1.50,2.53,1.42,1.66,4);framedArt('right',15.60,2.60,1.32,1.60,5);
+  framedArt('front',7.0,2.65,1.22,1.50,3);framedArt('front',13.0,2.65,1.22,1.50,4);diveCrewSign();
  }else if(id==='hall'){
   for(const [z,k] of [[4.55,0],[8.55,1],[12.55,2]])framedArt('left',z,2.52,1.0,1.35,k);
   framedArt('back',8.4,2.5,1.15,1.51,2);framedArt('front',16.6,2.55,1.6,1.75,1);
@@ -267,13 +272,40 @@ function wallDecor(id){
   framedArt('left',8.55,2.55,1.63,1.86,id==='carla'?1:0);framedArt('front',7.9,2.46,1.10,1.45,id==='carla'?2:1);
  }else if(id==='room3'){framedArt('left',10.1,2.12,.84,1.08,0);}
 }
+// Small original graphic motifs printed on the personal workstation signs.
+function drawDiveMotif(g,kind,x,y,size,c){
+ g.save();g.translate(x,y);g.scale(size,size);g.fillStyle=c;g.strokeStyle=c;g.lineWidth=.09;g.lineCap='round';g.lineJoin='round';
+ const oval=(x,y,rx,ry)=>{g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);g.fill();};
+ if(kind==='cat'){g.beginPath();g.moveTo(-.55,-.24);g.lineTo(-.52,-.72);g.lineTo(-.17,-.46);g.quadraticCurveTo(0,-.52,.17,-.46);g.lineTo(.52,-.72);g.lineTo(.55,-.24);g.bezierCurveTo(.8,.59,-.8,.59,-.55,-.24);g.fill();g.fillStyle='#fff';oval(-.19,-.05,.065,.075);oval(.19,-.05,.065,.075);}
+ else if(kind==='rabbit'){oval(0,.1,.48,.41);oval(-.20,-.44,.15,.42);oval(.20,-.44,.15,.42);g.fillStyle='#fff5f4';oval(-.20,-.45,.065,.28);oval(.20,-.45,.065,.28);g.fillStyle='#503e54';oval(-.16,.06,.055,.067);oval(.16,.06,.055,.067);}
+ else if(kind==='coffee'){g.beginPath();g.roundRect(-.54,-.27,.83,.68,.12);g.fill();g.beginPath();g.arc(.28,.02,.28,-Math.PI/2,Math.PI/2);g.stroke();for(const n of [-.32,-.05,.20]){g.beginPath();g.moveTo(n,-.39);g.quadraticCurveTo(n+.15,-.54,n,-.71);g.stroke();}}
+ else if(kind==='heart'){g.beginPath();g.moveTo(0,.52);g.bezierCurveTo(-1,-.15,-.45,-.84,0,-.39);g.bezierCurveTo(.45,-.84,1,-.15,0,.52);g.fill();}
+ else if(kind==='moon'){g.beginPath();g.arc(0,0,.58,-1.03,4.27);g.quadraticCurveTo(-.12,-.15,.30,-.50);g.fill();oval(.57,-.33,.07,.07);oval(.45,.4,.045,.045);}
+ else if(kind==='theatre'){for(const k of [-1,1]){oval(k*.29,0,.30,.45);g.save();g.fillStyle='#fce7eb';oval(k*.29-.095,-.10,.055,.05);oval(k*.29+.095,-.10,.055,.05);g.strokeStyle='#fce7eb';g.beginPath();g.arc(k*.29,k===-1?.09:.25,.13,k===-1?0:Math.PI,k===-1?Math.PI:Math.PI*2);g.stroke();g.restore();}}
+ else {g.strokeRect(-.4,-.54,.8,1.04);for(let j=0;j<3;j++){g.beginPath();g.moveTo(-.27,-.28+j*.27);g.lineTo(-.18,-.21+j*.27);g.lineTo(-.06,-.34+j*.27);g.stroke();g.beginPath();g.moveTo(.04,-.26+j*.27);g.lineTo(.28,-.26+j*.27);g.stroke();}}
+ g.restore();
+}
+function diveCrewSign(){
+ const cv=textureCanvas(1024,256),g=cv.getContext('2d');g.fillStyle='#fff4e8';g.fillRect(0,0,1024,256);
+ g.strokeStyle='#c4a78a';g.lineWidth=9;g.strokeRect(12,12,1000,232);g.textAlign='center';g.textBaseline='middle';g.font='900 119px system-ui';g.fillStyle='#934f86';g.fillText('DIVE CREW',512,133,820);drawDiveMotif(g,'heart',83,129,53,'#e18cae');drawDiveMotif(g,'heart',941,129,53,'#79b9ad');
+ const group=new T.Group();group.position.set(X(10),3.97,Z(.26));group.userData.wall='back';roomGroup.add(group);box(4.05,1.02,.04,0xcbaa89,0,0,0,group);
+ const map=canvasMap(cv),mesh=new T.Mesh(new T.PlaneGeometry(3.96,.98),new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.23,roughness:.83}));mesh.position.z=.026;group.add(mesh);
+}
+function diveDeskPlaque(role,target){
+ const theme=DIVE_DESK_THEMES[role.id];if(!theme)return;
+ const [x,z]=role.desk,cv=textureCanvas(512,160),g=cv.getContext('2d');g.fillStyle=theme.paper;g.fillRect(0,0,512,160);g.fillStyle=theme.accent;g.fillRect(0,0,101,160);drawDiveMotif(g,theme.motif,49,80,54,'#ffffff');
+ g.fillStyle=theme.accent;g.font='900 53px system-ui';g.textBaseline='middle';g.fillText(role.name,120,57,375);g.font='600 21px system-ui';g.fillText(theme.title,121,119,373);
+ const map=canvasMap(cv),mat=new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.18,roughness:.82,side:T.FrontSide});
+ // Both faces of the acoustic panel show the owner's name and identity.
+ for(const face of [-1,1]){const mesh=new T.Mesh(new T.PlaneGeometry(1.38,.431),mat);mesh.position.set(X(x),1.24,Z(z-.57*.96)+face*.037);mesh.rotation.y=face<0?Math.PI:0;mesh.userData.plaque=true;mesh.userData.target=target;roomGroup.add(mesh);}
+}
 // Original fictional desktop interfaces. These use procedural 2D textures,
 // so monitors show real-looking working screens without external images.
 const displayMaps=new Map();
 function displayTexture(id,index){
  const key=id+':'+index;if(displayMaps.has(key))return displayMaps.get(key);
  const cv=textureCanvas(512,288),g=cv.getContext('2d'),rng=materialRng(814+index*53+id.charCodeAt(0)*13);
- const colors=['#184a50','#345367','#536b64','#45536b','#536379'],accent=colors[(id.charCodeAt(0)+index)%colors.length];
+ const theme=DIVE_DESK_THEMES[id],accent=theme?.accent||'#345367';
  g.fillStyle='#283948';g.fillRect(0,0,512,288);
  for(let j=0;j<4;j++){g.fillStyle=['#a2c6cd','#d8c4a0','#b3c9b9','#d0b1c0'][j];g.fillRect(9,12+j*45,15,15);g.fillStyle='#c2d0d5';g.fillRect(7,31+j*45,21,2);}
  const x=39,y=10,W=462,H=257;
@@ -293,6 +325,14 @@ function displayTexture(id,index){
   for(let j=0;j<5;j++){g.fillStyle=j===1?'#87aea8':'#e4e9e6';g.fillRect(x+14,y+85+j*28,84,20);g.font='9px sans-serif';g.fillStyle='#3e5458';g.fillText(['Panoramica','In corso','Riepilogo','Archivio','Appunti'][j],x+19,y+98+j*28);}
   const xx=x+117,ww=W-128;g.fillStyle='#fcfcf8';g.fillRect(xx,y+57,ww,H-65);g.font='bold 16px sans-serif';g.fillStyle=accent;g.fillText(style===1?'Pianificazione attività':style===2?'Comunicazioni':'Consulenza',xx+12,y+79);
   for(let j=0;j<4;j++){let yy=y+92+j*36;g.fillStyle=['#e3ebe5','#e7e9ef','#f2e9e3','#e5eceb'][j];g.fillRect(xx+10,yy,ww-20,28);g.fillStyle='#53696c';g.font='bold 9px sans-serif';g.fillText(['Riepilogo','Attività pianificate','Aggiornamenti','Promemoria'][j],xx+18,yy+12);g.fillStyle='#9daeb0';g.fillRect(xx+18,yy+18,ww*.55,3);}
+ }
+ if(theme&&index>0&&(id!=='alice'||index===2)){
+  g.fillStyle=theme.paper;g.fillRect(x,y,W,H);g.fillStyle=theme.accent;g.fillRect(x,y,W,35);g.font='bold 17px sans-serif';g.fillStyle='#fff';g.fillText(theme.title,x+13,y+23,W-26);
+  if(id==='alice'){const palette=['#b88dca','#e8b5d3','#916eb8','#89bdb0','#d3a6e2','#f1cb91'];for(let row=0;row<5;row++)for(let col=0;col<9;col++){const xx=x+18+col*47,yy=y+49+row*39;g.fillStyle=palette[(row*7+col*11)%palette.length];g.fillRect(xx,yy,45,37);g.beginPath();g.arc(xx+45,yy+18,7,0,Math.PI*2);g.fill();g.fillStyle=theme.paper;g.beginPath();g.arc(xx+23,yy,6,0,Math.PI*2);g.fill();}}
+  else if(id==='elisabetta'){g.fillStyle='#252743';g.fillRect(x+12,y+46,W-24,112);g.strokeStyle='#b798e4';g.lineWidth=2;g.beginPath();for(let j=0;j<210;j++){let xx=x+23+j*2,yy=y+102+Math.sin(j*.72)*(9+29*Math.abs(Math.sin(j*.053)));j?g.lineTo(xx,yy):g.moveTo(xx,yy);}g.stroke();g.font='bold 15px sans-serif';g.fillStyle=theme.accent;g.fillText('Podcast · Registrazione',x+18,y+185);g.fillStyle='#f6dbe0';g.fillRect(x+18,y+198,W-36,31);}
+  else if(id==='annalisa'){g.font='bold 19px sans-serif';g.fillStyle=theme.accent;g.fillText('Teatro, regia e misteri',x+17,y+61);const notes=[['INDIZI',x+25,y+97],['TEATRO',x+171,y+143],['IPOTESI',x+317,y+94]];g.strokeStyle='#c37d87';g.lineWidth=3;g.beginPath();notes.forEach((a,i)=>i?g.lineTo(a[1]+54,a[2]+28):g.moveTo(a[1]+54,a[2]+28));g.stroke();notes.forEach(([label,xx,yy],i)=>{g.fillStyle=['#f5d79c','#f9e1d5','#e7c7da'][i];g.fillRect(xx,yy,112,62);g.fillStyle=theme.accent;g.font='bold 12px sans-serif';g.fillText(label,xx+9,yy+22);g.fillRect(xx+9,yy+36,75,3);});}
+  else if(id==='michela'){g.fillStyle=theme.accent;for(const dx of [-104,0,104])drawDiveMotif(g,'rabbit',x+W/2+dx,y+139,47,dx===0?'#dca5c6':dx<0?'#bc9c83':'#a9a4b9');g.fillStyle=theme.accent;g.font='bold 21px sans-serif';g.textAlign='center';g.fillText('Team conigli',x+W/2,y+224);g.textAlign='start';}
+  else{g.font='bold 18px sans-serif';g.fillStyle=theme.accent;g.fillText(id==='sofia'?'Piano anti-caos':id==='lou'?'Formazione e organizzazione':'Agenda del team',x+19,y+69);const labels=id==='sofia'?['Caffè','Pianificazione','Gestione caos','Problem solving']:id==='lou'?['Formazione','Reclutamento','Operazione spionaggio','Pianificazione']:['Ascoltare','Affiancare','Supportare','Promemoria'];labels.forEach((label,i)=>{g.fillStyle=i%2?'#ffffff':theme.drawer;g.fillRect(x+15,y+83+i*37,W-30,30);g.fillStyle=theme.accent;g.font='bold 13px sans-serif';g.fillText('✓  '+label,x+27,y+104+i*37);});}
  }
  g.fillStyle='#20343c';g.fillRect(0,272,512,16);for(let j=0;j<5;j++){g.fillStyle='#96babc';g.fillRect(12+j*23,277,9,6);}g.font='9px sans-serif';g.fillStyle='#eef1ed';g.fillText('31/12',463,283);
  const tex=canvasMap(cv);tex.anisotropy=4;displayMaps.set(key,tex);return tex;
@@ -323,7 +363,7 @@ function windowShades(id){
   const fabric=box(width,.99*drop,.028,0xdad7ca,0,-drop/2-.022,.061,g);fabric.material=new T.MeshStandardMaterial({color:0xe5e0d1,map:materialTexture('fabric').map,roughness:.98,side:T.DoubleSide});
   box(width+.01,.043,.045,0xb6b0a4,0,-drop-.025,.06,g);
  }
- if(id==='dive'){shade('left',1.65,2.24,1.02);shade('left',12.45,2.24,.72);shade('back',15.94,2.11,1.16);}
+ if(id==='dive'){shade('left',1.65,2.24,.35);shade('left',12.45,2.24,.30);shade('back',15.94,2.11,.38);}
  else if(id==='hall'){shade('right',4.35,2.22,1.16);shade('right',12.45,2.22,.84);}
  else if(['carla','boss','room4'].includes(id)){const w=b.w-1.44,n=Math.ceil(w/2.05),width=w/n;for(let j=0;j<n;j++)if(j%2===0)shade('back',10-w/2+(j+.5)*width,width-.14,.75+(j%3)*.17);}
 }
@@ -735,7 +775,7 @@ function constructRoom(){
  const seats=(id,name,x,z)=>station(id,name,x,z+.86,null,'seat',{sx:X(x),sz:Z(z),heading:0});
  const greenery=coords=>coords.forEach(([x,z],i)=>{obs.push({x:X(x),z:Z(z),w:.57,d:.57});station('plant-'+i,'Pianta',Math.max(1.1,Math.min(18.9,x)),Math.max(1.1,Math.min(15.8,z+.55)),[x,.9,z],'gesture',{gesture:'hug',message:'Un abbraccio alla pianta. Anche lei ne aveva bisogno.'})});
  if(zone==='dive'){
-  for(const q of R){const [x,z]=q.desk;const t=station(q.id,q.name,x,z+1.5,null,'gesture',{gesture:'type',message:'Produttività improvvisa.'});const mount=new T.Group();mount.position.set(X(x),1.88*.88,Z(z-.57*.96));roomGroup.add(mount);box(.99,.16,.09,0x666d70,0,-.045,0,mount);plaque(mount,q.name,0,.0,.054,.94,.18,1,t,'metal');plaque(mount,q.name,0,.0,-.054,.94,.18,-1,t,'metal');station('chair-'+q.id,'Sedia di '+q.name,x+.72,z+1.04,null,'seat',{sx:X(x),sz:Z(z+1.03),heading:Math.PI})}
+  for(const q of R){const [x,z]=q.desk;const t=station(q.id,q.name,x,z+1.5,null,'gesture',{gesture:'type',message:'Produttività improvvisa.'});const mount=new T.Group();mount.position.set(X(x),1.88*.88,Z(z-.57*.96));roomGroup.add(mount);box(.99,.16,.09,0x666d70,0,-.045,0,mount);plaque(mount,q.name,0,.0,.054,.94,.18,1,t,'metal');plaque(mount,q.name,0,.0,-.054,.94,.18,-1,t,'metal');diveDeskPlaque(q,t);station('chair-'+q.id,'Sedia di '+q.name,x+.72,z+1.04,null,'seat',{sx:X(x),sz:Z(z+1.03),heading:Math.PI})}
   station('coffee','Macchinetta del caffè',3.15,13.8,[1.83,1.42,13.21],'coffee');seats('sofa-left','Divano relax',6.1,14.4);seats('sofa-right','Divano relax',17,13.4);
   station('table','Tavolino relax',16.65,11.44,null,'inspect',{message:'Sul tavolino ci sono riviste e appunti della squadra.'});obs.push({x:X(16.7),z:Z(12.05),w:1.2,d:.6});
   station('shelf-1','Archivio',2.4,3.15,null,'inspect',{message:'Cartelline e documenti dell’ufficio.'});station('shelf-2','Archivio',17.5,3.15,null,'inspect',{message:'L’archivio della DIVE ROOM.'});station('board','Bacheca DIVE',10,2.55,[10,3.25,.24],'inspect',{message:'Tutti gli oggetti dovranno essere consegnati a Carla.'});
