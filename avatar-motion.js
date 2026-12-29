@@ -224,6 +224,12 @@ export function createNaturalGait(T,actor,model,body,role){
    case 'paper': rp=-1.4+.85*Math.sin(t*3.1);re=-.65+.55*Math.sin(t*3.1);lp=-.3;break;
    case 'pickup': case 'deliver': lp=rp=-.9+.32*Math.sin(t*4);le=re=-.58;tilt=.11;break;
    case 'shrug': lp=rp=-.57;le=re=-1.19;turn=.17*Math.sin(t*3);break;
+   case 'kicknpc': {
+    const smooth=(a,b)=>clamp((t-a)/(b-a),0,1),ramp=(a,b)=>{const u=smooth(a,b);return u*u*(3-2*u);};
+    const wind=ramp(.15,.55)*(1-ramp(.55,.95)),strike=ramp(.55,1.08)*(1-ramp(1.16,1.95));
+    const l=legs[1];armPose(l.thigh,l.thigh.quaternion.clone(),(-.42*wind-1.46*strike),w);armPose(l.shin,l.shin.quaternion.clone(),(.95*wind+.10*strike),w);tilt=-.16*strike;if(chest)chest.rotateX(-.12*strike*w);break;
+   }
+   case 'kickreact': {const jump=Math.sin(Math.PI*clamp((t-.99)/.82,0,1));tilt=.20*jump;if(chest)chest.rotateX(.22*jump*w);for(const l of legs){l.thigh.rotateX(-.18*jump*w);l.shin.rotateX(.34*jump*w);}break;}
    case 'kick': rp=-.3+.35*Math.sin(t*6);lp=-.3-.35*Math.sin(t*6);tilt=.23*Math.sin(t*4);break;
    case 'search': lp=-.8;le=-.8;rp=-.65;re=-.55;turn=.3*Math.sin(t*2.8);break;
    default:return;

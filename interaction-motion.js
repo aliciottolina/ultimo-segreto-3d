@@ -7,7 +7,7 @@ const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
 const key=(t,frames)=>{if(t<=frames[0][0])return frames[0][1];for(let i=1;i<frames.length;i++)if(t<=frames[i][0])return mix(frames[i-1][1],frames[i][1],ease(frames[i-1][0],frames[i][0],t));return frames.at(-1)[1];};
 const pulse=(t,a,b,c)=>ease(a,b,t)*(1-ease(b,c,t));
 
-export const INTERACTION_DURATION={coffee:4200,read:4750,phone:4400,umbrella:4700,jacket:4200,search:4100,paper:3200,pickup:2400,deliver:2400,type:3500,mouse:3300,calculator:3300,wash:3800,groom:3400,hug:3400,printer:3000,press:1800,dance:3400,shrug:2500,kick:3000,cry:4400,cheer:3800,talk:4400,insult:4400,socialhug:5000,defend:4400};
+export const INTERACTION_DURATION={coffee:4200,read:4750,phone:4400,umbrella:4700,jacket:4200,search:4100,paper:3200,pickup:2400,deliver:2400,type:3500,mouse:3300,calculator:3300,wash:3800,groom:3400,hug:3400,printer:3000,press:1800,dance:3400,shrug:2500,kick:3000,kicknpc:2900,kickreact:2900,cry:4400,cheer:3800,talk:4400,insult:4400,socialhug:5000,defend:4400};
 export const CARRIED=new Set(['coffee','read','phone','umbrella','jacket','search','paper','pickup','deliver']);
 export function interactionPose(action,t,y,anchor=[0,y-.28,.52],context={}){
  t=clamp(t,0,1);const [x,ay,z]=anchor,sw=Math.sin(t*Math.PI*12),two=['read','jacket','search','pickup','deliver'].includes(action);
@@ -39,6 +39,7 @@ export function interactionPose(action,t,y,anchor=[0,y-.28,.52],context={}){
  else if(action==='wash'){left=[x-.065,ay+.035+.026*sw,z];right=[x+.065,ay+.035-.026*sw,z+.03*sw]}
  else if(action==='hug'){left=[x-.23,Math.max(ay,y-.25),z-.04];right=[x+.23,Math.max(ay,y-.25),z-.04]}
  else if(action==='printer'||action==='press'){const press=pulse(t,.23,.47,.70);right=[x,ay+.15-.12*press,z];rollRight=-.12}
+ else if(action==='kicknpc'||action==='kickreact'){const bang=pulse(t,.24,.48,.8);left=rel(-1,width+.13,-.13+.14*bang,.14);right=rel(1,width+.13,-.13+.19*bang,.14)}
  else if(action==='kick'){left=rel(-1,width+.13,-.13,.14);right=rel(1,width+.13,-.13,.14)}
  else if(action==='groom'){right=key(t,[[0,restR],[.25,rel(1,width+.02,.13,.12)],[.48,rel(1,width+.04,.19,.09)],[.65,rel(1,width+.025,.11,.14)],[1,restR]]);left=restL}
  else if(action==='dance'){

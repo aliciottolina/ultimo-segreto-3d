@@ -138,7 +138,7 @@ const voicePaths={
  intro:'./assets/managers/carla-intro-v122.mp3',
  apology:'./assets/managers/carla-scusa-v122.mp3',
  tiny:'./assets/managers/carla-pulsantino-v122.mp3',
- yuppi:'./assets/npcs/cleaner-yuppi-v128.mp3'
+ yuppi:'./assets/npcs/cleaner-iuppi-v129.mp3'
 };
 const voiceBuffers=new Map(),voiceLoads=new Map();
 function loadSceneVoice(key){
