@@ -6,7 +6,7 @@ export async function loadPauStyle(T,textureLoader){
   fetch(url('./assets/managers/pau-v116-head.bin')),
   textureLoader.loadAsync(url('./assets/managers/pau-v116-shirt.jpg')),
   textureLoader.loadAsync(url('./assets/managers/pau-v111.jpg')),
-  fetch(url('./assets/managers/pau-v117-shirt-mask.bin'))
+  fetch(url('./assets/managers/pau-v118-shirt-mask.bin'))
  ]);
  if(!res.ok||!res.body)throw Error('Missing Pau wardrobe');
  const buffer=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),v=new DataView(buffer);
@@ -105,11 +105,11 @@ export function attachPauHead(T,actor,model,head,data,owned){
    diffuseColor.rgb*=1.0-maturity;
   `);
  };
- skin.customProgramCacheKey=()=> 'pau-mature-117';
+ skin.customProgramCacheKey=()=> 'pau-mature-118';
  const face=new T.Mesh(geo,skin);
- const mouth=new T.Mesh(new T.SphereGeometry(1,24,16),new T.MeshStandardMaterial({color:0x391b21,roughness:1}));
- mouth.position.set(.058,1.657,.182);mouth.rotation.set(0,-.22,.25);mouth.visible=false;group.add(face,makePauBob(T),mouth);
- group.userData.mouth=value=>{const open=T.MathUtils.clamp(value,0,1);face.morphTargetInfluences[0]=open;mouth.visible=open>.13;mouth.scale.set(.030,.003+.018*open,.006);mouth.position.y=1.664-.012*open;};
- group.traverse(o=>{if(o.isMesh){o.castShadow=o!==mouth;o.userData.aliceImported=true;owned.push(o);}});
+ // No separate mouth object: only the existing lip and jaw vertices move.
+ group.add(face,makePauBob(T));
+ group.userData.mouth=value=>{face.morphTargetInfluences[0]=.48*T.MathUtils.clamp(value,0,1);};
+ group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.userData.aliceImported=true;owned.push(o);}});
  actor.updateMatrixWorld(true);head.attach(group);return group;
 }

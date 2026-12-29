@@ -3,15 +3,15 @@ import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.j
 import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=113';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=108';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=117';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=118';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=113';
-import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,stopPauVoice} from './pau-blast.js?v=117';
+import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,stopPauVoice} from './pau-blast.js?v=118';
 import {createSalaryStage} from './replay-scene.js?v=114';
-import {pauReaction,reachPauReaction} from './pau-reaction.js?v=117';
+import {pauReaction,reachPauReaction} from './pau-reaction.js?v=118';
 import {speechPlacement,speechTail} from './speech-layout.js?v=106';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
 import {dialogueShot} from './dialogue-camera.js?v=116';
-import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=115';
+import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=118';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=42';
@@ -1174,7 +1174,7 @@ function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
  const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
  ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);
- if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=117').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
+ if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=118').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
 }
 let a=makeActor(role);const remote=new Map();a.position.set(0,-.021,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
 function releaseActor(actor){
@@ -1493,7 +1493,7 @@ let speech=null;
 function speak(actor,name,line){
  if(speech?.actor)delete speech.actor.userData.speechAngry;
  if(speech?.shift)c.clearViewOffset();
- if(actor?.userData.npc==='pau'&&line.includes('Sofia'))actor.userData.speechAngry=true;
+ if(actor?.userData.npc==='pau'&&line.toLowerCase().includes('sofia'))actor.userData.speechAngry=true;
  const bubble=$('speechBubble');speech={actor,name,until:performance.now()+Math.min(8000,Math.max(3600,line.length*65)),next:0,rect:null,shift:0};
  bubble.dataset.speaker=actor?.userData.npc||name.toLowerCase();
  const yelling=actor?.userData.npc==='pau'&&cinematic?.phase==='pau'&&cinematic.pauLine;
@@ -1561,7 +1561,7 @@ function toast(t){
  if(match){const [,name,line]=match,id=name==='Pau'?'pau':Object.keys(NPC_NAMES).find(k=>NPC_NAMES[k]===name);
   if(id){const active=cinematic?.phase==='pau'?cinematic.state.group:cinematic?.old??roomGroup;
    const actor=active?.userData.managerNpc?.userData.npc===id?active.userData.managerNpc:ambientPeople.find(n=>n.userData.npc===id);
-   if(actor?.parent&&active?.visible&&id==='pau'&&line.includes('Sofia'))npcExpression(actor,true,true,performance.now()/1000);
+   if(actor?.parent&&active?.visible&&id==='pau'&&line.toLowerCase().includes('sofia'))npcExpression(actor,true,true,performance.now()/1000);
    speak(actor,name==='Pau'?'Pau':name,line);return;}}
  $('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),Math.min(5200,Math.max(2800,t.length*46)))}
 let modal=false;function show(html,wide=false){hideSocialMenu();hideObjectChoices();clearSpeech();$('selfActions').hidden=true;modal=true;updateReplayControl();keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML='';updateReplayControl()}function on(id,fn){$(id)?.addEventListener('click',fn)}
@@ -1693,7 +1693,7 @@ function animatePauReaction(pau,boom,dt){
   // Legacy model is only used until the actual skinned avatar is loaded.
   if(pose.rise>=.999)groundActor(pau,0);else{poseSeated(pau,.59);pau.position.y=T.MathUtils.lerp(pau.position.y,0,pose.rise);
    for(const l of pau.userData.limbs){l.leg.rotation.x*=1-pose.rise;l.shin.rotation.x*=1-pose.rise;l.shin.scale.y=T.MathUtils.lerp(l.shin.scale.y,1,pose.rise);l.foot.scale.y=1/l.shin.scale.y;}}
-  for(const l of pau.userData.limbs){l.arm.rotation.set(-.64,0,l.side*.12);l.elbow.rotation.set(-.42,0,0);l.hand?.rotation.set(0,0,0);}
+  for(const l of pau.userData.limbs){l.arm.rotation.set(-.40*(1-pose.rise),0,l.side*.055);l.elbow.rotation.set(-.35*(1-pose.rise),0,0);l.hand?.rotation.set(0,0,0);}
   npcExpression(pau,pose.angry,pose.talking,boom);
   if(pau.userData.faceRig?.head)pau.userData.faceRig.head.rotation.set(pose.pitch,pose.yaw,pose.roll);
  }
@@ -2017,7 +2017,7 @@ function performSocial(q){
  const face=actorFaceWorld(T,partner);q.hit={x:partner.position.x,y:face.y,z:partner.position.z,radius:.4};
  a.rotation.y=Math.atan2(partner.position.x-a.position.x,partner.position.z-a.position.z);
  playGesture(gesture,'',INTERACTION_DURATION[gesture],q);socialState={gesture,partner};
- if(partner.userData.npc){reactNPC(partner,a,gesture,role);const line=npcLine(partner.userData.npc,gesture,role);if(partner.userData.npc==='pau'&&line.includes('Sofia'))partner.userData.socialAngry=true;speak(partner,actorName(partner),line);}
+ if(partner.userData.npc){reactNPC(partner,a,gesture,role);const line=npcLine(partner.userData.npc,gesture,role);if(partner.userData.npc==='pau'&&line.toLowerCase().includes('sofia'))partner.userData.socialAngry=true;speak(partner,actorName(partner),line);}
  if(portraitView){portraitView.companion=partner;portraitView.distance=mobileRender?5.1:4.5;portraitView.dirty=true;}
  if(mode==='online')sync();
 }

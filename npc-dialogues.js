@@ -16,7 +16,7 @@ export const NPC_LINES={
   insult:['Ciccine, questi toni non aiutano la comunicazione.','Ma perché ve la prendete con me? Avete parlato con Sofia?','Evidentemente il marketing non vi ha comunicato correttamente la situazione.','Segnalerò anche questo al marketing.','Sicuramente Sofia vi ha spiegato male qualcosa.'],
   socialhug:['Ma che carine le mie ciccine!','Finalmente un’interazione senza errori di comunicazione!','Che bello, ciccine! Lo comunicherò anche al marketing.','Questo sì che è fare squadra, ciccine!'],
   sofia:['Ah, Sofia. Immaginavo.','Sofia, cosa hai combinato stavolta?','Non so ancora cosa sia successo, ma sicuramente c’entri tu.','Sofia, ne parleremo in separata sede.','Ecco da dove nasce l’errore di comunicazione!','Ciccine, tranquille. Ho individuato la causa del problema.','Sofia, per favore, non comunicare più niente.'],
-  explosion:['Ciccine! Sono sicura che è colpa di Sofia!']
+  explosion:['SOFIAAAA!! SON SICURA CHE È COLPA TUA!!']
  }
 };
 const generic={talk:['Ciao! Come va?','Finalmente una pausa!'],insult:['Ehi! Ma che modi sono?','Oh, calma!'],socialhug:['Che carina!','Grazie!']};
