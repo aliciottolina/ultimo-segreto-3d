@@ -88,20 +88,32 @@ export async function attachManager(T,actor){
  const sitting=createSeatedController(T,actor,model,body,cfg.base),basePose=createPoseCache(body);
  const arms=['l','r'].map(side=>({upper:bones.get('upperarm'+side),fore:bones.get('forearm'+side),hand:bones.get('hand'+side)}));
  for(const arm of arms)arm.side=Math.sign(actor.worldToLocal(arm.upper.getWorldPosition(new T.Vector3())).x);
- const neutral=head.quaternion.clone();
+ const neutral=head.quaternion.clone(),chest=bones.get('chest')??bones.get('spine');
  let clock=0;
  const parentQ=new T.Quaternion(),headQ=new T.Quaternion(),actorQ=new T.Quaternion(),deltaQ=new T.Quaternion(),axis=new T.Vector3(),worldUp=new T.Vector3(0,1,0),worldRight=new T.Vector3(1,0,0),worldFront=new T.Vector3(0,0,1);
- const expression=(angry=false,talking=false,t=clock)=>{
+ const expression=(angry=false,talking=false,t=clock,pose=null)=>{
   // Apply yaw and nod in actual character/world axes, not a rig-dependent
   // local Y axis. All facial vertices are rigid to this one head bone.
   head.quaternion.copy(neutral);head.updateWorldMatrix(true,false);
   head.parent.getWorldQuaternion(parentQ);head.getWorldQuaternion(headQ);actor.getWorldQuaternion(actorQ);
-  deltaQ.setFromAxisAngle(axis.copy(worldUp).applyQuaternion(actorQ),T.MathUtils.clamp(actor.userData.managerLook??0,-.55,.55));headQ.premultiply(deltaQ);
-  deltaQ.setFromAxisAngle(axis.copy(worldRight).applyQuaternion(actorQ),angry?.065:talking?.025*Math.sin(t*5):.009*Math.sin(t*1.7));headQ.premultiply(deltaQ);
-  deltaQ.setFromAxisAngle(axis.copy(worldFront).applyQuaternion(actorQ),angry?-.035:talking?.012*Math.sin(t*3.1):.008*Math.sin(t*.8));headQ.premultiply(deltaQ);
+  deltaQ.setFromAxisAngle(axis.copy(worldUp).applyQuaternion(actorQ),T.MathUtils.clamp(pose?.yaw??actor.userData.managerLook??0,-.55,.55));headQ.premultiply(deltaQ);
+  deltaQ.setFromAxisAngle(axis.copy(worldRight).applyQuaternion(actorQ),pose?pose.pitch+(talking?.024*Math.sin(t*12):0):angry?.065:talking?.025*Math.sin(t*5):.009*Math.sin(t*1.7));headQ.premultiply(deltaQ);
+  deltaQ.setFromAxisAngle(axis.copy(worldFront).applyQuaternion(actorQ),pose?pose.roll:angry?-.035:talking?.012*Math.sin(t*3.1):.008*Math.sin(t*.8));headQ.premultiply(deltaQ);
   head.quaternion.copy(parentQ.invert().multiply(headQ)).normalize();head.updateWorldMatrix(false,true);
  };
 
+ // The seat controller keeps pelvis and legs anchored. Recoil and emphatic
+ // speech only articulate the chest and head on the actual imported skeleton.
+ const reaction=(pose,t)=>{
+  if(chest){
+   chest.parent.getWorldQuaternion(parentQ);chest.getWorldQuaternion(headQ);actor.getWorldQuaternion(actorQ);
+   for(const [a,angle] of [[worldRight,pose.chestPitch],[worldUp,pose.chestYaw],[worldFront,pose.chestRoll]]){
+    deltaQ.setFromAxisAngle(axis.copy(a).applyQuaternion(actorQ),angle);headQ.premultiply(deltaQ);
+   }
+   chest.quaternion.copy(parentQ.invert().multiply(headQ)).normalize();chest.updateWorldMatrix(false,true);
+  }
+  expression(pose.angry,pose.talking,t,pose);
+ };
  sitting.advance(1,true);
  const update=(moving,dt,action,ground,seatHeight,surfaceAt)=>{
   clock+=dt;basePose.restore();mixer.update(dt);basePose.capture();
@@ -114,7 +126,7 @@ export async function attachManager(T,actor){
  for(const l of actor.userData.limbs??[])if(l.contact)l.contact.visible=false;
  actor.userData.detachedFallback=originals;
  const height=(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
- actor.userData.aliceModel={update,expression,faceWorld:()=>head.localToWorld(faceAnchor.clone()),view:()=>{},height,meshes:[...meshes,...owned],contacts:[],arms,dispose(){
+ actor.userData.aliceModel={update,expression,reaction,faceWorld:()=>head.localToWorld(faceAnchor.clone()),view:()=>{},height,meshes:[...meshes,...owned],contacts:[],arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
   const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if(mesh===body){mesh.geometry.dispose();mesh.material.dispose();}}
   for(const mesh of owned){mesh.geometry.dispose();mesh.material.dispose();}

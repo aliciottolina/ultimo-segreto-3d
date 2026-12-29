@@ -7,10 +7,11 @@ import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SAL
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=113';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio} from './pau-blast.js?v=110';
 import {createSalaryStage} from './replay-scene.js?v=114';
+import {pauReaction,reachPauReaction} from './pau-reaction.js?v=115';
 import {speechPlacement,speechTail} from './speech-layout.js?v=106';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
 import {dialogueShot} from './dialogue-camera.js?v=111';
-import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=103';
+import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=115';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=42';
@@ -1173,7 +1174,7 @@ function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
  const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
  ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);
- if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=112').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
+ if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=115').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
 }
 let a=makeActor(role);const remote=new Map();a.position.set(0,-.021,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
 function releaseActor(actor){
@@ -1495,6 +1496,7 @@ function speak(actor,name,line){
  if(actor?.userData.npc==='pau'&&line.includes('Sofia'))actor.userData.speechAngry=true;
  const bubble=$('speechBubble');speech={actor,name,until:performance.now()+Math.min(8000,Math.max(3600,line.length*65)),next:0,rect:null,shift:0};
  bubble.dataset.speaker=actor?.userData.npc||name.toLowerCase();
+ bubble.dataset.tone=actor?.userData.speechAngry?'angry':'normal';$('speechTail').dataset.tone=bubble.dataset.tone;
  $('speechName').textContent=name;$('speechText').textContent=line;bubble.hidden=false;
  $('toast').classList.remove('show');updateSpeech(performance.now());
 }
@@ -1680,6 +1682,27 @@ function cinematicReach(actor,world,weight=1){
  if(!actor)return;const local=actor.worldToLocal(world.clone()).toArray(),right=interactionArms(actor).find(l=>l.side===1);reachArm(T,actor,right,local,weight);
 }
 function shotRender(now){c.updateMatrixWorld(true);if(cityGroup){const b=bounds(cinematic?.phase==='pau'?'boss':'carla');const forward=new T.Vector3(-c.position.x,0,-c.position.z);if((Math.abs(c.position.x)>b.x+.10||Math.abs(c.position.z)>b.z+.15||c.position.y>b.h+.20)&&forward.lengthSq()>.02)skylinePlane.setFromNormalAndCoplanarPoint(forward.normalize(),new T.Vector3());else skylinePlane.setComponents(0,1,0,1000);cityWindowPlane.setComponents(0,0,-1,-b.z-.1);}updateSpeech(now);if(cinematic?.phase!=='pau'||now-(cinematic.lastBlastShadow??-Infinity)>(mobileRender?180:95)){r.shadowMap.needsUpdate=true;cinematic.lastBlastShadow=now;}r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;}
+function animatePauReaction(pau,boom,dt){
+ if(!pau)return;
+ const pose=pauReaction(boom,PAU_BLAST.pauLine-PAU_BLAST.impact),rig=pau.userData.aliceModel;
+ if(pau.userData.managerModel&&rig){
+  rig.update(false,dt,'',0,.59,()=>0);rig.reaction?.(pose,boom);
+ }else{
+  // Legacy model is only used until the actual skinned avatar is loaded.
+  poseSeated(pau,.59);
+  for(const l of pau.userData.limbs){l.arm.rotation.set(-.64,0,l.side*.12);l.elbow.rotation.set(-.42,0,0);l.hand?.rotation.set(0,0,0);}
+  npcExpression(pau,pose.angry,pose.talking,boom);
+  if(pau.userData.faceRig?.head)pau.userData.faceRig.head.rotation.set(pose.pitch,pose.yaw,pose.roll);
+ }
+ pau.updateMatrixWorld(true);
+ reachPauReaction(T,pau,interactionArms(pau),pose,reachArm);
+}
+function restorePauReaction(pau){
+ if(!pau)return;
+ if(pau.userData.managerModel)pau.userData.aliceModel.update(false,0,'',0,.59,()=>0);
+ else updateAmbientPerson(pau,0);
+ npcExpression(pau,false,false);
+}
 function renderPauScene(now){
  const shot=cinematic;if(!shot)return;
  const t=(now-shot.start)/1000,boom=t-PAU_BLAST.impact,stand=shot.old.userData.salaryStand,cap=shot.old.userData.salaryCap,lid=shot.old.userData.salaryLid;
@@ -1707,14 +1730,16 @@ function renderPauScene(now){
    // Pull back as the blast expands, then cut gently to Pau's reaction.
    // Reduced-motion users get the same fire/debris with a stable camera.
    const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-   const pull=T.MathUtils.smoothstep(boom,0,.55),reaction=T.MathUtils.smoothstep(boom,2.77,3.38),sh=(reduced?0:.64)*Math.exp(-boom*1.72)*Math.min(1,boom*22);
+   const pull=T.MathUtils.smoothstep(boom,0,.55),reaction=T.MathUtils.smoothstep(boom,1.55,3.05),sh=(reduced?0:.64)*Math.exp(-boom*1.72)*Math.min(1,boom*22);
    const pz=T.MathUtils.lerp(5.25+pull*2.9,-.35,reaction),py=T.MathUtils.lerp(3.65+pull*.55,2.12,reaction),px=T.MathUtils.lerp(0,1.18,reaction);
    c.position.set(px+Math.sin(boom*29)*sh,py+Math.cos(boom*25)*sh*.47,pz+Math.sin(boom*19)*sh*.45);
-   const face=shot.state.group.userData.managerNpc?actorFaceWorld(T,shot.state.group.userData.managerNpc):new T.Vector3(0,1.6,-2.77);
+   const pauRig=shot.state.group.userData.managerNpc;
+   const dt=T.MathUtils.clamp((now-(shot.lastPauFrame??now-33))/1000,0,.08);shot.lastPauFrame=now;
+   animatePauReaction(pauRig,boom,dt);
+   const face=pauRig?actorFaceWorld(T,pauRig):new T.Vector3(0,1.6,-2.77);
    c.lookAt(T.MathUtils.lerp(0,face.x,reaction),T.MathUtils.lerp(1.95,face.y-.06,reaction),T.MathUtils.lerp(-1.3,face.z,reaction));
    const zoom=T.MathUtils.lerp(T.MathUtils.lerp(1,mobileRender?.73:.90,pull),mobileRender?1.12:1.08,reaction);if(Math.abs(c.zoom-zoom)>.002){c.zoom=zoom;c.updateProjectionMatrix();}
-   const pauRig=shot.state.group.userData.managerNpc;if(pauRig?.userData.managerModel){pauRig.userData.aliceModel.update(false,1/30,'',0,.59,()=>0);if(t>PAU_BLAST.pauLine)npcExpression(pauRig,true,true,boom);}
-   if(t>PAU_BLAST.pauLine&&!shot.pauLine){shot.pauLine=true;toast('Pau: «'+npcLine('pau','explosion',role)+'»');const pau=shot.state.group.userData.managerNpc;if(pau){npcExpression(pau,true,true,boom);for(const l of pau.userData.limbs){l.arm.rotation.x=-.40;l.arm.rotation.z=l.side*.47;}}}
+   if(t>PAU_BLAST.pauLine&&!shot.pauLine){shot.pauLine=true;toast('Pau: «'+npcLine('pau','explosion',role)+'»');}
   }
   shotRender(now);return;
  }
@@ -1750,7 +1775,7 @@ function finishPauScene(){
  for(const [actor,visible] of shot.active)actor.visible=visible;
  shot.actor?.position.copy(shot.actorPos);if(shot.actor)shot.actor.rotation.y=shot.actorYaw;
  if(shot.manager&&shot.managerPos){shot.manager.position.copy(shot.managerPos);shot.manager.rotation.y=shot.managerYaw;npcExpression(shot.manager,false,false);}
- const pau=shot.state.group.userData.managerNpc;if(pau)npcExpression(pau,false,false);
+ const pau=shot.state.group.userData.managerNpc;restorePauReaction(pau);
  for(const {o,pos,rot,visible} of shot.props){o.position.copy(pos);o.rotation.copy(rot);o.visible=visible;}
  seated=shot.savedSeat;action=seated?'sit':'';actionUntil=0;ready=shot.preview?shot.savedReady:false;
  c.position.copy(shot.oldCamera.pos);c.quaternion.copy(shot.oldCamera.quat);c.zoom=shot.oldCamera.zoom;c.updateProjectionMatrix();
