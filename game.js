@@ -3,9 +3,9 @@ import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.j
 import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=113';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=108';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=120';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=121';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=113';
-import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,stopPauVoice} from './pau-blast.js?v=120';
+import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice} from './pau-blast.js?v=121';
 import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {speechPlacement,speechTail} from './speech-layout.js?v=106';
@@ -1174,7 +1174,7 @@ function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
  const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
  ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);
- if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=120').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
+ if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=121').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
 }
 let a=makeActor(role);const remote=new Map();a.position.set(0,-.021,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
 function releaseActor(actor){
@@ -1495,6 +1495,7 @@ function speak(actor,name,line){
  if(speech?.shift)c.clearViewOffset();
  if(actor?.userData.npc==='pau'&&line.toLowerCase().includes('sofia'))actor.userData.speechAngry=true;
  const bubble=$('speechBubble');speech={actor,name,until:performance.now()+Math.min(8000,Math.max(3600,line.length*65)),next:0,rect:null,shift:0};
+ if(cinematic&&name==='Carla')speech.until=performance.now()+(cinematic.tinyLine?5800:cinematic.phase==='small'?3800:4200);
  bubble.dataset.speaker=actor?.userData.npc||name.toLowerCase();
  const yelling=actor?.userData.npc==='pau'&&cinematic?.phase==='pau'&&cinematic.pauLine;
  bubble.dataset.tone=yelling?'shout':actor?.userData.speechAngry?'angry':'normal';$('speechTail').dataset.tone=bubble.dataset.tone;
@@ -1674,7 +1675,7 @@ function startPauScene(preview=false){
  if(preview||origin!==old)for(const [person] of active)person.visible=person===actor;
  avatarViewOpacity(1);
  animatePauDamage(damage,-1);
- toast('Carla: «Finalmente! Il mio unico compito del mese!»');
+ playCarlaVoice('intro');toast('Carla: «Finalmente! Il mio unico compito del mese!»');
 }
 $('replayScene').onclick=()=>{
  if(cinematic||modal||pendingDoor||seatTransfer||missionBusy)return;
@@ -1711,20 +1712,21 @@ function restorePauReaction(pau,shot){
 function renderPauScene(now){
  const shot=cinematic;if(!shot)return;
  const t=(now-shot.start)/1000,boom=t-PAU_BLAST.impact,stand=shot.old.userData.salaryStand,cap=shot.old.userData.salaryCap,lid=shot.old.userData.salaryLid;
- if(t<3.35){
+ if(t<PAU_BLAST.buttonEnd){
+  const bt=Math.max(0,t-PAU_BLAST.buttonDelay);
   if(stand&&cap&&lid){
    const actor=shot.actor,base=stand.position;actor.position.set(base.x+.04,0,base.z+.72);actor.rotation.y=Math.PI;
    animateActor(actor,false,1/30,'');c.zoom=1;c.updateProjectionMatrix();c.position.set(base.x+2.55,2.05,base.z+2.0);c.lookAt(base.x,1.18,base.z+.22);
-   lid.rotation.x=-1.52*T.MathUtils.smoothstep(t,.48,1.44);
+   lid.rotation.x=-1.52*T.MathUtils.smoothstep(bt,.48,1.44);
    const handle=lid.localToWorld(new T.Vector3(0,.38,.86)),button=cap.getWorldPosition(new T.Vector3());button.z+=.20;button.y+=.09;
-   if(t<1.5)cinematicReach(actor,handle,T.MathUtils.smoothstep(t,.12,.55));else cinematicReach(actor,button,T.MathUtils.smoothstep(t,1.5,2.03));
-   cap.position.y=1.26-.095*T.MathUtils.smoothstep(t,2.05,2.40);
-   if(t>2.42&&!shot.clicked){shot.clicked=true;toast('CLIC!');}
+   if(bt<1.5)cinematicReach(actor,handle,T.MathUtils.smoothstep(bt,.12,.55));else cinematicReach(actor,button,T.MathUtils.smoothstep(bt,1.5,2.03));
+   cap.position.y=1.26-.095*T.MathUtils.smoothstep(bt,2.05,2.40);
+   if(bt>2.42&&!shot.clicked){shot.clicked=true;toast('CLIC!');}
   }
   shotRender(now);return;
  }
  if(shot.phase==='button'){
-  shot.phase='pau';shot.actor.position.copy(shot.actorPos);shot.actor.rotation.y=shot.actorYaw;
+  stopPauVoice();shot.phase='pau';shot.actor.position.copy(shot.actorPos);shot.actor.rotation.y=shot.actorYaw;
   for(const [actor] of shot.active)actor.visible=false;shot.stage.show(shot.state.group);lightRoom('boss');
   $('zone').textContent='UFFICIO PAU';c.zoom=1;c.updateProjectionMatrix();c.position.set(0,4.0,5.25);c.lookAt(0,1.65,-1.4);
  }
@@ -1752,7 +1754,7 @@ function renderPauScene(now){
  if(shot.phase==='pau'){
   stopPauVoice();restorePauReaction(shot.state.group.userData.managerNpc,shot);
   shot.phase='small';shot.stage.show(shot.old);lightRoom('carla');
-  $('zone').textContent='UFFICIO CARLA';toast('Carla: «Ops… scusate ragazze, ho sbagliato tasto!»');
+  $('zone').textContent='UFFICIO CARLA';playCarlaVoice('apology');toast('Carla: «Ops… scusate ragazze, ho sbagliato tasto!»');
  }
  const manager=shot.manager,small=shot.old.userData.salarySmall,u=t-PAU_BLAST.carlaReturn;
  if(manager&&small){
@@ -1761,14 +1763,14 @@ function renderPauScene(now){
   // Fixed chair, camera and baseline joint pose: no frame-to-frame shake.
   for(const l of manager.userData.limbs){l.arm.rotation.set(-.56,0,l.side*.11);l.elbow.rotation.set(-.44,0,0);l.hand?.rotation.set(0,0,0);}
   manager.userData.faceRig.head.rotation.set(0,0,0);npcExpression(manager,false,speech?.actor===manager,now/1000);
-  small.visible=u>.9;
+  small.visible=u>1.3;
   const pocket=new T.Vector3(X(10.24),.73,Z(6.14)),desk=new T.Vector3(X(10.24),.954,Z(6.43));
-  small.position.lerpVectors(pocket,desk,T.MathUtils.smoothstep(u,.9,1.98));
-  if(u<2.1)cinematicReach(manager,small.getWorldPosition(new T.Vector3()),T.MathUtils.smoothstep(u,.40,.96));
-  if(u>=2.0){if(!shot.tinyLine){shot.tinyLine=true;toast('Carla: «Era questo. È talmente piccolo che riesco a premerlo anche da sola!»');}
-   const button=small.getWorldPosition(new T.Vector3());button.y+=.04;button.y+=.075*(1-T.MathUtils.smoothstep(u,3.25,4.00));cinematicReach(manager,button,1);small.children[1].position.y=.026-.012*T.MathUtils.smoothstep(u,3.8,4.2);}
+  small.position.lerpVectors(pocket,desk,T.MathUtils.smoothstep(u,1.3,3.55));
+  if(u<PAU_BLAST.carlaTinyAt)cinematicReach(manager,small.getWorldPosition(new T.Vector3()),T.MathUtils.smoothstep(u,.80,1.35));
+  if(u>=PAU_BLAST.carlaTinyAt){if(!shot.tinyLine){shot.tinyLine=true;playCarlaVoice('tiny');toast('Carla: «Era questo. È talmente piccolo che riesco a premerlo anche da sola!»');}
+   const button=small.getWorldPosition(new T.Vector3());button.y+=.04;button.y+=.075*(1-T.MathUtils.smoothstep(u,8.65,9.40));cinematicReach(manager,button,1);small.children[1].position.y=.026-.012*T.MathUtils.smoothstep(u,9.25,9.65);}
   c.zoom=1;c.updateProjectionMatrix();c.position.set(desk.x+1.55,1.82,desk.z+.88);c.lookAt(desk.x-.14,1.42,desk.z-.28);
-  if(u>4.1&&!shot.tinyClick){shot.tinyClick=true;toast('clic.');}
+  if(u>9.65&&!shot.tinyClick){shot.tinyClick=true;toast('clic.');}
  }
  shotRender(now);if(t>=SALARY_SCENE_MS/1000)finishPauScene();
 }

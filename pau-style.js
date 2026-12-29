@@ -51,7 +51,18 @@ export function pauBody(T,body,data){
   for(const i of ids){dest.push(i);if(isCloth)cloth[i]=1;}
  }
  if(base.length+blouse.length+neck.length<60000||blouse.length<10000)throw Error('Pau body cut');
- const pos=g.attributes.position,changes=new Float32Array(pos.count),smooth=T.MathUtils.smoothstep;
+ const pos=g.attributes.position,changes=new Float32Array(pos.count),frontSmooth=new Float32Array(pos.count),smooth=T.MathUtils.smoothstep;
+ const skinIndices=new Uint16Array(pos.count*4),skinWeights=new Float32Array(pos.count*4);
+ const findBone=(name,fallback)=>{const index=body.skeleton?.bones?.findIndex(b=>b.name.toLowerCase()===name);return index>=0?index:fallback;};
+ const pelvisId=findBone('pelvis',1),spineId=findBone('spine',2),chestId=findBone('chest',3);
+ for(let i=0;i<pos.count;i++){
+  let total=0;for(let j=0;j<4;j++){skinIndices[i*4+j]=joints.getComponent(i,j);const w=Math.max(0,weights.getComponent(i,j));skinWeights[i*4+j]=w;total+=w;}
+  if(total>0)for(let j=0;j<4;j++)skinWeights[i*4+j]/=total;else{skinIndices[4*i]=pelvisId;skinWeights[4*i]=1;}
+ }
+ // A single fabric plane, with analytical surface normals. The sculpted
+ // folds from the old tight shirt must not survive under a white material.
+ const frontZ=(x,y)=>.177+.006*(1-smooth(y,1.12,1.34))-.038*smooth(y,1.385,1.470)-.030*Math.pow(Math.min(1,Math.abs(x-.012)/.22),2);
+ 
  for(let i=0;i<pos.count;i++)if(cloth[i]){
   const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),cx=.012,cz=-.002;
   // Loose rectangular-oval shirt cage: a generous straight side seam from
@@ -91,11 +102,34 @@ export function pauBody(T,body,data){
    const centerX=side*(.183+.080*a+.072*b),centerZ=-.010+.010*a+.019*b;
    nx+=(x-centerX)*.20*sleeve;nz+=(z-centerZ)*.20*sleeve;
   }
+  // The new blouse does not trace separate bust contours. Force every
+  // frontal vertex (including the old scan's raised seams) onto one surface.
+  const panel=(1-smooth(Math.abs(nx-cx),.151,.206))*smooth(y,1.090,1.170)*(1-smooth(y,1.410,1.467))*smooth(z,.025,.065);
+  if(panel>.001){
+   nz=T.MathUtils.lerp(nz,frontZ(nx,y),panel);
+   frontSmooth[i]=panel;
+   // The front shirt should follow the torso, never the rotating arm
+   // bones. Replace their influences on this panel with smooth spine weights.
+   const chest=smooth(y,1.19,1.31),pelvis=(1-smooth(y,1.095,1.19))*(1-chest),spine=Math.max(0,1-pelvis-chest);
+   const blended=new Map();
+   for(let j=0;j<4;j++){const k=i*4+j,b=skinIndices[k],w=skinWeights[k]*(1-panel);blended.set(b,(blended.get(b)||0)+w);}
+   for(const [b,w] of [[pelvisId,pelvis],[spineId,spine],[chestId,chest]])blended.set(b,(blended.get(b)||0)+w*panel);
+   const top=[...blended.entries()].sort((a,b)=>b[1]-a[1]).slice(0,4),total=top.reduce((v,p)=>v+p[1],0)||1;
+   for(let j=0;j<4;j++){skinIndices[i*4+j]=top[j]?.[0]??pelvisId;skinWeights[i*4+j]=(top[j]?.[1]??0)/total;}
+  }
   pos.setXYZ(i,nx,ny,nz);changes[i]=Math.hypot(nx-x,ny-y,nz-z);
  }
  const indices=new Uint32Array(base.length+blouse.length+neck.length);indices.set(base);indices.set(blouse,base.length);indices.set(neck,base.length+blouse.length);g.setIndex(new T.BufferAttribute(indices,1));g.clearGroups();g.addGroup(0,base.length,0);g.addGroup(base.length,blouse.length,1);g.addGroup(base.length+blouse.length,neck.length,2);g.morphAttributes={};g.morphTargetsRelative=false;
+ g.setAttribute('skinIndex',new T.BufferAttribute(skinIndices,4));g.setAttribute('skinWeight',new T.BufferAttribute(skinWeights,4));
  g.computeVertexNormals();const normals=g.attributes.normal,old=source.attributes.normal,v=new T.Vector3(),nv=new T.Vector3();
- for(let i=0;i<pos.count;i++){v.fromBufferAttribute(old,i);nv.fromBufferAttribute(normals,i).lerp(v,1-smooth(changes[i],.001,.012)).normalize();normals.setXYZ(i,nv.x,nv.y,nv.z);}
+ for(let i=0;i<pos.count;i++){
+  v.fromBufferAttribute(old,i);nv.fromBufferAttribute(normals,i).lerp(v,1-smooth(changes[i],.001,.012)).normalize();
+  if(frontSmooth[i]>.001){const x=pos.getX(i),y=pos.getY(i),h=.0005;
+   v.set(-(frontZ(x+h,y)-frontZ(x-h,y))/(2*h),-(frontZ(x,y+h)-frontZ(x,y-h))/(2*h),1).normalize();
+   nv.lerp(v,frontSmooth[i]).normalize();
+  }
+  normals.setXYZ(i,nv.x,nv.y,nv.z);
+ }
  g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();
  const original=body.material.clone();original.map=data.shirt;original.roughness=.91;original.metalness=.06;original.needsUpdate=true;
  const neckSkin=new T.MeshStandardMaterial({color:0xe9a58b,roughness:.91,metalness:0});
@@ -111,7 +145,7 @@ export function pauBody(T,body,data){
    diffuseColor.rgb*=1.0-.045*seam;
   `);
  };
- fabricMaterial.customProgramCacheKey=()=> 'pau-oversize-120';
+ fabricMaterial.customProgramCacheKey=()=> 'pau-smooth-121';
  body.material=[original,fabricMaterial,neckSkin];
  body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
 }
