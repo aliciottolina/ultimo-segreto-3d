@@ -53,7 +53,7 @@ export function createSeatedController(T,actor,model,mesh,role){
   model.position.z=forward*w;
   // These are hip-to-cushion distances measured from the actual mesh during
   // seated QA. The floor under each foot is evaluated separately.
-  const clearance={alice:.145,annalisa:.090,elisabetta:.113,federica:.135,lou:.129,michela:.106,sofia:.140}[role]??.145;
+  const clearance=seat.clearance??({alice:.145,annalisa:.090,elisabetta:.113,federica:.135,lou:.129,michela:.106,sofia:.140}[role]??.145);
   actor.position.y=lerp(ground,height+clearance-hipHeight,w);
   // Start from idle posture (not the old baked, mismatched sitting clip).
   if(pelvis&&role!=='alice')pelvis.position.copy(pelvisRest);
@@ -106,3 +106,4 @@ export function createPoseCache(mesh){
   capture(){for(let i=0;i<bones.length;i++){const b=bones[i],v=states[i];v.q.copy(b.quaternion);v.p.copy(b.position);v.s.copy(b.scale);}}
  };
 }
+
