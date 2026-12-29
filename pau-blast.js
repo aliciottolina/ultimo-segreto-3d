@@ -138,7 +138,9 @@ const voicePaths={
  intro:'./assets/managers/carla-intro-v122.mp3',
  apology:'./assets/managers/carla-scusa-v122.mp3',
  tiny:'./assets/managers/carla-pulsantino-v122.mp3',
- yuppi:'./assets/npcs/cleaner-iuppi-v129.mp3'
+ yuppi:'./assets/npcs/cleaner-iuppi-v129.mp3',
+ marta0:'./assets/npcs/marta-ctr-v131.mp3',
+ marta1:'./assets/npcs/marta-riassegnazione-v131.mp3'
 };
 const voiceBuffers=new Map(),voiceLoads=new Map();
 function loadSceneVoice(key){
@@ -172,6 +174,14 @@ export function playCleanerYuppi(distant=false){
  if(voiceBuffers.has('yuppi'))start();else loadSceneVoice('yuppi')?.then(start);
 }
 
+export function playMartaMutter(index){
+ const key=index===0?'marta0':'marta1';if(!ctx||ctx.state!=='running')return;
+ const at=ctx.currentTime;
+ const start=()=>{try{const buffer=voiceBuffers.get(key);if(!buffer||ctx.state!=='running')return;const offset=Math.max(0,ctx.currentTime-at);if(offset>=buffer.duration)return;
+ const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=.64;source.connect(gain).connect(ctx.destination);source.onended=()=>{source.disconnect();gain.disconnect();};source.start(0,offset);
+ }catch(e){console.warn('Marta voice:',e);}};
+ if(voiceBuffers.has(key))start();else loadSceneVoice(key)?.then(start);
+}
 export function unlockPauAudio(){
  try{
   const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AC)return;

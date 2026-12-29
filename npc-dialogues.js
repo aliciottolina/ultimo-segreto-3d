@@ -1,9 +1,14 @@
 // Original, fictional office caricatures. Generic guests are placeholders
 // until their individual names, photos and personalities arrive.
-export const NPC_NAMES={carla:'Carla',pau:'Francesca Pau',guest1:'Collega relax 1',guest2:'Collega relax 2',guest3:'Collega relax 3',guest4:'Collega bagno 1',guest5:'Collega bagno 2',cleaner1:'Inserviente bionda',cleaner2:'Inserviente castana'};
+export const NPC_NAMES={carla:'Carla',pau:'Francesca Pau',marta:'Marta',mike:'Mike',fra:'Fra',mirko:'Mirko',andre:'Andre',cleaner1:'Inserviente bionda',cleaner2:'Inserviente castana'};
 export const SOCIAL_ACTIONS=[['talk','Parla'],['insult','Insulta'],['socialhug','Abbraccia']];
 export const SELF_ACTIONS=[['dance','Balla'],['cry','Piangi'],['cheer','Esulta']];
 export const NPC_LINES={
+ marta:{talk:['Quel CTR era mio!','Ora chiedo riassegnazione.'],insult:['Ma io sto solo chiedendo riassegnazione!'],socialhug:['Aspetta, non rovinarmi il trucco!']},
+ mike:{talk:['Non sto mangiando, eh.','Non hai visto niente.'],insult:['Fammi finire almeno questo boccone!'],socialhug:['Grazie, ma non farmi cadere lo snack!']},
+ fra:{talk:['Ti faccio vedere la prossima slide.','Facciamo il punto della situazione.'],insult:['Aspetta, non ho neanche finito!'],socialhug:['Va bene, poi riprendiamo la riunione.']},
+ mirko:{talk:['Aspetta, stavo seguendo la presentazione.'],insult:['Un attimo, non riesco a sentire Fra!'],socialhug:['Grazie!']},
+ andre:{talk:['Fra sta spiegando una cosa importante.'],insult:['Dai, dopo ne parliamo!'],socialhug:['Che gentile!']},
  carla:{
   talk:['Oggi è il mio unico giorno lavorativo del mese. Sono già esausta.','Premere quel pulsante comporta delle responsabilità enormi.','Non posso fare tutto io, ragazze!','Ho lavorato già il mese scorso. Non capisco questa insistenza.','Quest’anno ho premuto ben dodici pulsanti. Direi che mi merito una vacanza.','Il mio contratto non prevede due pressioni nello stesso mese.','Scusami, ma sono in pausa. Ho iniziato la pausa il primo del mese.'],
   insult:['Ma come ti permetti? Con tutto quello che faccio per voi!','La prossima volta il pulsante te lo premi da sola!','È evidente che non hai idea del mio carico di lavoro.','Adesso, per lo stress, dovrò prendermi altri trenta giorni di riposo.'],
@@ -34,6 +39,6 @@ export function npcLine(id,kind,role,paid=false){
 }
 export function encodeSocial(gesture,target){return target?'social:'+gesture+':'+target:gesture;}
 export function decodeSocial(value){
- const match=/^social:(talk|insult|socialhug|kicknpc):(carla|pau|guest[1-5]|cleaner[12]|alice|sofia|annalisa|michela|elisabetta|federica|lou)$/.exec(value||'');
+ const match=/^social:(talk|insult|socialhug|kicknpc):(carla|pau|marta|mike|fra|mirko|andre|guest[1-5]|cleaner[12]|alice|sofia|annalisa|michela|elisabetta|federica|lou)$/.exec(value||'');
  return match&&(match[1]!=='kicknpc'||/^cleaner[12]$/.test(match[2]))?{gesture:match[1],target:match[2]}:null;
 }
