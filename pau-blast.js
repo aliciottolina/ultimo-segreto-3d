@@ -6,7 +6,7 @@ const saturate=x=>Math.max(0,Math.min(1,x));
 const ease=x=>1-Math.pow(1-saturate(x),3);
 const fade=(x,a,b)=>1-saturate((x-a)/(b-a));
 const rngFrom=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296;};
-export const PAU_BLAST={buttonEnd:4.65,buttonDelay:1.30,impact:5.4,pauLine:8.85,carlaReturn:13.65,carlaTinyAt:3.85,duration:23850,settled:5.4};
+export const PAU_BLAST={buttonEnd:5.60,buttonDelay:2.25,impact:6.35,pauLine:9.80,carlaReturn:14.60,carlaTinyAt:3.85,duration:24800,settled:5.4};
 
 function clouds(T,group,count,fire){
  const base=new T.PlaneGeometry(1,1);
@@ -135,9 +135,9 @@ export function createPauBlast(T,group,mobile=false){
 let ctx=null,noise=null,active=null,voiceActive=null,voiceTicket=0;
 const voicePaths={
  pau:'./assets/managers/pau-urlo-v120.mp3',
- intro:'./assets/managers/carla-intro-v121.mp3',
- apology:'./assets/managers/carla-scusa-v121.mp3',
- tiny:'./assets/managers/carla-pulsantino-v121.mp3'
+ intro:'./assets/managers/carla-intro-v122.mp3',
+ apology:'./assets/managers/carla-scusa-v122.mp3',
+ tiny:'./assets/managers/carla-pulsantino-v122.mp3'
 };
 const voiceBuffers=new Map(),voiceLoads=new Map();
 function loadSceneVoice(key){

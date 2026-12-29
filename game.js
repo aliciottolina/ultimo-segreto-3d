@@ -3,9 +3,9 @@ import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.j
 import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=113';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=108';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=121';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=122';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=113';
-import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice} from './pau-blast.js?v=121';
+import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice} from './pau-blast.js?v=122';
 import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {speechPlacement,speechTail} from './speech-layout.js?v=106';
@@ -1495,7 +1495,7 @@ function speak(actor,name,line){
  if(speech?.shift)c.clearViewOffset();
  if(actor?.userData.npc==='pau'&&line.toLowerCase().includes('sofia'))actor.userData.speechAngry=true;
  const bubble=$('speechBubble');speech={actor,name,until:performance.now()+Math.min(8000,Math.max(3600,line.length*65)),next:0,rect:null,shift:0};
- if(cinematic&&name==='Carla')speech.until=performance.now()+(cinematic.tinyLine?5800:cinematic.phase==='small'?3800:4200);
+ if(cinematic&&name==='Carla')speech.until=performance.now()+(cinematic.tinyLine?5800:cinematic.phase==='small'?3800:5200);
  bubble.dataset.speaker=actor?.userData.npc||name.toLowerCase();
  const yelling=actor?.userData.npc==='pau'&&cinematic?.phase==='pau'&&cinematic.pauLine;
  bubble.dataset.tone=yelling?'shout':actor?.userData.speechAngry?'angry':'normal';$('speechTail').dataset.tone=bubble.dataset.tone;
@@ -1675,7 +1675,7 @@ function startPauScene(preview=false){
  if(preview||origin!==old)for(const [person] of active)person.visible=person===actor;
  avatarViewOpacity(1);
  animatePauDamage(damage,-1);
- playCarlaVoice('intro');toast('Carla: «Finalmente! Il mio unico compito del mese!»');
+ playCarlaVoice('intro');toast('Carla: «Finalmente, ora per un mese il mio lavoro è finito.»');
 }
 $('replayScene').onclick=()=>{
  if(cinematic||modal||pendingDoor||seatTransfer||missionBusy)return;
