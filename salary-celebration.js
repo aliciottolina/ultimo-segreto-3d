@@ -9,6 +9,19 @@ export const SALARY_LINEUP=[
  [-1.23,.12,.08],[0,.12,0],[1.23,.12,-.08],
  [-1.70,2.77,.16],[-.56,2.77,.05],[.58,2.77,-.05],[1.72,2.77,-.16]
 ];
+// Around the glass case: the first place is the actual button-presser;
+// the other six leave the handle and pressing arm unobstructed.
+export const SALARY_BUTTON_CROWD=[
+ [2.79,2.32],[1.45,1.15],[1.70,.15],[2.80,.28],[3.90,.35],[4.02,1.55],[4.04,2.71]
+];
+export function salaryCrowdCamera(T,aspect,returnToCarla=false){
+ const aim=returnToCarla?new T.Vector3(0,1.15,.22):new T.Vector3(2.76,1.08,1.45);
+ const distance=returnToCarla
+  ?Math.max(6.7,4.7/(2*Math.tan(24*Math.PI/180)*Math.max(.35,aspect))*1.13+2.6)
+  :Math.max(4.5,3.8/(2*Math.tan(24*Math.PI/180)*Math.max(.35,aspect))*1.08+.85);
+ return {aim,position:new T.Vector3(aim.x+distance*(returnToCarla?.15:-.15),aim.y+distance*.38,aim.z+distance),zoom:1};
+}
+
 function canvasTexture(T,w,h,paint){
  const cv=document.createElement('canvas');cv.width=w;cv.height=h;paint(cv.getContext('2d'),w,h);
  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;return tex;
