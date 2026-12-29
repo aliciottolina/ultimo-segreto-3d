@@ -448,7 +448,6 @@ function compactRoom(zone){
   let xx=8.93,zz=7.06,start=data.length;box(xx,1.07,zz,.42,.033,.24,'#333b40');box(xx,1.21,zz,.075,.29,.07,'#333b40');box(xx,1.48,zz,.85,.48,.06,'#2d363b');box(xx,1.48,zz-.039,.78,.42,.013,'#64849a',4);rotateBatch(start,xx,zz,.25);
   box(9.14,1.065,6.59,.66,.035,.23,'#343c42');for(let i=0;i<11;i++)for(let j=0;j<3;j++)box(8.85+i*.056,1.088,6.52+j*.049,.043,.012,.036,'#656b70');
   ellipse(9.62,1.075,6.59,.07,.034,.105,'#3b4549');for(let i=0;i<3;i++)box(11.15,1.067+i*.021,6.85,.34,.02,.28,['#eee9df','#c7d4ca','#d4b8ba'][i],1);cylinder(11.38,1.17,7.45,.076,.065,.19,'#f1e9dd');cylinder(11.38,1.267,7.45,.062,.062,.008,'#584134');
-  if(carla){cylinder(10.49,1.12,7.40,.43,.45,.15,'#a8aeb0');cylinder(10.49,1.23,7.40,.34,.38,.12,'#282e33');}
   proportionBatch(deskBatch,10,7,.88,.88,.94);
   start=data.length;chair(10,5.78,'#41494f');rotateBatch(start,10,5.78,Math.PI);obstacle(10,5.78,.78,.78);
   cabinet(13.45,4.38,2.65,accent);shelving(6.32,4.42,2.2);
@@ -661,4 +660,5 @@ export function officeLayout(zone, roles, available=new Set()){
  let solid=[],cursor=0;for(const m of skip){if(m.start<cursor)throw Error('Overlapping furniture geometry');solid=solid.concat(data.slice(cursor,m.start));cursor=m.end;}solid=solid.concat(data.slice(cursor));
  return {solid,roof:data.slice(roofStart*10,roofEnd*10),glass:glassData,corridor:corridorData,partition,partitionGlass,obstacles,shadowPoints,rugSurfaces,models,props};
 }
+
 

@@ -1,6 +1,6 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=100';
+import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=103';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 const url=new URL('./assets/alice-rodin-rigged.glb',import.meta.url);
 let source;
@@ -72,6 +72,7 @@ export async function attachAlice(T,actor){
  }};
  delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;
 }
+
 
 
 

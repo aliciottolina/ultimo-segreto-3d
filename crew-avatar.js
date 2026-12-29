@@ -1,6 +1,6 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=100';
+import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=103';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 // Only the approved six models are attached here; Alice keeps her existing Rodin rig.
 const models={sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
@@ -93,4 +93,5 @@ export async function attachCrew(T,actor){
  actor.userData.crewRigged=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;
  update(false,0,'',0,.59,()=>0);
 }
+
 

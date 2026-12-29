@@ -203,7 +203,12 @@ export function createNaturalGait(T,actor,model,body,role){
    case 'phone': rp=-.69;re=-1.52;lp=-.15-.28*Math.sin(t*4);le=-.55;turn=.11*Math.sin(t*2.7);break;
    case 'read': lp=rp=-.57;le=re=-.88;tilt=.24+.05*Math.sin(t*2);break;
    case 'groom': rp=-1.17+.28*Math.sin(t*4);re=-1.18;lp=-.35;le=-.4;turn=.21*Math.sin(t*2.4);break;
-   case 'dance': lp=-.9+.68*Math.sin(t*7);rp=-.9-.68*Math.sin(t*7);le=re=-.72;turn=.15*Math.sin(t*7);break;
+   case 'dance': lp=-.9+.68*Math.sin(t*7);rp=-.9-.68*Math.sin(t*7);le=re=-.72;turn=.15*Math.sin(t*7);if(chest)chest.rotateZ(.11*Math.sin(t*5.7)*w);if(pelvis&&pelvisRest){const scale=pelvis.parent.getWorldScale(v0).y||1;pelvis.position.x+=.035*Math.sin(t*5.7)*w/scale;pelvis.position.y-=.028*(1+Math.cos(t*11.4))*w/scale;pelvis.updateWorldMatrix(false,true);}for(const l of legs){l.thigh.rotateX(.075*Math.sin(t*5.7+l.offset*TAU)*w);l.shin.rotateX(.065*(1+Math.cos(t*5.7+l.offset*TAU))*w);}break;
+   case 'cry': tilt=.28+.035*Math.sin(t*13);turn=.045*Math.sin(t*6);if(chest)chest.rotateX(.10*w);break;
+   case 'cheer': tilt=-.13+.045*Math.sin(t*8);turn=.13*Math.sin(t*5);if(chest)chest.rotateZ(.055*Math.sin(t*6)*w);break;
+   case 'talk': tilt=.03*Math.sin(t*4);turn=.055*Math.sin(t*3);break;
+   case 'insult': tilt=.12+.05*Math.sin(t*8);turn=.10*Math.sin(t*5);if(chest)chest.rotateX(.08*w);break;
+   case 'socialhug': tilt=.11;if(chest)chest.rotateX(.06*w);break;
    case 'hug': lp=rp=-.95;le=re=-.6;tilt=.13;break;
    case 'wash': lp=rp=-.83;le=-.6+.19*Math.sin(t*12);re=-.6-.19*Math.sin(t*12);tilt=.14;break;
    case 'paper': rp=-1.4+.85*Math.sin(t*3.1);re=-.65+.55*Math.sin(t*3.1);lp=-.3;break;
@@ -218,4 +223,5 @@ export function createNaturalGait(T,actor,model,body,role){
  }
  return {advance,apply,sip,interact,hand:legs[1].hand,arms:legs.map((l,i)=>({upper:l.upper,fore:l.fore,hand:l.hand,side:Math.sign(actor.worldToLocal(l.upper.getWorldPosition(new T.Vector3())).x)||(i?1:-1)}))};
 }
+
 

@@ -1,9 +1,10 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
-import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=102';
+import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=103';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
-import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=100';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,GESTURES} from './mission-objects.js?v=99';
+import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=103';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=103';
+import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=103';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=42';
@@ -123,7 +124,7 @@ let saved;try{saved=JSON.parse(localStorage.getItem('diva3d-objects-v1')||'{}')}
 let soloDone=saved.done||{},soloPicked=saved.picked||{},soloPressed=!!saved.pressed,soloSecond=!!saved.second;
 let picked={...soloPicked},second=soloSecond,sceneSeen=soloPressed,cinematic=null,missionBusy=false;
 const missionTest=new URLSearchParams(location.search).get('missiontest')==='1';
-done={...soloDone};pressed=soloPressed;
+done={...soloDone};pressed=soloPressed;if(pressed&&!second){second=soloSecond=true;}
 const norm=v=>String(v??'').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 function obstacle(w,d,x,z){obs.push({w,d,x,z})}
 function prop(id,name,x,z,type,more={}){targets.push({id,name,x,z,type,...more})}
@@ -558,6 +559,7 @@ function activateRoom(to){
   if(zone==='boss'&&pressed&&sceneSeen&&!cinematic){try{animatePauDamage(makePauDamage(state),4.5)}catch(e){console.warn('PAU room effect:',e)}}
   for(const d of OFFICE_DOORS[zone])for(const v of doorVisuals.get(d.id)||[])v.pivot.rotation.y=v.side*doorAngle(d);
   $('zone').textContent=OFFICE_ZONES[zone];
+  if(from!==to){hideSocialMenu();if(to==='boss')toast('Pau: «'+npcLine('pau','enter',role)+'»');else if(from==='boss')toast('Pau: «'+npcLine('pau','exit',role)+'»');}
  }catch(e){
   if(state.group!==old.group){state.group.visible=false;state.group.removeFromParent();}
   zone=from;restoreRoom(old);old.group.visible=true;if(old.group.parent!==s)s.add(old.group);
@@ -794,9 +796,9 @@ function constructRoom(){
    ambientPerson('guest2',7.94,6.40,.54,'chat',true,2.1);
    ambientPerson('guest3',8.92,7.44,-2.14,'coffeechat',false,4.0);
   }else if(zone==='carla'||zone==='boss'){
-   const carla=zone==='carla',name=carla?'Carla':'Pau',q=station(carla?'carla':'bossdesk',carla?'Pulsantone di Carla':'Scrivania di Pau',10,8.20,null,carla?'salary':'gesture',{gesture:'search',message:'La scrivania di Pau. Meglio non fare domande.'});
+   const carla=zone==='carla',name=carla?'Carla':'Pau',q=station(carla?'carla-delivery':'bossdesk',carla?'Consegna oggetti':'Scrivania di Pau',10,8.20,[10,1.02,7.63],carla?'delivery':'gesture',{gesture:'search',message:'La scrivania di Pau. Meglio non fare domande.'});
    const mount=new T.Group();mount.position.set(X(10.03),1.14*.88,Z(7+.70*.94));roomGroup.add(mount);box(.74,.13,.08,0x8e9b9b,0,-.05,0,mount);plaque(mount,name,0,0,.05,.70,.18,1,q);
-   roomGroup.userData.managerNpc=addManager(carla?'carla':'pau',10,5.78);
+   roomGroup.userData.managerNpc=addManager(carla?'carla':'pau',12.46,6.20);
    station(zone+'-sofa1','Divano',8.05,10.25,null,'seat',{sx:X(6.43),sz:Z(10.25),heading:0});
    station(zone+'-files','Archivio',6.32,5.0,null,'inspect',{message:'Documenti e cartelline.'});
    station(zone+'-sideboard','Mobile porta documenti',13.6,8.85,null,'inspect',{message:carla?'Registri, raccoglitori e appunti per il lavoro di Carla.':'Agenda, raccoglitori e appunti di Pau.'});
@@ -882,17 +884,32 @@ function addMissionProps(){
   q.visual=g;g.visible=!picked[o.role]&&!done[o.role];
  }
  if(zone==='carla'){
-  const desk=targets.find(q=>q.id==='carla');
-  // Existing large red button remains on the original desk. Add a physical
-  // front-facing label and a separate, concealed compact button.
-  const g=new T.Group();g.position.set(X(10.43),1.038,Z(7.85));roomGroup.add(g);
-  plaque(g,'STIPENDI',0,0,0,.84,.21,1,desk,'paper');
-  desk.hit={x:X(10.43),y:1.2,z:Z(7.38),radius:.48};
-  const cap=ball(X(10.431),1.214,Z(7.376),1,0xe7353e,roomGroup,[.30,.158,.32]);cap.userData.salaryCap=true;roomGroup.userData.salaryCap=cap;
-  const small=new T.Group();small.position.set(X(11.25),1.035,Z(7.68));roomGroup.add(small);
-  box(.26,.12,.24,0x383c40,0,0,0,small);cyl(.085,.075,0x27a272,0,.09,0,small);
-  const qt=station('salary-second','Pulsantino di Carla',11.12,8.20,[11.25,1.12,7.68],'second');
-  qt.visual=small;qt.hit.radius=.24;small.visible=pressed&&sceneSeen;
+  const x=SALARY_BUTTON_POSITION.x,z=SALARY_BUTTON_POSITION.z;
+  const g=new T.Group();g.position.set(X(x),0,Z(z));roomGroup.add(g);
+  box(1.03,.12,.98,0x44484a,0,.06,0,g);
+  box(.88,.90,.83,0x57494c,0,.55,0,g);
+  box(.97,.08,.92,0xb7a388,0,1.04,0,g);
+  box(.77,.035,.68,0x252a2d,0,1.105,0,g);
+  cyl(.36,.09,0x34383b,0,1.16,0,g);
+  const cap=ball(0,1.26,0,1,0xe7192e,g,[.29,.135,.29]);
+  cap.material=new T.MeshStandardMaterial({color:0xe60e25,roughness:.27,metalness:.1,emissive:0xa90d17,emissiveIntensity:.32});
+  roomGroup.userData.salaryCap=cap;
+  const lid=new T.Group();lid.position.set(0,1.17,-.41);g.add(lid);
+  const glassMat=new T.MeshPhysicalMaterial({color:0xc9eef8,transparent:true,opacity:.18,roughness:.12,metalness:.08,depthWrite:false,side:T.DoubleSide});
+  const pane=(w,h,d,x,y,z)=>{const m=new T.Mesh(geo(w,h,d),glassMat);m.position.set(x,y,z);lid.add(m);};
+  pane(.84,.018,.82,0,.48,.41);pane(.018,.48,.82,-.42,.24,.41);pane(.018,.48,.82,.42,.24,.41);
+  pane(.84,.48,.018,0,.24,.82);pane(.84,.48,.018,0,.24,0);
+  for(const xx of [-.42,.42]){box(.026,.49,.026,0x8e9da0,xx,.24,.82,lid);box(.026,.49,.026,0x8e9da0,xx,.24,0,lid);box(.026,.026,.84,0x8e9da0,xx,.48,.41,lid);}
+  for(const zz of [0,.82])box(.86,.026,.026,0x8e9da0,0,.48,zz,lid);
+  box(.22,.04,.06,0xb4a58c,0,.38,.86,lid);
+  const button=station('carla','Pulsantone di Carla',x,z+.91,[x,1.29,z],'salary');
+  button.hit.radius=.66;button.precise=true;button.prop=g;g.userData.target=button;roomGroup.userData.salaryLid=lid;roomGroup.userData.salaryStand=g;roomGroup.userData.salaryTarget=button;
+  plaque(g,'NON PREMERE',0,.78,.443,.72,.19,1,button,'paper');
+  obs.push({x:X(x),z:Z(z),w:1.04,d:1.0});
+  // The actual correct switch is a comically tiny, hidden tabletop prop.
+  const small=new T.Group();small.position.set(X(11.25),1.024,Z(7.37));roomGroup.add(small);
+  box(.095,.035,.085,0x33363c,0,0,0,small);cyl(.020,.025,0xe82e3d,0,.026,0,small);
+  small.visible=false;roomGroup.userData.salarySmall=small;
   // Delivered objects are shown on the desk as small colored weights.
   roomGroup.userData.weights=MISSION_OBJECTS.map((o,i)=>{
    const m=box(.16,.10,.15,o.color,X(10.05)+(i%4)*.17,1.46+Math.floor(i/4)*.105,Z(7.37));m.visible=!!done[o.role];return {role:o.role,m};
@@ -903,6 +920,7 @@ function isActiveTarget(q){
  if(q.type==='collect')return !picked[q.item.role]&&!done[q.item.role];
  if(q.type==='second')return pressed&&!second;
  if(q.type==='salary')return !pressed;
+ if(q.type==='delivery')return !pressed&&MISSION_OBJECTS.some(o=>picked[o.role]&&!done[o.role]&&(mode==='solo'||o.role===role));
  return true;
 }
 function updateMissionVisuals(){
@@ -938,6 +956,10 @@ const divaProfiles={
  federica:{hair:0xd7b174,skin:0xeac0a6,shirt:0xd29ab8,pants:0x7492ad,shoe:0xe8c5b6,style:'waves',length:.38,glasses:0x2d2330,pattern:'floral',body:1.08,headY:.045,eyes:0x53624d,hoops:true},
  lou:{hair:0x4c2824,skin:0xe0aa8c,shirt:0x822a3e,pants:0x454954,shoe:0xe5b7b1,style:'waves',length:.41,body:.88,headY:-.04,eyes:0x66503a,hoops:true}
 };
+for(const id of Object.keys(NPC_NAMES)){
+ const k=looks[id];
+ divaProfiles[id]={hair:id==='pau'?0xd9b46b:k.hair,skin:k.skin,shirt:k.shirt,pants:k.pants,shoe:0x343238,style:k.curly?'curls':k.long?'waves':'straight',length:k.long?.53:k.curly?.38:.31,body:.97,headY:0,eyes:0x68584a,bangs:k.bangs,hoops:id==='carla'};
+}
 const divaPatternCache=new Map();
 function divaFabric(p){
  if(!p.pattern)return material(p.shirt);
@@ -985,7 +1007,7 @@ function divaBatch(parent){
  }
 }
 function makeDivaActor(id){
- const p=divaProfiles[id],a=new T.Group();s.add(a);const skin=p.skin,shirt=divaFabric(p),pants=p.skirt?skin:p.pants,H=p.headY,face=new T.Group(),body=new T.Group();a.add(face,body);face.position.y=H;body.position.y=H*.65;body.scale.x=p.body;
+ const p=divaProfiles[id],a=new T.Group();s.add(a);const skin=p.skin,shirt=divaFabric(p),pants=p.skirt?skin:p.pants,H=p.headY,face=new T.Group(),body=new T.Group(),brows=[];a.add(face,body);face.position.y=H;body.position.y=H*.65;body.scale.x=p.body;
  // Soft, adult caricature proportions rather than the old spherical head.
  divaBall(0,1.56,0,.225,skin,face,[.80,1.12,.82]);divaBall(0,1.43,.045,.145,skin,face,[.96,.68,.78]);
  divaShape([[0,1.27],[.077,1.27],[.083,1.39],[.071,1.45],[0,1.45]],.88,skin,body);
@@ -995,7 +1017,7 @@ function makeDivaActor(id){
   const x=side*.073;
   divaBall(x,1.605,.163,.047,0xf7e8df,face,[1,.51,.27]);divaBall(x,1.604,.177,.024,p.eyes,face,[.91,1,.35]);divaBall(x,1.603,.184,.012,0x231b1c,face,[.89,1,.4]);divaBall(x-.006,1.611,.188,.005,0xffffff,face);
   divaLine([[x-.046,1.608,.17],[x,1.624,.180],[x+.043,1.609,.167]],.006,0x392722,face);
-  divaLine([[x-.043,1.65,.161],[x,1.661,.169],[x+.043,1.652,.158]],.008,p.hair,face);
+  if(NPC_NAMES[id]){const brow=new T.Group();brow.position.set(x,1.65,.161);face.add(brow);divaLine([[-.043,0,0],[0,.011,.008],[.043,.002,-.003]],.008,p.hair,brow);brows.push({brow,side});}else divaLine([[x-.043,1.65,.161],[x,1.661,.169],[x+.043,1.652,.158]],.008,p.hair,face);
   if(p.hoops)divaRing(side*.187,1.50,.017,.025,.0045,0xc3a05d,face,.73,1.14,side*.17);
  }
  divaBall(0,1.563,.174,.031,skin,face,[.66,1.28,1.02]);divaBall(0,1.543,.194,.022,skin,face,[1,.63,.58]);
@@ -1026,6 +1048,11 @@ function makeDivaActor(id){
  }
  if(p.bangs){for(let i=-3;i<=3;i++){let k=divaBall(i*.045,1.704-.002*Math.abs(i),.135,.070,p.hair,face,[.78,1.06,.68]);k.rotation.z=-i*.045;}}
  else{const swept=divaBall(-.067,1.72,.111,.154,p.hair,face,[.98,.38,.77]);swept.rotation.z=-.42;const side=divaBall(.117,1.71,.077,.105,shade,face,[.67,.66,1.0]);side.rotation.z=.47;}
+ if(id==='pau'){
+  divaBall(.073,1.607,.192,.064,0x171719,face,[1.03,.82,.39]);
+  divaLine([[.01,1.60,.184],[-.10,1.69,.13],[-.18,1.71,0],[-.12,1.70,-.16]],.010,0x171719,face);
+  divaLine([[.13,1.625,.17],[.17,1.64,.06],[.16,1.68,-.10]],.011,0x171719,face);
+ }
  // Tailored torso, waist and hips. Existing bones are unchanged.
  divaShape([[0,.87],[.145,.87],[.173,.94],[.15,1.05],[.18,1.19],[.194,1.24],[.174,1.30],[.13,1.35],[.078,1.36],[0,1.36]],.73,shirt,body);
  divaShape([[0,.75],[.170,.75],[.196,.80],[.19,.88],[.17,.94],[0,.94]],.78,p.skirt?p.pants:p.pants,body);
@@ -1055,29 +1082,24 @@ function makeDivaActor(id){
   divaBatch(arm);divaBatch(elbow);divaBatch(hand);divaBatch(leg);divaBatch(shin);divaBatch(shoe);
   limbs.push({arm,elbow,hand,leg,shin,foot,shoe,side});
  }
- divaBatch(face);divaBatch(body);a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a;
+ divaBatch(face);divaBatch(body);a.userData={limbs,phase:0,role:id,stride:0};
+ if(NPC_NAMES[id]){const head=new T.Group();a.add(head);head.position.y=1.53+H;face.position.y=-1.53;head.add(face);const mouth=divaBall(0,-.045,.168,.026,0x8e4845,head,[1.10,.14,.24]);a.userData.faceRig={head,brows,mouth};}
+a.position.y=-.021;return a;
 }
 
-function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(globalThis.location?.protocol?.startsWith('http')){if(id==='alice')import('./alice-avatar.js?v=100').then(m=>m.attachAlice(T,actor)).catch(e=>console.warn('Alice avatar: fallback',e));else import('./crew-avatar.js?v=100').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){if(id==='alice')import('./alice-avatar.js?v=103').then(m=>m.attachAlice(T,actor)).catch(e=>console.warn('Alice avatar: fallback',e));else import('./crew-avatar.js?v=103').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
- // Mount the existing facial and hair geometry on a genuine moving head.
- const head=new T.Group();head.position.y=1.53;for(const child of [...npc.children])if(child.isMesh&&child.position.y>=1.43){child.position.y-=1.53;head.add(child)}npc.add(head);
- const mouth=ball(0,-.045,.199,.029,0x985e58,head,[1.15,.28,.23]);
- // Articulated upper and lower arms, with mugs attached to the hands.
- for(const l of npc.userData.limbs){
-  const arm=l.arm;arm.clear();ball(0,-.10,0,.077,style.shirt,arm,[1,1.58,1]);
-  const elbow=new T.Group();elbow.position.y=-.225;arm.add(elbow);ball(0,-.075,0,.059,style.skin,elbow,[.87,1.68,.88]);ball(0,-.205,0,.069,style.skin,elbow,[.8,1,.76]);l.elbow=elbow;
-
- }
+ const {head,mouth}=npc.userData.faceRig;
  if(activity==='coffee'||activity==='coffeechat'){
-  const hand=npc.userData.limbs.find(l=>l.side===1),cup=new T.Group();cup.position.set(-.018,-.22,.066);hand.elbow.add(cup);hand.cup=cup;
+  const hand=npc.userData.limbs.find(l=>l.side===1),cup=new T.Group();cup.position.set(-.018,-.22,.066);hand.hand.add(cup);cup.position.set(-.018,.015,.066);hand.cup=cup;
   const col=id==='guest1'?0xe9ddd1:0xc1d4ca;
   cyl(.072,.145,col,0,.065,0,cup);cyl(.060,.008,0x56372a,0,.141,0,cup);
   const handle=new T.Mesh(new T.TorusGeometry(.041,.011,9,20),material(col));handle.position.set(.079,.067,0);cup.add(handle);
  }
- npc.userData.ambient={id,activity,seated,phase,head,mouth,heading};
+ npc.userData.ambient={id,activity,seated,phase,head,mouth,heading,home:npc.position.clone()};
+ npc.userData.npc=id;
  if(activity==='wash'){
   const water=new T.Mesh(new T.CylinderGeometry(.014,.019,.205,8),new T.MeshStandardMaterial({color:0xc2e9f1,transparent:true,opacity:.61,roughness:.18,depthWrite:false}));water.position.set(X(x),1.325,Z(5.52));roomGroup.add(water);water.userData.doorMaterial=true;npc.userData.ambient.water=water;
  }
@@ -1086,7 +1108,7 @@ function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  updateAmbientPerson(npc,0);return npc;
 }
 function updateAmbientPerson(npc,dt){
- const k=npc.userData.ambient;k.phase+=dt;const t=k.phase,gesture=Math.sin(t*2.15),wave=.5+.5*Math.sin(t*1.1),type=k.activity;
+ const k=npc.userData.ambient;if(npc.userData.socialUntil>performance.now())return;k.phase+=dt;const t=k.phase,gesture=Math.sin(t*2.15),wave=.5+.5*Math.sin(t*1.1),type=k.activity;
  // Alternating speaking/listening, along with subtle head nods and blinking-like pauses.
  const talking=(type==='chat'||type==='coffeechat'||type==='coffee')&&(Math.sin(t*.86+(type==='chat'?1.5:0))>.12);
  k.mouth.scale.y=talking?.006+.012*(.5+.5*Math.sin(t*12)):.006;
@@ -1113,21 +1135,21 @@ function updateAmbientPerson(npc,dt){
   arm.rotation.set(pitch,0,roll);elbow.rotation.x=bend;
  }
 }
-function updateAmbient(dt){for(const npc of ambientPeople)updateAmbientPerson(npc,dt)}
+function updateAmbient(dt){for(const npc of ambientPeople){
+ const d=npc.userData;if(d.socialUntil>performance.now()){animateActor(npc,false,dt,d.socialGesture);npcExpression(npc,d.socialAngry,d.socialGesture==='talk'||d.socialGesture==='insult',performance.now()/1000);}
+ else{if(d.socialUntil){d.socialUntil=0;npc.position.copy(d.ambient.home);npc.rotation.y=d.ambient.heading;for(const limb of d.limbs)if(limb.cup)limb.cup.visible=true;clearInteraction(npc);}
+ updateAmbientPerson(npc,dt);if(d.npc==='pau')npcExpression(npc,role==='sofia'&&Math.hypot(npc.position.x-a.position.x,npc.position.z-a.position.z)<2.8);}
+}}
+function npcExpression(npc,angry=false,talking=false,t=0){
+ const f=npc.userData.faceRig;if(!f)return;
+ for(const {brow,side} of f.brows){brow.rotation.z=angry?side*.36:0;brow.position.y=angry?1.637:1.65;}
+ f.head.rotation.x=angry?.10:0;f.head.rotation.z=angry?.025*Math.sin(t*5):0;
+ f.mouth.scale.y=talking?.006+.009*(.5+.5*Math.sin(t*12)):.004;
+}
 function addManager(id,x,z){
- const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),-.12,Z(z));npc.rotation.y=0;npc.userData.manager=id;
- const hair=looks[id].hair;
- // A smooth chin-length bob, a swept part and tapered ends.
- for(const side of [-1,1])ball(side*.19,1.49,-.035,.13,hair,npc,[.65,1.95,1.25]);
- ball(0,1.52,-.13,.20,hair,npc,[1.12,1.14,.55]);const fringe=ball(-.07,1.76,.10,.17,hair,npc,[1.10,.40,.65]);fringe.rotation.z=-.23;
- if(id==='pau'){
-  // Black eye patch over one eye, with a thin fitted head strap.
-  ball(.087,1.61,.216,.065,0x28272a,npc,[1.04,.82,.39]);
-  const band=new T.Mesh(new T.TorusGeometry(.205,.012,8,36),material(0x302a2a));band.position.set(0,1.62,0);band.rotation.x=Math.PI/2;band.rotation.z=-.12;npc.add(band);
- }
- // Hips sit on the chair; the arms rest toward the keyboard.
- poseSeated(npc,.59);for(const l of npc.userData.limbs){l.arm.rotation.x=-.96;}
- return npc;
+ const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
+ const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:false,heading:0,phase:0,head,mouth,home:npc.position.clone()};
+ ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);return npc;
 }
 let a=makeActor(role);const remote=new Map();a.position.set(0,-.021,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
 function releaseActor(actor){
@@ -1250,7 +1272,7 @@ function makeInteractionVisual(actor,state){
  g.visible=false;state.visual=g;return g;
 }
 function remoteInteractionTarget(actor,action){
- const eligible=q=>(q.gesture===action||q.type==='coffee'&&action==='coffee'||q.type==='collect'&&action==='pickup'||q.type==='salary'&&action==='deliver'||q.type==='second'&&action==='press');
+ const eligible=q=>(q.gesture===action||q.type==='coffee'&&action==='coffee'||q.type==='collect'&&action==='pickup'||q.type==='delivery'&&action==='deliver'||q.type==='second'&&action==='press');
  let best=null,dist=2.1;for(const q of targets){if(!eligible(q))continue;const d=Math.hypot(actor.position.x-q.x,actor.position.z-q.z);if(d<dist){best=q;dist=d;}}return best;
 }
 function updateHeldProp(actor,action,moving,dt=0){
@@ -1331,12 +1353,12 @@ function animateActor(actor,moving,dt,action=''){
  if(action==='sit'){
   const seat=targets.find(q=>q.type==='seat'&&Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z)<.22);
   poseSeated(actor,seatProfile(seat).height);
- }else groundActor(actor,d.stride);
+ }else if(!moving&&action==='dance'){d.phase+=dt*8;groundActor(actor,.3);}else groundActor(actor,d.stride);
  updateHeldProp(actor,action,moving,dt);
 }
 
 function valid(x,z,planning=false){const b=bounds(),inside=Math.abs(x)<b.x-.45&&Math.abs(z)<b.z-.50;return (inside||!!passAt(x,z))&&!obs.some(o=>!(planning&&o===conferenceBlock)&&Math.abs(x-o.x)<o.w/2+.24&&Math.abs(z-o.z)<o.d/2+.24)}
-function enterZone(to,x=0,z=5.95,heading=Math.PI){clearInteraction(a);seatTransfer=null;pendingDoor=null;autoDoor=null;doorCrossedAt=-Infinity;action='';actionUntil=0;finishInteractionView();activateRoom(to);const b=bounds();a.position.set(T.MathUtils.clamp(x,-b.x+.55,b.x-.55),0,T.MathUtils.clamp(z,-b.z+.55,b.z-.55));a.rotation.y=heading;resetJoy();ready=false;seated=null;path=[];target=null;followCamera(0,true);renderUI()}
+function enterZone(to,x=0,z=5.95,heading=Math.PI){hideSocialMenu();hideObjectChoices();socialState=null;clearInteraction(a);seatTransfer=null;pendingDoor=null;autoDoor=null;doorCrossedAt=-Infinity;action='';actionUntil=0;finishInteractionView();activateRoom(to);const b=bounds();a.position.set(T.MathUtils.clamp(x,-b.x+.55,b.x-.55),0,T.MathUtils.clamp(z,-b.z+.55,b.z-.55));a.rotation.y=heading;resetJoy();ready=false;seated=null;path=[];target=null;followCamera(0,true);renderUI()}
 function recoverDoor(d,error){
  pendingDoor=null;autoDoor=null;path=[];target=null;doorCrossedAt=performance.now();
  const safe=doorwaySpawn(d,a.position.x,a.position.z,(x,z)=>valid(x,z));
@@ -1419,7 +1441,7 @@ function advanceSeatTransfer(dt){
 function stand(){if(!seated)return;const old=seated;seated=null;action='';actionUntil=0;beginSeatTransfer(old.x,old.z,a.rotation.y,.66,'stand');if(portraitView?.kind==='interaction')finishInteractionView();else endPortraitView()}
 let action='',actionUntil=0;
 function playGesture(name,message,duration=3200,q=null){
- if(seated||cinematic)return;path=[];target=null;ready=false;clearInteraction(a);a.userData.finishedInteraction=null;duration=INTERACTION_DURATION[name]||duration;action=name;actionUntil=performance.now()+duration;a.userData.interaction={action:name,target:q,zone,start:performance.now(),duration};
+ if(seated||cinematic)return;if(socialState?.partner?.userData.npc)socialState.partner.userData.socialUntil=.1;socialState=null;hideSocialMenu();hideObjectChoices();path=[];target=null;ready=false;clearInteraction(a);a.userData.finishedInteraction=null;duration=INTERACTION_DURATION[name]||duration;action=name;actionUntil=performance.now()+duration;a.userData.interaction={action:name,target:q,zone,start:performance.now(),duration};
  beginInteractionView(q,false,actionUntil);
  if(message)toast(message);shadowDirty=true;
 }
@@ -1429,7 +1451,8 @@ function use(q){
  if(q.type==='conference'||portraitView?.kind==='interaction'&&portraitView.target===q&&performance.now()<portraitView.expiresAt)return;
  if(q.precise&&distance(q)>.38){go(q);return;}
  if(q.type==='collect'){collectObject(q.item,q);return;}
- if(q.type==='salary'){carla(q);return;}
+ if(q.type==='salary'||q.type==='delivery'){carla(q);return;}
+ if(q.type==='social'){performSocial(q);return;}
  if(q.type==='second'){pressSecond(q);return;}
  if(q.type==='seat'){if(seatTransfer)return;path=[];target=null;seated={x:q.x,z:q.z,seat:q};beginSeatTransfer(q.sx,q.sz,q.heading??Math.PI,.78,'sit');action='sit';actionUntil=0;beginInteractionView(q,true);toast('Ti sei seduta. Muoviti per alzarti.');return;}
  if(q.type==='coffee'){playGesture('coffee','Pausa caffè!',3500,q);return;}
@@ -1437,8 +1460,8 @@ function use(q){
  action='';actionUntil=0;beginInteractionView(q);toast(q.message||q.name);
 }
 
-function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
-let modal=false;function show(html,wide=false){modal=true;keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
+function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),Math.min(5200,Math.max(2800,t.length*46)))}
+let modal=false;function show(html,wide=false){hideSocialMenu();hideObjectChoices();modal=true;keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
 function persist(){if(mode==='solo'){soloDone={...done};soloPicked={...picked};soloPressed=pressed;soloSecond=second;localStorage.setItem('diva3d-objects-v1',JSON.stringify({done:soloDone,picked:soloPicked,pressed,second}));}}
 function count(){return R.filter(q=>done[q.id]).length}
 const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,joined,online:mode==='online'&&joined}),notify:toast});
@@ -1449,7 +1472,7 @@ function renderUI(){
  if(signature===hudSignature)return;hudSignature=signature;voice.refresh();updateMissionVisuals();$('listen').hidden=!voice.active;
  $('progress').style.width=count()/7*100+'%';$('mini-progress').textContent=count()+'/7';
  $('objective').textContent=second?'Riunitevi':pressed?'Carla: un piccolo errore':count()===7?'Il pulsante è pronto':'Operazione stipendi';
- $('mission').textContent=second?'Raggiungete la sala convegni.':pressed?'Torna da Carla.':picked[role]&&!done[role]?'Porta il tuo oggetto a Carla.':count()===7?'Riunitevi da Carla.':'Trova il tuo oggetto in ufficio.';
+ $('mission').textContent=second?'Raggiungete la sala convegni.':pressed?'Carla sta cercando il pulsante giusto.':picked[role]&&!done[role]?'Porta il tuo oggetto a Carla.':count()===7?'Riunitevi da Carla.':'Trova il tuo oggetto in ufficio.';
  $('connection').textContent=(mode==='online'?(connected?'Online · ':'Connessione… · ')+room:'Prova individuale · LIBERA')+' · '+count()+'/7';
  const online=new Set([role,...others.map(o=>o.role)]);
  $('team').innerHTML=R.map(q=>'<span class="'+(done[q.id]?'done':online.has(q.id)?'online':'')+'">'+q.name+(q.id===role?' (tu)':'')+'</span>').join('');
@@ -1457,11 +1480,11 @@ function renderUI(){
 }
 async function api(extra={}){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
- try{const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({room,player:playerId,token,role,zone,x:a.position.x+10,y:a.position.z+8.55,heading:a.rotation.y,action:ready?'ready':action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}finally{clearTimeout(timeout)}
+ try{const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({room,player:playerId,token,role,zone,x:(cinematic?.localPos.x??a.position.x)+10,y:(cinematic?.localPos.z??a.position.z)+8.55,heading:cinematic?.localYaw??a.rotation.y,action:ready?'ready':socialState&&action===socialState.gesture?encodeSocial(action,socialState.partner?.userData.role):action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}finally{clearTimeout(timeout)}
 }
 async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;const syncingRoom=room,syncingRole=role,syncingSession=sessionEpoch;const current=()=>syncingSession===sessionEpoch&&syncingRoom===room&&syncingRole===role&&mode==='online';if(busy){if(!force)return;while(busy){await new Promise(r=>setTimeout(r,60));if(!current())return;}}if(!current())return;busy=true;try{let data=await api(extra);if(!current())return;connected=true;const received=performance.now();others=data.players.filter(o=>o.player_id!==playerId).map(o=>{const old=others.find(p=>p.player_id===o.player_id);return {...o,received,travelMs:old&&old.zone===o.zone?Math.max(350,Math.min(1300,received-(old.received??received-800))):0}});picked=Object.fromEntries(data.done.filter(q=>q.task.startsWith('obj:')).map(q=>[q.task.slice(4),true]));done=Object.fromEntries(data.done.filter(q=>q.task.startsWith('delivery:')).map(q=>[q.task.slice(9),true]));
  const was=pressed,wasSecond=second;pressed=data.done.some(q=>q.task==='salary:button');second=data.done.some(q=>q.task==='salary:second');
- renderUI();if(pressed&&!was&&joined&&!sceneSeen)startPauScene();if(second&&!wasSecond&&joined)toast('Carla: «Venite ragazze, tutte di qua.»');return data}catch(e){if(current()){connected=false;renderUI();if(force)throw e}}finally{busy=false}}
+ renderUI();if(pressed&&!was&&joined&&!sceneSeen)startPauScene();if(second&&!wasSecond&&joined&&!cinematic)toast('Carla: «Venite ragazze, tutte di qua.»');return data}catch(e){if(current()){connected=false;renderUI();if(force)throw e}}finally{busy=false}}
 let sessionEpoch=0;
 async function leave(){sessionEpoch++;voice.stop();const wasOnline=mode==='online'&&joined;joined=false;if(wasOnline){while(busy)await new Promise(r=>setTimeout(r,60));try{await api({leave:true})}catch{}}others=[];connected=false}
 function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'"><img src="./avatars/'+q.id+'.webp" alt="" width="44" height="44"></span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. Ogni personaggio dispone del proprio avatar 3D.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;sceneSeen=pressed;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;done={};picked={};pressed=false;second=false;sceneSeen=false;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);await sync({join:true},true);sceneSeen=pressed;joined=true;hudSignature='';close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;sceneSeen=pressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
@@ -1473,7 +1496,7 @@ function resetPauDamage(){
  if(!pauDamage)return;
  for(const f of pauDamage.furniture){f.o.position.copy(f.pos);f.o.rotation.copy(f.rot);}
  for(const o of pauDamage.group.children)o.visible=false;
- for(const o of pauDamage.smoke)o.material.dispose();pauDamage.flash.material.dispose();pauDamage.group.removeFromParent();pauDamage=null;shadowDirty=true;
+ for(const o of [...pauDamage.smoke,...pauDamage.flames,pauDamage.flash,pauDamage.wave])o.material.dispose();pauDamage.group.removeFromParent();pauDamage=null;shadowDirty=true;
 }
 function makePauDamage(state){
  if(pauDamage)return pauDamage;
@@ -1483,35 +1506,41 @@ function makePauDamage(state){
   furniture.push({o,pos:o.position.clone(),rot:o.rotation.clone()});
  }
  // Flying paperwork, debris and a fallen sign (a stylized cartoon effect).
- for(let i=0;i<32;i++){
-  const paper=i<22,o=box(paper?.26:.27,paper?.015:.15,paper?.38:.23,paper?0xf5eddb:[0x65706b,0x92755b,0xc0b29f][i%3],.0,1.3,-1.45,group);
-  const a=i*2.399963,reach=1.2+(i%7)*.34,up=.4+(i%5)*.24;
+ for(let i=0;i<(mobileRender?44:62);i++){
+  const paper=i<38,o=box(paper?.26:.27,paper?.015:.15,paper?.38:.23,paper?0xf5eddb:[0x65706b,0x92755b,0xc0b29f][i%3],.0,1.3,-1.45,group);
+  const a=i*2.399963,reach=1.65+(i%7)*.48,up=1.0+(i%5)*.47;
   pieces.push({o,a,reach,up,finalX:Math.sin(a)*reach,finalZ:-1.45+Math.cos(a)*reach});
  }
  const smoke=[];
- for(let i=0;i<10;i++){
+ for(let i=0;i<(mobileRender?13:19);i++){
   const m=new T.Mesh(sphere,new T.MeshBasicMaterial({color:i%2?0x777b78:0x9b9b97,transparent:true,opacity:.0,depthWrite:false}));m.scale.setScalar(.3);m.position.set(0,1.2,-1.45);group.add(m);smoke.push(m);
  }
- const flash=new T.Mesh(sphere,new T.MeshBasicMaterial({color:0xffc777,transparent:true,opacity:0,depthWrite:false}));flash.position.set(0,1.1,-1.45);group.add(flash);
+ const flash=new T.Mesh(sphere,new T.MeshBasicMaterial({color:0xfff0a7,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));flash.position.set(0,1.2,-1.45);group.add(flash);
+ const flames=[];for(let i=0;i<(mobileRender?9:14);i++){const m=new T.Mesh(sphere,new T.MeshBasicMaterial({color:[0xff3511,0xff8422,0xffcb45][i%3],transparent:true,depthWrite:false,opacity:0,blending:T.AdditiveBlending}));m.position.copy(flash.position);group.add(m);flames.push(m);}
+ const wave=new T.Mesh(new T.TorusGeometry(1,.035,8,48),new T.MeshBasicMaterial({color:0xffd29a,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));wave.rotation.x=-Math.PI/2;wave.position.set(0,.35,-1.45);group.add(wave);
+ const blastLight=new T.PointLight(0xff8a30,0,13,1.8);blastLight.position.copy(flash.position);group.add(blastLight);
  const sign=new T.Group();group.add(sign);sign.position.set(.9,.13,1.42);sign.rotation.x=-Math.PI*.48;plaque(sign,'PAU',0,0,0,.92,.28,1);
  group.visible=false;
- pauDamage={group,pieces,smoke,flash,sign,furniture};return pauDamage;
+ pauDamage={group,pieces,smoke,flash,flames,wave,blastLight,sign,furniture};return pauDamage;
 }
 function animatePauDamage(d,t){
  // Room retains the visual mess after the gag, but its original walkable
  // collision map is untouched and the small debris is not a new obstacle.
  d.group.visible=t>=0;
  if(t<0)return;
- const u=Math.min(1,t/1.65),out=1-Math.pow(1-u,2),fall=Math.sin(u*Math.PI);
+ const u=Math.min(1,t/2.0),out=1-Math.pow(1-u,2),fall=Math.sin(u*Math.PI);
  for(const q of d.pieces){q.o.position.set(q.finalX*out,.075+q.up*fall+(1-out)*1.3,-1.45+(q.finalZ+1.45)*out);q.o.rotation.set(q.a+u*5,q.a*.7+u*4,u*6+q.a);}
  for(let i=0;i<d.smoke.length;i++){
-  const o=d.smoke[i],phase=i*2.39996;const size=.3+Math.min(t,2.4)*.43+(i%3)*.10;
+  const o=d.smoke[i],phase=i*2.39996;const size=.40+Math.min(t,2.5)*.57+(i%3)*.16;
   o.position.set(Math.sin(phase)*size*.9,.8+Math.min(t,3)*.45+(i%4)*.23,-1.45+Math.cos(phase)*size*.8);
-  o.scale.set(size,size*.85,size);o.material.opacity=Math.max(.065,.30*Math.exp(-t*.55));o.visible=t<4.2||i<3;
+  o.scale.set(size,size*.85,size);o.material.opacity=Math.max(.055,.44*Math.exp(-t*.58));o.visible=t<4.2||i<3;
  }
- d.flash.visible=t<.43;d.flash.material.opacity=Math.max(0,.63*(1-t/.43));d.flash.scale.setScalar(.25+Math.min(t,.43)*5);
+ d.flash.visible=t<.65;d.flash.material.opacity=Math.max(0,.86*(1-t/.65));d.flash.scale.setScalar(.35+Math.min(t,.65)*7.5);
+ d.blastLight.intensity=Math.max(0,95*(1-t/.72));
+ d.wave.visible=t<1.1;d.wave.scale.setScalar(.1+Math.min(t,1.1)*5.5);d.wave.material.opacity=Math.max(0,.95*(1-t/1.1));
+ for(let i=0;i<d.flames.length;i++){const m=d.flames[i],a=i*2.39996,u=Math.min(1,t/1.15),reach=.2+u*(1.9+(i%4)*.35);m.visible=t<1.18;m.position.set(Math.sin(a)*reach,1.1+u*(1.1+(i%3)*.42),-1.45+Math.cos(a)*reach);m.scale.setScalar(.35+u*(.65+(i%3)*.16));m.material.opacity=Math.max(0,.74*(1-u));}
  d.sign.visible=t>.8;
- for(let i=0;i<d.furniture.length;i++){const f=d.furniture[i];f.o.rotation.z=f.rot.z+out*(i%2?.6:-.46);f.o.position.x=f.pos.x+out*(i%2?.27:-.30);f.o.position.z=f.pos.z+out*.24;}
+ for(let i=0;i<d.furniture.length;i++){const f=d.furniture[i];f.o.rotation.z=f.rot.z+out*(i%2?.82:-.65);f.o.position.x=f.pos.x+out*(i%2?.46:-.52);f.o.position.z=f.pos.z+out*.24;}
 }
 function startPauScene(){
  if(cinematic||sceneSeen)return;clearInteraction(a);for(const b of remote.values())clearInteraction(b);
@@ -1524,31 +1553,63 @@ function startPauScene(){
  
  // Keep the ceiling/wall cutaway independent of the player's normal camera.
  const cut=[];state.group.traverse(o=>{if(o.userData.roof||o.userData.wall==='front'){cut.push([o,o.visible]);o.visible=false;}});
- cinematic={start:performance.now(),old,state,damage,oldCamera,active,portalState,cut,changed:false};
- $('near').hidden=true;$('toast').classList.remove('show');
+ const actor=[a,...remote.values()].filter(o=>o.visible).sort((u,v)=>Math.hypot(u.position.x-X(SALARY_BUTTON_POSITION.x),u.position.z-Z(SALARY_BUTTON_POSITION.z))-Math.hypot(v.position.x-X(SALARY_BUTTON_POSITION.x),v.position.z-Z(SALARY_BUTTON_POSITION.z)))[0]||a;
+ const manager=old.userData.managerNpc;
+ cinematic={start:performance.now(),old,state,damage,oldCamera,active,portalState,cut,changed:false,actor,actorPos:actor.position.clone(),actorYaw:actor.rotation.y,manager,managerPos:manager?.position.clone(),managerYaw:manager?.rotation.y,localPos:a.position.clone(),localYaw:a.rotation.y,phase:'button'};
+ hideSocialMenu();hideObjectChoices();$('near').hidden=true;$('toast').classList.remove('show');
  // The effect is a stylized office gag; all characters are unharmed.
  animatePauDamage(damage,-1);
- toast('Carla: «Finalmente! Siete pronte?»');
+ toast('Carla: «Finalmente! Il mio unico compito del mese!»');
 }
+function cinematicReach(actor,world,weight=1){
+ if(!actor)return;const local=actor.worldToLocal(world.clone()).toArray(),right=interactionArms(actor).find(l=>l.side===1);reachArm(T,actor,right,local,weight);
+}
+function shotRender(now){r.shadowMap.needsUpdate=true;r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;}
 function renderPauScene(now){
  const shot=cinematic;if(!shot)return;
- const t=(now-shot.start)/1000,boom=t-2.0;
- if(t<1.20){
-  const cap=shot.old.userData.salaryCap,npc=shot.old.userData.managerNpc;
-  if(cap)cap.position.y=1.214-.085*T.MathUtils.smoothstep(t,.25,.7);
-  if(npc)for(const l of npc.userData.limbs){l.arm.rotation.x=l.side===1?-1.35:-.90;}
-  r.shadowMap.needsUpdate=true;r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;return;
+ const t=(now-shot.start)/1000,boom=t-4.1,stand=shot.old.userData.salaryStand,cap=shot.old.userData.salaryCap,lid=shot.old.userData.salaryLid;
+ if(t<3.35){
+  if(stand&&cap&&lid){
+   const actor=shot.actor,base=stand.position;actor.position.set(base.x+.04,0,base.z+.72);actor.rotation.y=Math.PI;
+   animateActor(actor,false,1/30,'');c.zoom=1;c.updateProjectionMatrix();c.position.set(base.x+2.55,2.05,base.z+2.0);c.lookAt(base.x,1.18,base.z+.22);
+   lid.rotation.x=-1.52*T.MathUtils.smoothstep(t,.48,1.44);
+   const handle=lid.localToWorld(new T.Vector3(0,.38,.86)),button=cap.getWorldPosition(new T.Vector3());button.z+=.20;button.y+=.09;
+   if(t<1.5)cinematicReach(actor,handle,T.MathUtils.smoothstep(t,.12,.55));else cinematicReach(actor,button,T.MathUtils.smoothstep(t,1.5,2.03));
+   cap.position.y=1.26-.095*T.MathUtils.smoothstep(t,2.05,2.40);
+   if(t>2.42&&!shot.clicked){shot.clicked=true;toast('CLIC!');}
+  }
+  shotRender(now);return;
  }
- if(!shot.changed){
-  shot.changed=true;for(const [actor] of shot.active)actor.visible=false;shot.old.visible=false;shot.state.group.visible=true;if(shot.state.group.parent!==s)s.add(shot.state.group);
-  $('zone').textContent='UFFICIO PAU';c.zoom=1;c.updateProjectionMatrix();c.position.set(0,3.8,4.35);c.lookAt(0,1.1,-1.5);c.updateMatrixWorld(true);
+ if(shot.phase==='button'){
+  shot.phase='pau';shot.actor.position.copy(shot.actorPos);shot.actor.rotation.y=shot.actorYaw;
+  for(const [actor] of shot.active)actor.visible=false;shot.old.visible=false;shot.state.group.visible=true;if(shot.state.group.parent!==s)s.add(shot.state.group);
+  $('zone').textContent='UFFICIO PAU';c.zoom=1;c.updateProjectionMatrix();c.position.set(0,4.0,5.25);c.lookAt(0,1.65,-1.4);
  }
- if(boom>=0){animatePauDamage(shot.damage,boom);if(!shot.boom){shot.boom=true;toast('BOOM!');}
-  const shake=Math.max(0,1-boom/1.1)*.14;c.position.set(Math.sin(boom*32)*shake,3.8+Math.cos(boom*26)*shake,4.35);c.lookAt(0,1.1,-1.5);
+ if(t<9.5){
+  if(boom>=0){animatePauDamage(shot.damage,boom);if(!shot.boom){shot.boom=true;toast('BOOM!');}
+   const shake=Math.max(0,1-boom/1.45)*.34;c.position.set(Math.sin(boom*32)*shake,4.0+Math.cos(boom*26)*shake,5.25+Math.sin(boom*19)*shake*.4);c.lookAt(0,1.65,-1.4);
+   if(boom>2.2&&!shot.pauLine){shot.pauLine=true;toast('Pau: «'+npcLine('pau','explosion',role)+'»');const pau=shot.state.group.userData.managerNpc;if(pau){npcExpression(pau,true,true,boom);for(const l of pau.userData.limbs){l.arm.rotation.x=-.40;l.arm.rotation.z=l.side*.47;}}}
+  }
+  shotRender(now);return;
  }
- r.shadowMap.needsUpdate=!!shot.boom&&boom<1.6;r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;
- if(t<6.3)return;
- finishPauScene();
+ if(shot.phase==='pau'){
+  shot.phase='small';shot.state.group.visible=false;if(shot.state.group!==shot.old)s.remove(shot.state.group);shot.old.visible=true;
+  $('zone').textContent='UFFICIO CARLA';toast('Carla: «Ops… scusate ragazze, ho sbagliato tasto!»');
+ }
+ const manager=shot.manager,small=shot.old.userData.salarySmall,u=t-9.5;
+ if(manager&&small){
+  // Carla retrieves the little switch, barely larger than her fingertip.
+  manager.position.set(X(11.25)+.06,0,Z(7.37)-.60);manager.rotation.y=0;animateActor(manager,false,1/30,'');
+  small.visible=u>.9;
+  const pocket=new T.Vector3(small.position.x,.82,small.position.z-.32),desk=new T.Vector3(X(11.25),1.024,Z(7.37));
+  small.position.lerpVectors(pocket,desk,T.MathUtils.smoothstep(u,.9,1.98));
+  if(u<2.1)cinematicReach(manager,small.getWorldPosition(new T.Vector3()),.96);
+  if(u>=2.0){if(!shot.tinyLine){shot.tinyLine=true;toast('Carla: «Era questo. È talmente piccolo che riesco a premerlo anche da sola!»');}
+   const button=small.getWorldPosition(new T.Vector3());button.y+=.04;cinematicReach(manager,button,1);small.children[1].position.y=.026-.012*T.MathUtils.smoothstep(u,3.8,4.2);}
+  c.zoom=1;c.updateProjectionMatrix();c.position.set(desk.x+1.12,1.54,desk.z+.85);c.lookAt(desk.x,1.20,desk.z-.20);
+  if(u>4.1&&!shot.tinyClick){shot.tinyClick=true;toast('clic.');}
+ }
+ shotRender(now);if(t>=SALARY_SCENE_MS/1000)finishPauScene();
 }
 function finishPauScene(){
  const shot=cinematic;if(!shot)return;
@@ -1557,12 +1618,13 @@ function finishPauScene(){
  for(const [o,v] of shot.portalState)o.visible=v;
  if(shot.state.group!==shot.old){shot.state.group.visible=false;s.remove(shot.state.group);}shot.old.visible=true;
  for(const [actor,visible] of shot.active)actor.visible=visible;
+ shot.actor?.position.copy(shot.actorPos);if(shot.actor)shot.actor.rotation.y=shot.actorYaw;
+ if(shot.manager&&shot.managerPos){shot.manager.position.copy(shot.managerPos);shot.manager.rotation.y=shot.managerYaw;}
+ const cap=shot.old.userData.salaryCap,lid=shot.old.userData.salaryLid,small=shot.old.userData.salarySmall;if(cap)cap.position.y=1.26;if(lid)lid.rotation.x=0;if(small)small.visible=false;
  c.position.copy(shot.oldCamera.pos);c.quaternion.copy(shot.oldCamera.quat);c.zoom=shot.oldCamera.zoom;c.updateProjectionMatrix();
- const cap=shot.old.userData.salaryCap,npc=shot.old.userData.managerNpc;if(cap)cap.position.y=1.214;if(npc)for(const l of npc.userData.limbs)l.arm.rotation.x=-.96;
  cinematic=null;shadowDirty=true;$('zone').textContent=OFFICE_ZONES[zone];followCamera(0,true);
- const secondTarget=targets.find(q=>q.type==='second');if(secondTarget?.visual)secondTarget.visual.visible=true;
- toast('Carla: «Ops… scusate ragazze, ho sbagliato tasto!»');
- setTimeout(()=>{if(pressed&&!second&&!cinematic&&zone==='carla')toast('Carla: «Eccolo. Era questo!»');},2800);
+ if(mode==='solo'){second=true;persist();renderUI();}else sync();
+ toast('Carla: «Eccolo! Venite ragazze, tutte di qua.»');
 }
 
 function missionGesture(q,epoch,gesture,message,duration){
@@ -1581,13 +1643,14 @@ async function collectObject(o,q){
 }
 async function carla(q){
  if(missionBusy)return;const deliveries=MISSION_OBJECTS.filter(o=>picked[o.role]&&!done[o.role]&&(mode==='solo'||role===o.role));
- if(deliveries.length){
+ if(deliveries.length&&q.type==='delivery'){
   const epoch=sessionEpoch;missionBusy=true;try{
    if(mode==='solo'){for(const o of deliveries)done[o.role]=true;persist();}
    else {const d=await sync({deliver:true},true);if(d?.result!=='delivered')return;}
    missionGesture(q,epoch,'deliver','Oggetto consegnato a Carla! '+count()+'/7',1800);
   }catch(e){toast(e.message)}finally{missionBusy=false;}return;
  }
+ if(q.type==='delivery')return;
  if(count()<7&&!(mode==='solo'&&missionTest)){
   toast('Carla: «Ragazze, servono tutti e sette gli oggetti per gli stipendi!»');return;
  }
@@ -1610,10 +1673,10 @@ $('lobby').onclick=()=>{if(!cinematic)lobby()};
 $('tasks').onclick=()=>{
  if(cinematic)return;
  const list=(mode==='solo'?MISSION_OBJECTS:[OBJECT_BY_ROLE[role]]).map(o=>'<p><b>'+roles[o.role].name+'</b> · '+(done[o.role]?'Consegnato':picked[o.role]?'Da portare a Carla':o.name+' · '+OFFICE_ZONES[o.zone])+'</p>').join('');
- show('<div class="eyebrow">Missione</div><h2>Operazione stipendi</h2><p>'+ (second?'Raggiungete la sala convegni.':pressed?'Raggiungi Carla e il piccolo pulsante.': 'Trovate gli oggetti e portateli da Carla. Solo quando sarete tutte presenti si potrà premere il pulsante.')+'</p>'+list+'<p><b>'+count()+'/7 consegnati</b></p><div class="buttons"><button id="close">Torna in ufficio</button>'+(missionTest&&mode==='solo'?'<button id="resetTest">Reset prova</button>':'')+'</div>');
+ show('<div class="eyebrow">Missione</div><h2>Operazione stipendi</h2><p>'+ (second?'Raggiungete la sala convegni.':pressed?'Carla sta cercando il pulsante giusto.': 'Trovate gli oggetti e portateli da Carla. Solo quando sarete tutte presenti si potrà premere il pulsante.')+'</p>'+list+'<p><b>'+count()+'/7 consegnati</b></p><div class="buttons"><button id="close">Torna in ufficio</button>'+(missionTest&&mode==='solo'?'<button id="resetTest">Reset prova</button>':'')+'</div>');
  on('close',close);on('resetTest',()=>{done={};picked={};pressed=false;second=false;sceneSeen=false;persist();renderUI();resetPauDamage();close();});
 };
-$('help').onclick=()=>{if(cinematic)return;show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Tocca gli oggetti, oppure avvicinati e premi E o Interagisci. Durante le interazioni la telecamera si sposta di lato e torna automaticamente alla visuale normale quando termina il gesto, anche se resti ferma. Apri Missioni per vedere cosa cercare.</p><p>Online ogni personaggio recupera il proprio oggetto e lo consegna a Carla. Per il pulsantone servono tutti e sette gli oggetti e tutte le DIVE nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
+$('help').onclick=()=>{if(cinematic)return;show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Tocca direttamente gli oggetti o scegli il loro nome nel menu quando sei vicina. Tocca te stessa o un’altra persona per aprire il menu delle azioni. Durante le interazioni la telecamera si sposta di lato e torna automaticamente alla visuale normale quando termina il gesto, anche se resti ferma. Apri Missioni per vedere cosa cercare.</p><p>Online ogni personaggio recupera il proprio oggetto e lo consegna a Carla. Per il pulsantone servono tutti e sette gli oggetti e tutte le DIVE nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
 let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null,joySource=null;
 const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?MOBILE_DEADZONE:.12;
@@ -1655,20 +1718,117 @@ if(nativeTouchJoy){
  const finish=e=>{if(joySource==='touch'&&getJoyTouch(e))resetJoy()};
  addEventListener('touchend',finish);addEventListener('touchcancel',finish);
 }
-addEventListener('keydown',e=>{if(cinematic)return;if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=portraitView?a.rotation.y:viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
+addEventListener('keydown',e=>{if(cinematic)return;if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=portraitView?a.rotation.y:viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else{const list=nearbyObjects();if(list.length===1)go(list[0]);else $('objectChoices').querySelector('button')?.focus();}}if(key==='escape')hideSocialMenu();if(key==='m'&&!e.repeat)voice.toggleMute()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k]))keyYaw=null});
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true});
 document.addEventListener('visibilitychange',()=>{keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true;if(!document.hidden){clock.getDelta();lastFrameDraw=-Infinity;shadowDirty=true;}});
-$('near').onclick=()=>seated?stand():use(near);
+$('near').onclick=()=>{if(seated)stand();};
+// A name-only chooser lists every reachable object rather than silently
+// picking the nearest one. No hover or selection is needed before use.
+let socialState=null,socialSelection=null,choiceSignature='',highlighted=new Set(),choiceTick=0;
+const outlineMat=new T.ShaderMaterial({side:T.BackSide,transparent:true,depthWrite:false,uniforms:{color:{value:new T.Color(0xffdf8b)}},vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position+normal*0.012,1.0);}',fragmentShader:'uniform vec3 color; void main(){gl_FragColor=vec4(color,0.65);}'});
+const hintRingGeo=new T.TorusGeometry(.23,.015,8,24);
+const hintRingMat=new T.MeshBasicMaterial({color:0xffe6a3,transparent:true,opacity:.68,depthWrite:false});
+function showTargetHighlight(q,on){
+ if(!q.highlight&&on){
+  const source=q.type==='salary'?roomGroup.userData.salaryCap:q.prop||q.visual;
+  if(source){
+   const outline=new T.Group();outline.userData.interactionOutline=true;
+   const meshes=[];source.traverse(o=>{if(o.isMesh&&!o.userData.interactionOutline&&!o.material?.transparent)meshes.push(o)});
+   for(const o of meshes){const m=new T.Mesh(o.geometry,outlineMat);m.userData.interactionOutline=true;m.castShadow=false;m.receiveShadow=false;o.add(m);outline.userData.parts??=[];outline.userData.parts.push(m);}
+   q.highlight=outline;
+  }else{
+   const m=new T.Mesh(hintRingGeo,hintRingMat);m.rotation.x=-Math.PI/2;m.position.set(q.hit?.x??q.x,q.hit?.y??.09,q.hit?.z??q.z);
+   m.userData.interactionOutline=true;roomGroup.add(m);q.highlight=m;
+  }
+ }
+ if(q.highlight){q.highlight.visible=on;for(const m of q.highlight.userData.parts||[])m.visible=on;}
+}
+function nearbyObjects(){
+ const eligible=targets.filter(q=>!q.interactionAlias&&!['door','conference','social','second'].includes(q.type)&&isActiveTarget(q));
+ const candidates=eligible.filter(q=>Math.min(distance(q),q.hit?Math.hypot(q.hit.x-a.position.x,q.hit.z-a.position.z)+.18:Infinity)<=1.80);
+ // Treat each workstation as a group: picking among its small items does
+ // not require shuffling the avatar sideways by a few centimetres.
+ if(zone==='dive'){const deskOwners=new Set(candidates.map(q=>/^(keyboard|mouse|mug|papers|chair)-(.+)$/.exec(q.id)?.[2]).filter(Boolean));
+  for(const q of eligible){const owner=/^(keyboard|mouse|mug|papers|chair)-(.+)$/.exec(q.id)?.[2];if(owner&&deskOwners.has(owner)&&distance(q)<2.65&&!candidates.includes(q))candidates.push(q);}
+ }
+ return candidates.sort((v,w)=>distance(v)-distance(w)).slice(0,12);
+}
+function hideSocialMenu(){socialSelection=null;const m=$('socialMenu');if(m){m.hidden=true;m.replaceChildren();}}
+function hideObjectChoices(){for(const q of highlighted)showTargetHighlight(q,false);highlighted.clear();$('objectChoices').hidden=true;choiceSignature='';}
+function updateInteractionChoices(now,moving){
+ const blocked=modal||cinematic||pendingDoor||action&&action!=='sit'||portraitView?.kind==='interaction';
+ const standBtn=$('near');standBtn.hidden=!seated||blocked;
+ if(blocked||seated||socialSelection){hideObjectChoices();if(blocked)hideSocialMenu();return;}
+ if(now-choiceTick<100)return;choiceTick=now;
+ const list=nearbyObjects(),set=new Set(list);for(const q of highlighted)if(!set.has(q))showTargetHighlight(q,false);
+ for(const q of list)if(!highlighted.has(q))showTargetHighlight(q,true);highlighted=set;
+ const panel=$('objectChoices'),signature=zone+':'+list.map(q=>q.id).join('|');
+ if(choiceSignature!==signature){choiceSignature=signature;panel.replaceChildren();
+  for(const q of list){const b=document.createElement('button');const duplicate=list.filter(v=>v.name===q.name).length>1,owner=R.find(r=>q.id.endsWith('-'+r.id));b.textContent=q.name+(duplicate&&owner?' · '+owner.name:'');b.onclick=()=>{hideObjectChoices();go(q);};panel.append(b);}
+ }
+ panel.hidden=!list.length;
+}
+function openSocialMenu(actor,e){
+ if(!actor||cinematic||modal||action&&action!=='sit')return;
+ if(actor!==a&&Math.hypot(actor.position.x-a.position.x,actor.position.z-a.position.z)>4.4){toast('Avvicinati al personaggio.');return;}
+ hideObjectChoices();hideSocialMenu();socialSelection=actor;const menu=$('socialMenu'),label=document.createElement('strong');
+ label.textContent=actor===a?'Il tuo avatar':NPC_NAMES[actor.userData.role]||roles[actor.userData.role]?.name||'Personaggio';menu.append(label);
+ for(const [key,name] of actor===a?SELF_ACTIONS:SOCIAL_ACTIONS){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{hideSocialMenu();startSocial(actor,key);};menu.append(b)}
+ const dismiss=document.createElement('button');dismiss.className='dismiss';dismiss.textContent='×';dismiss.setAttribute('aria-label','Chiudi');dismiss.onclick=hideSocialMenu;menu.append(dismiss);
+ menu.hidden=false;const w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.max(w/2+8,Math.min(innerWidth-w/2-8,e.clientX))+'px';menu.style.top=Math.max(8,Math.min(innerHeight-h-12,e.clientY+16))+'px';
+}
+function socialApproach(actor){
+ const pos=actor.position,theta=Math.atan2(a.position.x-pos.x,a.position.z-pos.z);
+ let best=null;
+ for(const radius of [.77,.92,1.05,1.25,1.48])for(const offset of [0,.45,-.45,.9,-.9,1.5,-1.5,Math.PI]){
+  const x=pos.x+Math.sin(theta+offset)*radius,z=pos.z+Math.cos(theta+offset)*radius;
+  if(!valid(x,z,true))continue;
+  const score=Math.hypot(x-a.position.x,z-a.position.z)+radius*.8+Math.abs(offset)*.12;if(!best||score<best.score)best={x,z,score};
+ }
+ return best;
+}
+function startSocial(actor,gesture){
+ if(actor===a){if(seated){stand();if(seatTransfer)seatTransfer.after={type:'social',id:'self',x:seatTransfer.x,z:seatTransfer.z,actor:a,gesture};return;}playGesture(gesture,'');if(mode==='online')sync();return;}
+ if(!actor.parent||!actor.visible)return;
+ const pos=socialApproach(actor);if(!pos){toast('Avvicinati dal lato libero.');return;}
+ go({id:'social-'+actor.userData.role,name:NPC_NAMES[actor.userData.role]||roles[actor.userData.role]?.name,type:'social',actor,gesture,precise:true,x:pos.x,z:pos.z,hit:{x:actor.position.x,y:actor.position.y+1.24,z:actor.position.z,radius:.4}});
+}
+function reactNPC(npc,source,gesture,sourceRole){
+ const d=npc.userData;if(!d.ambient)return;
+ // A seated colleague stands in the aisle for the interaction, then returns
+ // to the original seat. The original collision map stays fixed.
+ const dx=source.position.x-npc.position.x,dz=source.position.z-npc.position.z,len=Math.hypot(dx,dz);
+ if(d.ambient.seated&&len>.74){const k=Math.min(.30,(len-.72)/len);npc.position.x+=dx*k;npc.position.z+=dz*k;}
+ npc.rotation.y=Math.atan2(source.position.x-npc.position.x,source.position.z-npc.position.z);
+ for(const limb of d.limbs)if(limb.cup)limb.cup.visible=false;
+ d.socialUntil=performance.now()+INTERACTION_DURATION[gesture];d.socialGesture=gesture==='insult'?'talk':gesture;d.socialAngry=d.npc==='pau'&&sourceRole==='sofia'||gesture==='insult';d.finishedInteraction=null;
+ clearInteraction(npc);d.interaction={action:d.socialGesture,target:null,zone,start:performance.now(),duration:INTERACTION_DURATION[gesture]};
+}
+function performSocial(q){
+ const partner=q.actor,gesture=q.gesture;if(partner===a){playGesture(gesture,'');if(mode==='online')sync();return;}
+ if(!partner?.parent||!partner.visible||Math.hypot(partner.position.x-a.position.x,partner.position.z-a.position.z)>1.85){toast('Il personaggio si è spostato. Avvicinati di nuovo.');return;}
+ q.hit={x:partner.position.x,y:partner.position.y+1.3,z:partner.position.z,radius:.4};
+ a.rotation.y=Math.atan2(partner.position.x-a.position.x,partner.position.z-a.position.z);
+ playGesture(gesture,'',INTERACTION_DURATION[gesture],q);socialState={gesture,partner};
+ if(partner.userData.npc){reactNPC(partner,a,gesture,role);const line=npcLine(partner.userData.npc,gesture,role);if(partner.userData.npc==='pau'&&line.includes('Sofia'))partner.userData.socialAngry=true;toast(NPC_NAMES[partner.userData.npc]+': «'+line+'»');}
+ if(portraitView){portraitView.companion=partner;portraitView.distance=mobileRender?4.6:4.15;portraitView.dirty=true;}
+ if(mode==='online')sync();
+}
 const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();
 function tapWorld(e){
  if(modal||pendingDoor||cinematic)return;
+ hideSocialMenu();
  ray.setFromCamera(new T.Vector2(e.clientX/r.domElement.clientWidth*2-1,-e.clientY/r.domElement.clientHeight*2+1),c);
- let hits=ray.intersectObjects(roomGroup.children,true);
+ let hits=ray.intersectObjects([...roomGroup.children,a,...remote.values()],true);
  for(const hit of hits){
-  const o=hit.object;if(!o.visible||o.userData.city||o.parent?.userData.city||(o.material?.transparent&&o.userData.target?.type!=='door'))continue;
+  const o=hit.object;if(o.userData.interactionOutline||o.userData.footContact||o.isSprite||!o.visible||o.userData.city||o.parent?.userData.city)continue;
   let visible=true;for(let p=o.parent;p;p=p.parent)if(!p.visible)visible=false;if(!visible)continue;
-  const q=targets.filter(t=>t.hit&&isActiveTarget(t)).map(t=>({t,d:Math.hypot(hit.point.x-t.hit.x,hit.point.y-t.hit.y,hit.point.z-t.hit.z)/t.hit.radius})).filter(t=>t.d<=1).sort((a,b)=>a.d-b.d)[0]?.t;
+  let actor=null,objectTarget=null;for(let p=o;p;p=p.parent){if(p===a||ambientPeople.includes(p)||Array.from(remote.values()).includes(p)){actor=p;break;}if(p.userData.target&&targets.includes(p.userData.target))objectTarget=p.userData.target;if(p.userData.objectId)objectTarget=targets.find(q=>q.id===p.userData.objectId);}
+  if(actor){openSocialMenu(actor,e);return;}
+  if(objectTarget&&isActiveTarget(objectTarget)){go(objectTarget);return;}
+  if(o.material?.transparent&&o.userData.target?.type!=='door')continue;
+  const q=targets.filter(t=>!t.interactionAlias&&t.hit&&isActiveTarget(t)).map(t=>({t,d:Math.hypot(hit.point.x-t.hit.x,hit.point.y-t.hit.y,hit.point.z-t.hit.z)/t.hit.radius})).filter(t=>t.d<=1).sort((a,b)=>a.d-b.d)[0]?.t;
   if(q){go(q);return;}
   if(o.userData.target&&(o.userData.plaque||o.userData.target.type==='door')&&isActiveTarget(o.userData.target)){go(o.userData.target);return;}
   break;
@@ -1703,8 +1863,9 @@ function finishInteractionView(){
  worldPointers.clear();pinch=null;skipTap=true;
  return true;
 }
-function updateActionLifecycle(now,moving=false){
- if(action!=='sit'&&(now>=actionUntil||moving)){if(action||a.userData.interaction)clearInteraction(a);action='';actionUntil=0;}
+function updateActionLifecycle(now,moving=false,incoming=false){
+ if(socialState&&(moving||action!==socialState.gesture||now>=actionUntil)){let partner=socialState.partner;if(partner?.userData.npc)partner.userData.socialUntil=0.1;socialState=null;}
+ if(action!=='sit'&&(now>=actionUntil||moving)){if(action||a.userData.interaction&&!incoming)clearInteraction(a);action='';actionUntil=0;}
  if(portraitView?.kind==='interaction'&&(moving||now>=portraitView.expiresAt))finishInteractionView();
 }
 function nearbyCompanion(){
@@ -1741,7 +1902,7 @@ function portraitZoom(factor){if(!portraitView)return;portraitView.distance=T.Ma
 function portraitCamera(dt){
  const p=portraitView,b=bounds();
  if(!p)return false;
- if(p.companion&&(!Array.from(remote.values()).includes(p.companion)||Math.hypot(p.companion.position.x-a.position.x,p.companion.position.z-a.position.z)>4.1)){p.companion=null;p.kind='free';p.dirty=true}
+ if(p.companion&&(!ambientPeople.includes(p.companion)&&!Array.from(remote.values()).includes(p.companion)||Math.hypot(p.companion.position.x-a.position.x,p.companion.position.z-a.position.z)>4.1)){p.companion=null;p.kind='free';p.dirty=true}
  const partner=p.companion,interaction=p.kind==='interaction',focus=new T.Vector3(a.position.x,action==='sit'?a.position.y+(interaction?1.06:1.24):interaction?1.05:1.26,a.position.z);
  // Include the object in the shot without centering away from the avatar.
  // A small offset is particularly important on narrow mobile screens.
@@ -2104,7 +2265,7 @@ function loop(){
 
  $('portraitView').disabled=!!(x||z)||modal;
  let moving=false;
- if(x||z){finishInteractionView();if(portraitView||manualLook||(mobileRender&&mobileOrbit))resetView();let len=Math.hypot(x,z);x/=len;z/=len;if(!path.length)({x,z}=assistDoorDirection(x,z));let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*(mobileRender?12:8))),(mobileRender?8.5:4.8)*dt);
+ if(x||z){hideSocialMenu();finishInteractionView();if(portraitView||manualLook||(mobileRender&&mobileOrbit))resetView();let len=Math.hypot(x,z);x/=len;z/=len;if(!path.length)({x,z}=assistDoorDirection(x,z));let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*(mobileRender?12:8))),(mobileRender?8.5:4.8)*dt);
   const speed=mobileSpeed??(keys.shift?4.0:mobileRender?MOBILE_TOP_SPEED:2.75)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12)));
   const steps=movementSubsteps(dt),step=dt/steps;
   for(let i=0;i<steps;i++){
@@ -2118,11 +2279,10 @@ function loop(){
  movingNow=moving||!!seatTransfer||!!(x||z);
  if(path.length&&!moving&&!modal){stuckRoute+=dt;if(stuckRoute>1.3){path=[];target=null;stuckRoute=0;toast('Passaggio bloccato. Scegli un altro punto.')}}else stuckRoute=0;
  restoreWalkingZoom(dt,!!(x||z));
- updateActionLifecycle(now,moving);
- animateActor(a,moving,dt,action);
- near=null;let bestDistance=1.28;for(const q of targets){if(q.type==='door'||q.type==='conference'||q.interactionAlias||!isActiveTarget(q))continue;const d=distance(q);if(d<bestDistance){near=q;bestDistance=d}}
- const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?(mobileRender?'Alzati':'Alzati · E'):near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';
- if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;
+ const incoming=!action&&!moving&&!seated&&others.find(p=>p.zone===zone&&decodeSocial(p.action)?.target===role&&Math.hypot(X(p.x)-a.position.x,Z(p.y)-a.position.z)<1.7);
+ updateActionLifecycle(now,moving,!!incoming);if(incoming)a.rotation.y=Math.atan2(X(incoming.x)-a.position.x,Z(incoming.y)-a.position.z);
+ animateActor(a,moving,dt,incoming?(decodeSocial(incoming.action).gesture==='insult'?'talk':decodeSocial(incoming.action).gesture):action);
+ updateInteractionChoices(now,movingNow);
  let ids=new Set();
  for(const o of others){
   if(o.zone!==zone||!roles[o.role])continue;ids.add(o.player_id);
@@ -2134,7 +2294,12 @@ function loop(){
   b.position.x=T.MathUtils.lerp(b.userData.remoteFromX??nx,nx,alpha);b.position.z=T.MathUtils.lerp(b.userData.remoteFromZ??nz,nz,alpha);
   const m=Math.hypot(b.position.x-prevX,b.position.z-prevZ)>.0005;
   b.rotation.y+=Math.atan2(Math.sin((o.heading||0)-b.rotation.y),Math.cos((o.heading||0)-b.rotation.y))*Math.min(1,dt*10);
-  animateActor(b,m,dt,o.action);if(m)shadowDirty=true;
+  const remoteSocial=decodeSocial(o.action);let poseAction=remoteSocial?.gesture||o.action;
+  if(!m&&remoteSocial&&b.userData.lastSocialPacket!==o.action){const partner=ambientPeople.find(n=>n.userData.npc===remoteSocial.target);if(partner&&Math.hypot(partner.position.x-b.position.x,partner.position.z-b.position.z)<2.2&&!partner.userData.socialUntil)reactNPC(partner,b,remoteSocial.gesture,o.role);b.userData.lastSocialPacket=o.action;}else if(!remoteSocial)b.userData.lastSocialPacket=null;
+  if(!m&&socialState?.partner===b&&socialState.gesture==='socialhug')poseAction='socialhug';
+  const incoming=others.find(p=>p.player_id!==o.player_id&&decodeSocial(p.action)?.target===o.role&&p.zone===zone&&Math.hypot(X(p.x)-b.position.x,Z(p.y)-b.position.z)<1.9);
+  if(!m&&incoming&&!poseAction){const g=decodeSocial(incoming.action).gesture;poseAction=g==='insult'?'talk':g;b.rotation.y=Math.atan2(X(incoming.x)-b.position.x,Z(incoming.y)-b.position.z);}
+  animateActor(b,m,dt,poseAction);if(m||poseAction&&poseAction!=='sit')shadowDirty=true;
  }
  for(const [id,b] of remote)if(!ids.has(id)){releaseActor(b);remote.delete(id);shadowDirty=true}
  ambientElapsed+=dt;if(ambientElapsed>=1/25){updateAmbient(ambientElapsed);ambientElapsed=0;}
@@ -2162,4 +2327,5 @@ if(!lowGraphics)availableFurniture=await loadFurniture(mobileRender?8000:6000);$
  // All other rooms are loaded lazily, never as part of a doorway render.
  try{const hall=ensureRoom('hall');if(r.compileAsync)await Promise.race([r.compileAsync(hall.group,c,s),new Promise(resolve=>setTimeout(resolve,2400))]);}catch(e){console.warn('Entrance preload:',e);}
  renderUI();$('startup').hidden=true;loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();renderRatio=Math.max(pixelFloor(),Math.min(pixelCap(),renderRatio));r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);shadowDirty=true;lastFrameDraw=-Infinity;if(!cinematic)followCamera(0)});addEventListener('pagehide',event=>{if(!event.persisted){try{depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
+
 

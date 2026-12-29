@@ -4,7 +4,7 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ease=(a,b,t)=>{const u=clamp((t-a)/(b-a),0,1);return u*u*(3-2*u)};
 const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
-export const INTERACTION_DURATION={coffee:4200,read:4750,phone:4400,umbrella:4700,jacket:4200,search:4100,paper:3200,pickup:2400,deliver:2400,type:3500,mouse:3300,calculator:3300,wash:3800,groom:3400,hug:3400,printer:3000,press:1800,dance:3400,shrug:2500,kick:3000};
+export const INTERACTION_DURATION={coffee:4200,read:4750,phone:4400,umbrella:4700,jacket:4200,search:4100,paper:3200,pickup:2400,deliver:2400,type:3500,mouse:3300,calculator:3300,wash:3800,groom:3400,hug:3400,printer:3000,press:1800,dance:3400,shrug:2500,kick:3000,cry:4400,cheer:3800,talk:4400,insult:4400,socialhug:4400};
 export const CARRIED=new Set(['coffee','read','phone','umbrella','jacket','search','paper','pickup','deliver']);
 export function interactionPose(action,t,y,anchor=[0,y-.28,.52]){
  t=clamp(t,0,1);const [x,ay,z]=anchor,sw=Math.sin(t*Math.PI*12),two=['read','jacket','search','pickup','deliver'].includes(action);
@@ -31,7 +31,12 @@ export function interactionPose(action,t,y,anchor=[0,y-.28,.52]){
  else if(action==='hug'){left=[x-.23,Math.max(ay,y-.25),z-.04];right=[x+.23,Math.max(ay,y-.25),z-.04]}
  else if(action==='printer'||action==='press'||action==='kick'){right=[x,ay+.06+.12*Math.max(0,sw),z]}
  else if(action==='groom'){right=[.24,y+.28+.055*sw,.065];left=[-.22,y-.30,.15]}
- else if(action==='dance'){left=[-.31,y+.07*sw,.33];right=[.31,y-.07*sw,.33]}
+ else if(action==='dance'){left=[-.35,y+.22*sw,.30];right=[.35,y-.22*sw,.30]}
+ else if(action==='cry'){left=[-.095,y+.25,.20];right=[.095,y+.23+.018*sw,.21]}
+ else if(action==='cheer'){left=[-.32,y+.39+.07*sw,.12];right=[.32,y+.39-.07*sw,.12]}
+ else if(action==='talk'){left=[-.20,y-.19+.09*sw,.31];right=[.27,y-.18-.08*sw,.38]}
+ else if(action==='insult'){left=[-.26,y-.20,.23];right=[.19,y+.08+.08*sw,.40]}
+ else if(action==='socialhug'){left=[-.22,y-.10,.43];right=[.22,y-.10,.43]}
  else if(action==='shrug'){left=[-.35,y-.04,.24];right=[.35,y-.04,.24]}
  return {left,right,reach,grasp:0,lift:0,carry:false,two:!!left&&!!right,toss:0};
 }
@@ -81,3 +86,4 @@ export function reachArm(T,actor,chain,localTarget,weight=1){
  const rotate=(bone,from,to)=>{if(from.lengthSq()<1e-9||to.lengthSq()<1e-9)return;const delta=new T.Quaternion().setFromUnitVectors(from.normalize(),to.normalize()),world=bone.getWorldQuaternion(new T.Quaternion()),parent=bone.parent.getWorldQuaternion(new T.Quaternion());bone.quaternion.copy(parent.invert().multiply(delta).multiply(world)).normalize();bone.updateWorldMatrix(false,true)};
  rotate(upper,B.clone().sub(A),elbow.clone().sub(A));fore.getWorldPosition(B);hand.getWorldPosition(C);rotate(fore,C.clone().sub(B),goal.clone().sub(B));
 }
+

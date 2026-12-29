@@ -11,6 +11,9 @@ export const MISSION_OBJECTS=[
  {role:'lou',zone:'boss',id:'trial-07',name:'Scatolina verde',color:0x80a888,x:14.83,y:1.12,z:8.85,ax:13.72,az:8.85,gesture:'phone'}
 ];
 export const OBJECT_BY_ROLE=Object.fromEntries(MISSION_OBJECTS.map(o=>[o.role,o]));
-export const GESTURES=['coffee','type','mouse','phone','read','groom','dance','hug','wash','paper','pickup','deliver','shrug','kick','search','umbrella','jacket','calculator','printer','press'];
+export const GESTURES=['coffee','type','mouse','phone','read','groom','dance','hug','wash','paper','pickup','deliver','shrug','kick','search','umbrella','jacket','calculator','printer','press','cry','cheer','talk','insult','socialhug'];
 export const CARLA_POSITION={x:10,z:8.22};
+export const SALARY_BUTTON_POSITION={x:12.75,z:10.15};
+export const SALARY_SCENE_MS=14500;
 export const MISSION_PREFIX={pickup:'obj:',delivery:'delivery:',button:'salary:button',final:'salary:second'};
+
