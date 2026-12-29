@@ -1109,7 +1109,7 @@ function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  updateAmbientPerson(npc,0);return npc;
 }
 function updateAmbientPerson(npc,dt){
- const k=npc.userData.ambient;if(npc.userData.socialUntil>performance.now())return;k.phase+=dt;const t=k.phase,gesture=Math.sin(t*2.15),wave=.5+.5*Math.sin(t*1.1),type=k.activity;
+ const k=npc.userData.ambient;if(npc.userData.socialUntil>performance.now())return;k.phase+=dt;if(npc.userData.managerModel){npc.rotation.y=k.heading;animateActor(npc,false,dt,'');return;}const t=k.phase,gesture=Math.sin(t*2.15),wave=.5+.5*Math.sin(t*1.1),type=k.activity;
  // Alternating speaking/listening, along with subtle head nods and blinking-like pauses.
  const talking=(type==='chat'||type==='coffeechat'||type==='coffee')&&(Math.sin(t*.86+(type==='chat'?1.5:0))>.12);
  k.mouth.scale.y=talking?.006+.012*(.5+.5*Math.sin(t*12)):.006;
@@ -1142,7 +1142,7 @@ function updateAmbient(dt){for(const npc of ambientPeople){
  updateAmbientPerson(npc,dt);if(d.npc==='pau')npcExpression(npc,!!d.speechAngry||role==='sofia'&&Math.hypot(npc.position.x-a.position.x,npc.position.z-a.position.z)<2.8,speech?.actor===npc,performance.now()/1000);else if(speech?.actor===npc)npcExpression(npc,false,true,performance.now()/1000);}
 }}
 function npcExpression(npc,angry=false,talking=false,t=0){
- const f=npc.userData.faceRig;if(!f)return;
+ if(npc.userData.managerModel){npc.userData.aliceModel.expression(angry,talking,t);return;}const f=npc.userData.faceRig;if(!f)return;
  for(const {brow,side} of f.brows){brow.rotation.z=angry?side*.36:0;brow.position.y=angry?1.637:1.65;}
  f.head.rotation.x=angry?.10:0;f.head.rotation.z=angry?.025*Math.sin(t*5):0;
  f.mouth.scale.y=talking?.006+.009*(.5+.5*Math.sin(t*12)):.004;
@@ -1150,7 +1150,8 @@ function npcExpression(npc,angry=false,talking=false,t=0){
 function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
  const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
- ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);return npc;
+ ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);
+ if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=107').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
 }
 let a=makeActor(role);const remote=new Map();a.position.set(0,-.021,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
 function releaseActor(actor){
@@ -1664,6 +1665,7 @@ function renderPauScene(now){
  if(t<9.5){
   if(boom>=0){animatePauDamage(shot.damage,boom);if(!shot.boom){shot.boom=true;toast('BOOM!');}
    const shake=Math.max(0,1-boom/1.45)*.34;c.position.set(Math.sin(boom*32)*shake,4.0+Math.cos(boom*26)*shake,5.25+Math.sin(boom*19)*shake*.4);c.lookAt(0,1.65,-1.4);
+   const pauRig=shot.state.group.userData.managerNpc;if(pauRig?.userData.managerModel){pauRig.userData.aliceModel.update(false,1/30,'',0,.59,()=>0);if(boom>2.2)npcExpression(pauRig,true,true,boom);}
    if(boom>2.2&&!shot.pauLine){shot.pauLine=true;toast('Pau: «'+npcLine('pau','explosion',role)+'»');const pau=shot.state.group.userData.managerNpc;if(pau){npcExpression(pau,true,true,boom);for(const l of pau.userData.limbs){l.arm.rotation.x=-.40;l.arm.rotation.z=l.side*.47;}}}
   }
   shotRender(now);return;
@@ -1675,7 +1677,7 @@ function renderPauScene(now){
  const manager=shot.manager,small=shot.old.userData.salarySmall,u=t-9.5;
  if(manager&&small){
   // Carla retrieves the little switch, barely larger than her fingertip.
-  manager.position.set(X(10),0,Z(5.78));manager.rotation.y=0;poseSeated(manager,.59);
+  manager.position.set(X(10),0,Z(5.78));manager.rotation.y=0;if(manager.userData.managerModel)manager.userData.aliceModel.update(false,1/30,'',0,.59,()=>0);else poseSeated(manager,.59);
   // Fixed chair, camera and baseline joint pose: no frame-to-frame shake.
   for(const l of manager.userData.limbs){l.arm.rotation.set(-.56,0,l.side*.11);l.elbow.rotation.set(-.44,0,0);l.hand?.rotation.set(0,0,0);}
   manager.userData.faceRig.head.rotation.set(0,0,0);npcExpression(manager,false,speech?.actor===manager,now/1000);

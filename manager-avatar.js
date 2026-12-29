@@ -1,0 +1,119 @@
+import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
+import {clone} from './vendor/utils/SkeletonUtils.js';
+import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=106';
+import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
+
+// The managers have their own geometry/colour variants. The existing
+// playable avatars, animations, textures and rig data remain unmodified.
+const variants={carla:{base:'lou',file:'lou',scale:1.0},pau:{base:'michela',file:'michi',scale:1.0}};
+const resources=new Map();
+const boneName=b=>b.name.toLowerCase().replace(/[^a-z0-9]/g,'');
+function load(T,id){
+ if(!resources.has(id)){
+  const cfg=variants[id],loader=new GLTFLoader(),textureLoader=new T.TextureLoader();
+  const url=path=>new URL(path,import.meta.url).href;
+  const task=Promise.all([
+   loader.loadAsync(url('./assets/crew/'+cfg.file+'-rigged.glb?v=90')),
+   loadArmSkinPatch(cfg.base),
+   (async()=>{const r=await fetch(url('./assets/managers/'+id+'.bin?v=107'));if(!r.ok||!r.body)throw Error('Missing manager geometry');return new DataView(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());})(),
+   textureLoader.loadAsync(url('./assets/managers/'+id+'.jpg?v=107'))
+  ]).then(([gltf,skin,patch,texture])=>{texture.flipY=false;texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;return {gltf,skin,patch,texture};});
+  resources.set(id,task.catch(e=>{resources.delete(id);throw e;}));
+ }
+ return resources.get(id);
+}
+function variantMesh(T,body,patch,id,texture){
+ const source=body.geometry,p=source.attributes.position,N=p.count;
+ if(patch.getUint32(0,false)!==0x4d475231||patch.getUint32(4,true)!==N||patch.byteLength!==8+7*N)throw Error('Wrong manager mesh variant');
+ const g=source.clone(),pos=g.attributes.position,skin=g.attributes.skinIndex,weights=g.attributes.skinWeight;
+ const head=body.skeleton.bones.findIndex(b=>boneName(b)==='head');
+ const changed=new Float32Array(N),ix=new Uint16Array(N*4),wt=new Float32Array(N*4);
+ const mouth=new Float32Array(N*3),brows=new Float32Array(N*3);
+ for(let i=0;i<N;i++){
+  const k=8+6*i,dx=patch.getInt16(k,true)*.0001,dy=patch.getInt16(k+2,true)*.0001,dz=patch.getInt16(k+4,true)*.0001;
+  pos.setXYZ(i,p.getX(i)+dx,p.getY(i)+dy,p.getZ(i)+dz);
+  changed[i]=Math.hypot(dx,dy,dz);
+  const mix=patch.getUint8(8+6*N+i)/255,map=new Map();
+  for(let j=0;j<4;j++){const b=skin.getComponent(i,j),v=weights.getComponent(i,j)*(1-mix);map.set(b,(map.get(b)||0)+v);}
+  if(mix&&head>=0)map.set(head,(map.get(head)||0)+mix);
+  const top=[...map].sort((a,b)=>b[1]-a[1]).slice(0,4),total=top.reduce((s,v)=>s+v[1],0)||1;
+  for(let j=0;j<4;j++){ix[4*i+j]=top[j]?.[0]??0;wt[4*i+j]=(top[j]?.[1]??0)/total;}
+  // Small facial-expression morphs from the actual mesh surface, not floating cartoon eyes.
+  const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),front=T.MathUtils.smoothstep(z,.08,.14);
+  const gauss=(v,c,w)=>Math.exp(-(((v-c)/w)**2));
+  const mx=id==='pau'?.018:0,my=id==='pau'?1.607:1.628;
+  mouth[i*3+1]=-.007*front*gauss(x,mx,.046)*gauss(y,my,.022)*T.MathUtils.smoothstep(my+.008-y,0,.020);
+  const browY=id==='pau'?1.757:1.751;
+  brows[i*3+1]=-.012*front*gauss(y,browY,.026)*gauss(Math.abs(x),.044,.034);
+ }
+ // Recalculate the normals only around changed locks; preserve the authored
+ // face normals and UV seams elsewhere.
+ pos.needsUpdate=true;g.setAttribute('skinIndex',new T.BufferAttribute(ix,4));g.setAttribute('skinWeight',new T.BufferAttribute(wt,4));
+ g.computeVertexNormals();const normals=g.attributes.normal,old=source.attributes.normal,v=new T.Vector3(),a=new T.Vector3();
+ for(let i=0;i<N;i++){const m=T.MathUtils.smoothstep(changed[i],.006,.045);a.fromBufferAttribute(old,i);v.fromBufferAttribute(normals,i).lerp(a,1-m).normalize();normals.setXYZ(i,v.x,v.y,v.z);}
+ g.morphAttributes.position=[new T.BufferAttribute(mouth,3),new T.BufferAttribute(brows,3)];g.morphTargetsRelative=true;
+ g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();
+ body.material=body.material.clone();body.material.map=texture;body.material.needsUpdate=true;
+ body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
+}
+function addEyePatch(T,actor,model,head,owned){
+ // Model-space placement following the original tilted face. The patch and
+ // strap are attached to the head joint, so they follow every expression.
+ const material=new T.MeshStandardMaterial({color:0x151318,roughness:.88,metalness:0});
+ const group=new T.Group();model.add(group);
+ const patch=new T.Mesh(new T.SphereGeometry(1,28,18),material);
+ patch.position.set(-.043,1.708,.184);patch.scale.set(.057,.041,.018);patch.rotation.z=.18;patch.rotation.y=-.32;group.add(patch);
+ const points=[[-.091,1.722,.174],[-.137,1.742,.113],[-.153,1.751,.022],[-.111,1.761,-.103],[.006,1.767,-.151],[.129,1.772,-.091],[.152,1.778,.036],[.112,1.787,.104],[.042,1.763,.165],[.006,1.728,.194]];
+ const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));
+ const strap=new T.Mesh(new T.TubeGeometry(path,42,.009,7,false),material);group.add(strap);
+ group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.userData.aliceImported=true;owned.push(o);}});
+ actor.updateMatrixWorld(true);head.attach(group);return group;
+}
+export async function attachManager(T,actor){
+ const id=actor.userData.manager,cfg=variants[id];if(!cfg||actor.userData.aliceModel||actor.userData.managerLoading)return;
+ actor.userData.managerLoading=true;let data;try{data=await load(T,id);}finally{actor.userData.managerLoading=false;}
+ if(!actor.parent||actor.userData.aliceModel)return;
+ const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
+ const model=clone(data.gltf.scene),meshes=[],owned=[];
+ model.scale.setScalar(cfg.scale);applyArmSkinPatch(T,model,data.skin);
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=!o.isSkinnedMesh;o.userData.aliceImported=true;meshes.push(o);}});
+ const body=meshes.find(o=>o.isSkinnedMesh);if(!body)throw Error('Missing manager rig');
+ variantMesh(T,body,data.patch,id,data.texture);
+ const bones=new Map(body.skeleton.bones.map(b=>[boneName(b),b])),head=bones.get('head');
+ if(!head)throw Error('Missing manager head');
+ const idle=data.gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Missing manager idle');
+ const mixer=new T.AnimationMixer(model);mixer.clipAction(idle).play();
+ const priorY=actor.position.y;actor.position.y=0;actor.add(model);actor.updateMatrixWorld(true);
+ if(id==='pau')addEyePatch(T,actor,model,head,owned);
+ mixer.update(0);actor.updateMatrixWorld(true);
+ const sitting=createSeatedController(T,actor,model,body,cfg.base),basePose=createPoseCache(body);
+ const arms=['l','r'].map(side=>({upper:bones.get('upperarm'+side),fore:bones.get('forearm'+side),hand:bones.get('hand'+side)}));
+ for(const arm of arms)arm.side=Math.sign(actor.worldToLocal(arm.upper.getWorldPosition(new T.Vector3())).x);
+ const neutral=head.quaternion.clone();
+ let clock=0;const face=body.morphTargetInfluences;
+ const expression=(angry=false,talking=false,t=clock)=>{
+  head.quaternion.copy(neutral);
+  head.rotateX(angry?.11:talking?.025*Math.sin(t*5):.014*Math.sin(t*1.7));
+  head.rotateZ(angry?-.055:talking?.022*Math.sin(t*3.1):.015*Math.sin(t*.8));
+  if(face){face[0]=talking?.25+.75*(.5+.5*Math.sin(t*12)):0;face[1]=angry?1:0;}
+ };
+ sitting.advance(1,true);
+ const update=(moving,dt,action,ground,seatHeight,surfaceAt)=>{
+  clock+=dt;basePose.restore();mixer.update(dt);basePose.capture();
+  // Manager avatars stay in the chair even when gesturing or reaching for the tiny button.
+  sitting.advance(dt,true);sitting.apply(1,ground,.59,surfaceAt,{height:.59,front:.26,sofa:false},true);
+  neutral.copy(head.quaternion);expression(false,false,clock);
+ };
+ try{update(false,0,'',0,.59,()=>0);}catch(e){model.removeFromParent();actor.position.y=priorY;throw e;}
+ for(const o of originals){o.visible=false;o.removeFromParent();}
+ for(const l of actor.userData.limbs??[])if(l.contact)l.contact.visible=false;
+ actor.userData.detachedFallback=originals;
+ const height=(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
+ actor.userData.aliceModel={update,expression,view:()=>{},height,meshes:[...meshes,...owned],contacts:[],arms,dispose(){
+  mixer.stopAllAction();mixer.uncacheRoot(model);
+  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if(mesh===body){mesh.geometry.dispose();mesh.material.dispose();}}
+  for(const mesh of owned){mesh.geometry.dispose();mesh.material.dispose();}
+  for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();
+ }};
+ actor.userData.managerModel=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;
+}
