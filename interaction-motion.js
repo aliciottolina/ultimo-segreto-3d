@@ -52,8 +52,8 @@ export function interactionPose(action,t,y,anchor=[0,y-.28,.52],context={}){
   left[1]+=.014*Math.sin(t*30)*pulse(t,.24,.55,.86);right[1]-=.010*Math.sin(t*30)*pulse(t,.24,.55,.86);
  }
  else if(action==='cheer'){
-  left=key(t,[[0,restL],[.18,rel(-1,width+.07,-.12,.24)],[.37,rel(-1,width+.10,.25,.12)],[.54,rel(-1,width+.12,.08,.23)],[.68,rel(-1,width+.13,.27,.15)],[.84,rel(-1,width+.11,-.04,.20)],[1,restL]]);
-  right=key(t,[[0,restR],[.18,rel(1,width+.11,.18,.19)],[.37,rel(1,width+.11,.28,.12)],[.54,rel(1,width+.10,.12,.20)],[.68,rel(1,width+.14,.27,.15)],[.84,rel(1,width+.08,-.03,.22)],[1,restR]]);
+  left=key(t,[[0,restL],[.18,rel(-1,width+.07,-.12,.24)],[.37,rel(-1,width+.12,.18,.22)],[.54,rel(-1,width+.12,.08,.23)],[.68,rel(-1,width+.13,.20,.23)],[.84,rel(-1,width+.11,-.04,.20)],[1,restL]]);
+  right=key(t,[[0,restR],[.18,rel(1,width+.11,.18,.19)],[.37,rel(1,width+.13,.20,.22)],[.54,rel(1,width+.10,.12,.20)],[.68,rel(1,width+.14,.20,.23)],[.84,rel(1,width+.08,-.03,.22)],[1,restR]]);
  }
  else if(action==='talk'){
   // Natural turn-taking: one open hand explains, the other rests.
@@ -108,7 +108,7 @@ export function reachArm(T,actor,chain,localTarget,weight=1,wristRoll=0){
  localGoal.z=Math.max(shoulder.z+.025,localGoal.z);
  const goal=actor.localToWorld(localGoal);goal.lerpVectors(C,goal,clamp(weight,0,1));
  const L=A.distanceTo(B),M=B.distanceTo(C);if(L<.01||M<.01)return;
- const dir=goal.clone().sub(A),d=clamp(dir.length(),Math.max(Math.abs(L-M)+.004,(L+M)*.20),(L+M)*.975);
+ const dir=goal.clone().sub(A),d=clamp(dir.length(),Math.max(Math.abs(L-M)+.009,(L+M)*.38),(L+M)*.94);
  if(dir.lengthSq()<1e-8)return;dir.normalize();goal.copy(A).addScaledVector(dir,d);
  const q=actor.getWorldQuaternion(new T.Quaternion());
  const along=(L*L-M*M+d*d)/(2*d),bend=Math.sqrt(Math.max(0,L*L-along*along));
@@ -116,19 +116,14 @@ export function reachArm(T,actor,chain,localTarget,weight=1,wristRoll=0){
  // Pick the bend plane that keeps the elbow on the same lateral side,
  // below/outside the shoulder, and avoids the impossible inside-torso bend.
  const neutral=B.clone().sub(A).normalize();
- const outward=new T.Vector3(side*.82,-.99,.18).applyQuaternion(q).normalize();
- const ideal=neutral.clone().lerp(outward,.35).normalize();
- // Prefer the same outward anatomical pole throughout the gesture.
- let elbow=null,best=-Infinity;
- for(const vector of [null,[side*.85,-1,.10],[side, -.35,.25],[side*.65,-1,.30],[side,0,.40],[0,-1,.25],[side*.8,-.25,-.30]]){
-  const pole=vector?new T.Vector3(...vector).applyQuaternion(q):ideal.clone();pole.addScaledVector(dir,-pole.dot(dir));if(pole.lengthSq()<1e-7)continue;pole.normalize();
-  const candidate=base.clone().addScaledVector(pole,bend),e=actor.worldToLocal(candidate.clone());
-  const minSide=Math.abs(shoulder.x)*.90,penetration=Math.max(0,minSide-e.x*side);
-  const back=Math.max(0,shoulder.z-.09-e.z),raised=Math.max(0,e.y-shoulder.y-.18);
-  const orient=candidate.clone().sub(A).normalize();const score=-22*penetration-12*back-3*raised+.48*pole.dot(ideal)+1.15*orient.dot(neutral);
-  if(score>best){best=score;elbow=candidate;}
-  if(penetration<.004&&back<.004&&raised<.008&&pole.dot(ideal)>.88&&orient.dot(neutral)>.90)break;
- }
+ // A single continuous bend plane avoids a jump between competing elbow
+ // solutions. The pole follows the body, not the camera or viewing angle.
+ const outward=new T.Vector3(side*.72,-1,.10).applyQuaternion(q).normalize();
+ const pole=outward.clone().addScaledVector(dir,-outward.dot(dir));
+ if(pole.lengthSq()<.001){pole.set(side,0,0).applyQuaternion(q);pole.addScaledVector(dir,-pole.dot(dir));}
+ if(pole.lengthSq()<.00001)return;
+ pole.normalize();
+ const elbow=base.clone().addScaledVector(pole,bend);
  if(!elbow)return;
  const bendNormal=elbow.clone().sub(A).cross(goal.clone().sub(elbow)).normalize();
  const originalUpper=B.clone().sub(A).normalize();
@@ -153,7 +148,7 @@ export function reachArm(T,actor,chain,localTarget,weight=1,wristRoll=0){
    // flipping the sleeve and skin around the bone's long axis.
    if(want.dot(ref)<0)want.negate();
    const angle=Math.atan2(to.dot(ref.clone().cross(want)),clamp(ref.dot(want),-1,1));
-   delta.premultiply(new T.Quaternion().setFromAxisAngle(to,clamp(angle,-.48,.48)*twistWeight*weight));
+   delta.premultiply(new T.Quaternion().setFromAxisAngle(to,clamp(angle,-.28,.28)*twistWeight*weight));
   }
   const world=bone.getWorldQuaternion(new T.Quaternion()),parent=bone.parent.getWorldQuaternion(new T.Quaternion());
   bone.quaternion.copy(parent.invert().multiply(delta).multiply(world)).normalize();bone.updateWorldMatrix(false,true);

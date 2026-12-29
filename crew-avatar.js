@@ -1,7 +1,7 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=106';
-import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=106';
+import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=108';
+import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 // Only the approved six models are attached here; Alice keeps her existing Rodin rig.
 const models={sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
@@ -32,7 +32,7 @@ export async function attachCrew(T,actor){
  const rebuiltEli=id==='elisabetta'&&gltf.parser?.json?.asset?.generator?.includes('continuous facial retopology');
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=!o.isSkinnedMesh;
  if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
- o.userData.aliceImported=true;o.material=rebuiltEli?o.material.clone():refineAvatarMaterial(T,o,id);meshes.push(o)}});
+ o.userData.aliceImported=true;o.material=rebuiltEli?o.material.clone():refineAvatarMaterial(T,o,id);o.material.side=T.DoubleSide;meshes.push(o)}});
  const body=meshes.filter(o=>o.isSkinnedMesh).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];if(!body)throw Error('Missing crew skinned mesh: '+id);
  const clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
  if(!clips.Idle||!clips.Walk||!clips.Sit)throw Error('Incomplete crew animations: '+id);

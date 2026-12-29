@@ -1,6 +1,6 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=106';
+import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 
 // The managers have their own geometry/colour variants. The existing
@@ -53,7 +53,7 @@ function variantMesh(T,body,patch,id,texture){
  for(let i=0;i<N;i++){const m=T.MathUtils.smoothstep(changed[i],.006,.045);a.fromBufferAttribute(old,i);v.fromBufferAttribute(normals,i).lerp(a,1-m).normalize();normals.setXYZ(i,v.x,v.y,v.z);}
  g.morphAttributes.position=[new T.BufferAttribute(mouth,3),new T.BufferAttribute(brows,3)];g.morphTargetsRelative=true;
  g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();
- body.material=body.material.clone();body.material.map=texture;body.material.needsUpdate=true;
+ body.material=body.material.clone();body.material.side=T.DoubleSide;body.material.map=texture;body.material.needsUpdate=true;
  body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
 }
 function addEyePatch(T,actor,model,head,owned){

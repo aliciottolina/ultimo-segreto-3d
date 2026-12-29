@@ -44,6 +44,7 @@ export function refineAvatarMaterial(T,mesh,role=''){
  if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
  const bounds=mesh.geometry.boundingBox,height=Math.max(.001,bounds.max.y-bounds.min.y);
  // Preserve the authored side setting: a few hair tips need double-sided rendering.
+ material.side=T.DoubleSide;
  material.roughness=Math.max(.86,material.roughness??1);
  material.metalness=Math.min(.48,material.metalness??0);
  if(material.normalMap)material.normalScale.set(.66,.66);

@@ -90,7 +90,7 @@ export function loadArmSkinPatch(id){
  if(!downloads.has(id))downloads.set(id,(async()=>{
   if(typeof DecompressionStream!=='function')return null;
   try{
-   const url=new URL('./assets/arm-skin/'+id+'.bin?v=106',import.meta.url),res=await fetch(url);
+   const url=new URL('./assets/arm-skin/'+id+'.bin?v=108',import.meta.url),res=await fetch(url);
    if(!res.ok||!res.body)return null;
    const data=await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),view=new DataView(data);
    if(view.byteLength<8||view.getUint32(0,false)!==0x44415331)return null;
@@ -101,7 +101,13 @@ export function loadArmSkinPatch(id){
     if(changed){if(offset+count*8>data.byteLength)return null;sections.push({count,data:new Uint8Array(data,offset,count*8)});offset+=count*8;}
     else sections.push({count,data:null});
    }
-   return offset===data.byteLength?sections:null;
+   if(offset!==data.byteLength){
+    if(id!=='sofia'||offset+24>data.byteLength||view.getUint32(offset,false)!==0x53414632)return null;
+    // Weights and altered faces are delivered together; there is no frame
+    // where the repaired rig can load without its corresponding seam.
+    sections.topology=data.slice(offset);
+   }
+   return sections;
   }catch(err){console.warn('Skin patch unavailable',id,err);return null;}
  })());
  return downloads.get(id);
@@ -123,6 +129,38 @@ export function applyArmSkinPatch(T,model,sections){
   const ids=new Uint8Array(section.count*4),weights=new Float32Array(section.count*4);
   for(let n=0;n<section.count;n++)for(let j=0;j<4;j++){ids[n*4+j]=section.data[n*8+j];weights[n*4+j]=section.data[n*8+4+j]/255;}
   geometry.setAttribute('skinIndex',new T.BufferAttribute(ids,4));geometry.setAttribute('skinWeight',new T.BufferAttribute(weights,4));
-  bakedGeometry.set(source,geometry);mesh.geometry=geometry;
+  const result=i===0&&sections.topology?applySleeveTopology(T,geometry,sections.topology):geometry;
+  bakedGeometry.set(source,result);mesh.geometry=result;
  }
+}
+
+// Split the two accidentally welded jacket-to-hip seams. Only a few hundred
+// vertices and 146 original triangles change; all authored textures and the
+// rest of the rig remain intact. Caps use the original dark fabric UV.
+function applySleeveTopology(T,source,buffer){
+ const v=new DataView(buffer);
+ if(v.byteLength<24||v.getUint32(0,false)!==0x53414632)return source;
+ const N=v.getUint32(4,true),F=v.getUint32(8,true),extra=v.getUint32(12,true),removed=v.getUint32(16,true),added=v.getUint32(20,true);
+ if(N!==source.attributes.position.count||F*3!==source.index.count||extra>5000||removed>15000||added>15000||v.byteLength!==24+40*extra+4*removed+12*added)return source;
+ let off=24;
+ const P=new Float32Array(buffer,off,extra*3);off+=extra*12;
+ const normals=new Float32Array(buffer,off,extra*3);off+=extra*12;
+ const uv=new Float32Array(buffer,off,extra*2);off+=extra*8;
+ const joints=new Uint8Array(buffer,off,extra*4);off+=extra*4;
+ const weights=new Uint8Array(buffer,off,extra*4);off+=extra*4;
+ const cuts=new Set(new Uint32Array(buffer,off,removed));off+=removed*4;
+ const faces=new Uint32Array(buffer,off,added*3),geometry=new T.BufferGeometry();
+ for(const [name,attr] of Object.entries(source.attributes)){
+  const C=attr.array.constructor,data=new C((N+extra)*attr.itemSize);
+  data.set(attr.array);
+  const x=name==='position'?P:name==='normal'?normals:name==='uv'?uv:name==='skinIndex'?joints:name==='skinWeight'?weights:null;
+  if(x)for(let k=0;k<x.length;k++)data[N*attr.itemSize+k]=name==='skinWeight'?x[k]/255:x[k];
+  geometry.setAttribute(name,new T.BufferAttribute(data,attr.itemSize,attr.normalized));
+ }
+ const indices=new Uint32Array((F-removed+added)*3);let cursor=0;
+ for(let f=0;f<F;f++)if(!cuts.has(f)){indices.set(source.index.array.subarray(f*3,f*3+3),cursor);cursor+=3;}
+ if(cursor+faces.length!==indices.length)return source;indices.set(faces,cursor);
+ if(indices.some(i=>i>=N+extra))return source;
+ geometry.setIndex(new T.BufferAttribute(indices,1));geometry.computeBoundingBox();geometry.computeBoundingSphere();
+ return geometry;
 }
