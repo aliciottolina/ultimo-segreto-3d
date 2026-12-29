@@ -29,10 +29,10 @@ export function createCastTorso(T,id,body){
  for(let i=0;i<N;i++)for(let j=0;j<M;j++){const a=i*(M+1)+j,b=a+M+1;indices.push(a,a+1,b,b,a+1,b+1);}
  // Round the sleeve caps with the same shirt and upper-arm skin weights.
  for(const side of [-1,1]){
-  const arm=names.indexOf(side<0?'upperarml':'upperarmr'),rx=id==='mike'?.105:.087,ry=.102,rz=.092,off=position.length/3,ny=22,na=32;
+  const arm=names.indexOf(side<0?'upperarml':'upperarmr'),rx=id==='mike'?.076:.062,ry=.069,rz=.076,off=position.length/3,ny=22,na=32;
   for(let i=0;i<=ny;i++)for(let j=0;j<=na;j++){
    const phi=Math.PI*i/ny,a=2*Math.PI*j/na,sy=Math.cos(phi);
-   position.push(side*.223+rx*Math.sin(phi)*Math.sin(a),1.339+ry*sy,-.019+rz*Math.sin(phi)*Math.cos(a));const c=base.clone().multiplyScalar(.96+.02*sy);colors.push(c.r,c.g,c.b);const aw=.64+.29*(1-sy)*.5;joints.push(arm,chest,0,0);weights.push(aw,1-aw,0,0);
+   position.push(side*.223+rx*Math.sin(phi)*Math.sin(a),1.325+ry*sy,-.019+rz*Math.sin(phi)*Math.cos(a));const c=base.clone().multiplyScalar(.96+.02*sy);colors.push(c.r,c.g,c.b);const aw=.64+.29*(1-sy)*.5;joints.push(arm,chest,0,0);weights.push(aw,1-aw,0,0);
   }
   for(let i=0;i<ny;i++)for(let j=0;j<na;j++){const a=off+i*(na+1)+j,b=a+na+1;indices.push(a,b,a+1,b,b+1,a+1);}
  }

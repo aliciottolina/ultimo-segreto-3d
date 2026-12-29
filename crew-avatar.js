@@ -4,7 +4,7 @@ import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-mo
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 import {createCastHead,disposeCastHead} from './npc-faces.js?v=132';
-import {castBodyStyle,createCastTorso} from './npc-clothes.js?v=132';
+import {castBodyStyle,createCastTorso} from './npc-clothes.js?v=133';
 // Only the approved six models are attached here; Alice keeps her existing Rodin rig.
 const cleanerBases={cleaner1:'elisabetta',cleaner2:'lou'};
 const newCast=new Set(['marta','mike','fra','mirko','andre']);const males=new Set(['mike','fra','mirko','andre']);
@@ -96,17 +96,22 @@ export async function attachCrew(T,actor){
     if(id==='mike'&&z>0&&ax<.25)z+=.075*ss(y,.77,.95)*(1-ss(y,1.18,1.34))*trunk;
     if(id==='fra'&&y<1.08&&y>.20){const q=ss(y,.2,.62)*(1-ss(y,.89,1.08));x*=1-.14*q;z*=1-.13*q;}
    }
-   if(arm<.5&&y>.815&&y<1.35){const q=ss(y,.815,.875);x*=1-.15*q;z=-.023+(z+.023)*(1-.19*q);y=Math.min(y,.875);}
    p.setXYZ(i,x,y,z);
   }
   // Old head and its long hair are not reshaped or shown. Remove their faces
   // from the original mesh, retaining the existing skinned body and joints.
-  const source=g.index,indices=[];for(let i=0;i<source.count;i+=3){const a=source.getX(i),b=source.getX(i+1),c=source.getX(i+2);const ay=authoredY[a],by=authoredY[b],cy=authoredY[c],lo=Math.min(ay,by,cy),hi=Math.max(ay,by,cy),mean=(ay+by+cy)/3,arm=(armInfluence[a]+armInfluence[b]+armInfluence[c])/3;
+  const source=g.index,indices=[],extra=[],legCopies=new Map();
+  function legVertex(i){const y=authoredY[i];if(y<=.815)return i;if(legCopies.has(i))return legCopies.get(i);const newIndex=p.count+extra.length;extra.push(i);legCopies.set(i,newIndex);return newIndex;}
+  for(let i=0;i<source.count;i+=3){const a=source.getX(i),b=source.getX(i+1),c=source.getX(i+2);const ay=authoredY[a],by=authoredY[b],cy=authoredY[c],lo=Math.min(ay,by,cy),hi=Math.max(ay,by,cy),mean=(ay+by+cy)/3,arm=(armInfluence[a]+armInfluence[b]+armInfluence[c])/3;
    // Keep complete lower-body triangles, including those crossing the hem.
    // Cutting on a per-vertex boolean previously left a jagged gap in the pants.
    const leg=lo<.875&&arm<.5, sleeve=arm>.45&&mean<1.400&&hi<1.45&&trim[a]+trim[b]+trim[c]<2;
-   if(leg||sleeve)indices.push(a,b,c);}
-  g.setIndex(indices);g.setAttribute('color',new T.BufferAttribute(colors,3));p.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
+   if(leg)indices.push(legVertex(a),legVertex(b),legVertex(c));else if(sleeve)indices.push(a,b,c);}
+  g.setAttribute('color',new T.BufferAttribute(colors,3));
+  // Duplicate only the upper trousers vertices before tucking them into the
+  // shirt. Sleeve triangles retain their original unmodified coordinates.
+  for(const [name,attr] of Object.entries(g.attributes)){const a=new attr.array.constructor((attr.count+extra.length)*attr.itemSize);a.set(attr.array);for(let n=0;n<extra.length;n++){const old=extra[n]*attr.itemSize,dst=(attr.count+n)*attr.itemSize;for(let k=0;k<attr.itemSize;k++)a[dst+k]=attr.array[old+k];if(name==='position'){const q=ss(a[dst+1],.815,.875);a[dst]*=1-.19*q;a[dst+2]=-.023+(a[dst+2]+.023)*(1-.21*q);a[dst+1]=Math.min(a[dst+1],.875);}}g.setAttribute(name,new T.BufferAttribute(a,attr.itemSize,attr.normalized));}
+  g.setIndex(indices);g.morphAttributes={};g.morphTargetsRelative=false;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
   replacementTorso=createCastTorso(T,id,body);meshes.push(replacementTorso);
   replacementHead=createCastHead(T,id);replacementHead.matrixAutoUpdate=false;
   replacementHead.matrix.copy(body.skeleton.boneInverses[headId]).multiply(body.bindMatrix);
