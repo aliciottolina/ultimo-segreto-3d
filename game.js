@@ -1367,6 +1367,7 @@ function recoverDoor(d,error){
  resetJoy();keys={};keyYaw=null;followCamera(0,true);toast('Passaggio non disponibile. Riprova.');
 }
 function crossDoor(d){
+ hideObjectChoices();
  if(pendingDoor||cinematic||modal||performance.now()-doorCrossedAt<220)return false;
  const from=zone;
  if(!roomCache.has(d.to)){
@@ -1718,14 +1719,15 @@ if(nativeTouchJoy){
  const finish=e=>{if(joySource==='touch'&&getJoyTouch(e))resetJoy()};
  addEventListener('touchend',finish);addEventListener('touchcancel',finish);
 }
-addEventListener('keydown',e=>{if(cinematic)return;if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=portraitView?a.rotation.y:viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else{const list=nearbyObjects();if(list.length===1)go(list[0]);else $('objectChoices').querySelector('button')?.focus();}}if(key==='escape')hideSocialMenu();if(key==='m'&&!e.repeat)voice.toggleMute()});
+addEventListener('keydown',e=>{if(cinematic)return;if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=portraitView?a.rotation.y:viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else if(!$('objectChoices').hidden){const list=nearbyObjects();if(list.length===1)go(list[0]);else $('objectChoices').querySelector('button')?.focus();}}if(key==='escape')hideSocialMenu();if(key==='m'&&!e.repeat)voice.toggleMute()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k]))keyYaw=null});
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true});
 document.addEventListener('visibilitychange',()=>{keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true;if(!document.hidden){clock.getDelta();lastFrameDraw=-Infinity;shadowDirty=true;}});
 $('near').onclick=()=>{if(seated)stand();};
 // A name-only chooser lists every reachable object rather than silently
 // picking the nearest one. No hover or selection is needed before use.
-let socialState=null,socialSelection=null,choiceSignature='',highlighted=new Set(),choiceTick=0;
+let socialState=null,socialSelection=null,choiceSignature='',highlighted=new Set(),choiceTick=0,choiceStillAt=null;
+const OBJECT_DWELL_MS=450;
 const outlineMat=new T.ShaderMaterial({side:T.BackSide,transparent:true,depthWrite:false,uniforms:{color:{value:new T.Color(0xffdf8b)}},vertexShader:'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position+normal*0.012,1.0);}',fragmentShader:'uniform vec3 color; void main(){gl_FragColor=vec4(color,0.65);}'});
 const hintRingGeo=new T.TorusGeometry(.23,.015,8,24);
 const hintRingMat=new T.MeshBasicMaterial({color:0xffe6a3,transparent:true,opacity:.68,depthWrite:false});
@@ -1746,21 +1748,35 @@ function showTargetHighlight(q,on){
 }
 function nearbyObjects(){
  const eligible=targets.filter(q=>!q.interactionAlias&&!['door','conference','social','second'].includes(q.type)&&isActiveTarget(q));
- const candidates=eligible.filter(q=>Math.min(distance(q),q.hit?Math.hypot(q.hit.x-a.position.x,q.hit.z-a.position.z)+.18:Infinity)<=1.80);
- // Treat each workstation as a group: picking among its small items does
- // not require shuffling the avatar sideways by a few centimetres.
- if(zone==='dive'){const deskOwners=new Set(candidates.map(q=>/^(keyboard|mouse|mug|papers|chair)-(.+)$/.exec(q.id)?.[2]).filter(Boolean));
-  for(const q of eligible){const owner=/^(keyboard|mouse|mug|papers|chair)-(.+)$/.exec(q.id)?.[2];if(owner&&deskOwners.has(owner)&&distance(q)<2.65&&!candidates.includes(q))candidates.push(q);}
+ const ownerOf=q=>zone==='dive'?/^(keyboard|mouse|mug|papers|chair)-(.+)$/.exec(q.id)?.[2]:null;
+ const location=q=>q.hit??(q.type==='seat'&&Number.isFinite(q.sx)?{x:q.sx,z:q.sz}:q);
+ const forwardX=Math.sin(a.rotation.y),forwardZ=Math.cos(a.rotation.y);
+ function proximity(q){
+  const pos=location(q),dx=pos.x-a.position.x,dz=pos.z-a.position.z,d=Math.hypot(dx,dz),approach=distance(q);
+  const alignment=d<.28?1:(dx*forwardX+dz*forwardZ)/d;
+  return {q,d,approach,alignment,score:Math.min(d,approach+.28)+(1-alignment)*.28};
  }
- return candidates.sort((v,w)=>distance(v)-distance(w)).slice(0,12);
+ const ranked=eligible.map(proximity).filter(v=>v.alignment>=.22&&v.d<=2.10&&(v.approach<=1.28||v.d<=1.45)).sort((v,w)=>v.score-w.score);
+ if(!ranked.length)return [];
+ const first=ranked[0],owner=ownerOf(first.q),spot=location(first.q);
+ // Focus just one nearby station, not the entire room. Small objects on
+ // the same desktop remain selectable without moving the avatar sideways.
+ if(owner){
+  const items=eligible.filter(q=>ownerOf(q)===owner).map(proximity).filter(v=>v.approach<=2.30&&v.d<=2.45&&v.alignment>=-.16);
+  return items.sort((v,w)=>v.score-w.score).map(v=>v.q).slice(0,6);
+ }
+ return ranked.filter(v=>{const p=location(v.q);return !ownerOf(v.q)&&Math.hypot(p.x-spot.x,p.z-spot.z)<=1.25;}).map(v=>v.q).slice(0,5);
 }
 function hideSocialMenu(){socialSelection=null;const m=$('socialMenu');if(m){m.hidden=true;m.replaceChildren();}}
-function hideObjectChoices(){for(const q of highlighted)showTargetHighlight(q,false);highlighted.clear();$('objectChoices').hidden=true;choiceSignature='';}
+function hideObjectChoices(){choiceStillAt=null;for(const q of highlighted)showTargetHighlight(q,false);highlighted.clear();$('objectChoices').hidden=true;choiceSignature='';}
 function updateInteractionChoices(now,moving){
  const blocked=modal||cinematic||pendingDoor||action&&action!=='sit'||portraitView?.kind==='interaction';
  const standBtn=$('near');standBtn.hidden=!seated||blocked;
- if(blocked||seated||socialSelection){hideObjectChoices();if(blocked)hideSocialMenu();return;}
- if(now-choiceTick<100)return;choiceTick=now;
+ if(blocked||seated||socialSelection||moving||path.length||autoDoor){hideObjectChoices();if(blocked)hideSocialMenu();return;}
+ // A brief dwell prevents flickering on a passing stop. Movement is checked
+ // every frame, before the throttled proximity scan.
+ if(choiceStillAt===null){choiceStillAt=now;return;}
+ if(now-choiceStillAt<OBJECT_DWELL_MS||now-choiceTick<100)return;choiceTick=now;
  const list=nearbyObjects(),set=new Set(list);for(const q of highlighted)if(!set.has(q))showTargetHighlight(q,false);
  for(const q of list)if(!highlighted.has(q))showTargetHighlight(q,true);highlighted=set;
  const panel=$('objectChoices'),signature=zone+':'+list.map(q=>q.id).join('|');
