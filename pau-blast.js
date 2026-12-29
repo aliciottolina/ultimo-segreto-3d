@@ -6,7 +6,7 @@ const saturate=x=>Math.max(0,Math.min(1,x));
 const ease=x=>1-Math.pow(1-saturate(x),3);
 const fade=(x,a,b)=>1-saturate((x-a)/(b-a));
 const rngFrom=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return (seed>>>0)/4294967296;};
-export const PAU_BLAST={impact:4.1,pauLine:7.55,carlaReturn:11.5,duration:16500,settled:5.4};
+export const PAU_BLAST={impact:4.1,pauLine:7.55,carlaReturn:11.75,duration:16750,settled:5.4};
 
 function clouds(T,group,count,fire){
  const base=new T.PlaneGeometry(1,1);
@@ -132,11 +132,28 @@ export function createPauBlast(T,group,mobile=false){
 
 // A short original non-musical bass impact and decaying rumble. Playback is
 // unlocked only from a real game input and limited to normal game-audio levels.
-let ctx=null,noise=null,active=null;
+let ctx=null,noise=null,active=null,voiceBuffer=null,voiceLoad=null,voiceActive=null,voiceTicket=0;
+function loadPauVoice(){
+ if(!ctx||voiceBuffer||voiceLoad)return;
+ voiceLoad=fetch(new URL('./assets/managers/pau-urlo-v117.mp3',import.meta.url)).then(r=>{if(!r.ok)throw Error('Pau voice');return r.arrayBuffer();}).then(b=>ctx.decodeAudioData(b)).then(b=>{voiceBuffer=b;}).catch(e=>{console.warn('Pau voice:',e);voiceLoad=null;});
+}
+export function stopPauVoice(){
+ voiceTicket++;if(voiceActive){try{voiceActive.stop();}catch{}voiceActive=null;}
+}
+export function playPauVoice(){
+ if(!ctx)return;
+ stopPauVoice();const ticket=voiceTicket,at=ctx.currentTime;
+ const start=()=>{try{if(ticket!==voiceTicket||!voiceBuffer||ctx.state!=='running')return;
+  const offset=Math.max(0,ctx.currentTime-at);if(offset>=voiceBuffer.duration)return;
+  const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=voiceBuffer;gain.gain.value=.93;source.connect(gain).connect(ctx.destination);voiceActive=source;
+  source.onended=()=>{source.disconnect();gain.disconnect();if(voiceActive===source)voiceActive=null;};source.start(0,offset);
+ }catch(e){console.warn('Pau voice playback:',e);}};
+ if(voiceBuffer)start();else{loadPauVoice();voiceLoad?.then(start);}
+}
 export function unlockPauAudio(){
  try{
   const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AC)return;
-  ctx??=new AC();if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+  ctx??=new AC();if(ctx.state==='suspended')ctx.resume().catch(()=>{});loadPauVoice();
  }catch{}
 }
 export function playPauAudio(){

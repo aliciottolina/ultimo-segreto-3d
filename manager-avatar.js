@@ -2,7 +2,7 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=109';
-import {loadPauStyle,pauBody,attachPauHead} from './pau-style.js?v=116';
+import {loadPauStyle,pauBody,attachPauHead} from './pau-style.js?v=117';
 
 // The managers have their own geometry/colour variants. The existing
 // playable avatars, animations, textures and rig data remain unmodified.
@@ -59,11 +59,11 @@ function addEyePatch(T,actor,model,head,owned){
  const material=new T.MeshStandardMaterial({color:0x151318,roughness:.88,metalness:0});
  const group=new T.Group();model.add(group);
  const patch=new T.Mesh(new T.SphereGeometry(1,28,18),material);
- patch.position.set(-.041,1.732,.164);patch.scale.set(.054,.039,.017);patch.rotation.z=.28;patch.rotation.y=-.19;group.add(patch);
+ patch.position.set(-.025,1.727,.181);patch.scale.set(.069,.051,.021);patch.rotation.z=.23;patch.rotation.y=-.20;group.add(patch);
  // The strap follows the head under the hair and climbs only slightly
  // from the patch along the temple; no floating band across the other eye.
- const points=[[-.100,1.730,.179],[-.129,1.740,.146],[-.148,1.750,.104],[-.162,1.758,.009],[-.131,1.760,-.104],[-.026,1.770,-.153],[.084,1.780,-.100],[.128,1.790,-.012],[.107,1.784,.065],[.034,1.750,.145],[-.008,1.733,.166]];
- const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(v[0]+.011,v[1]+.014,v[2]-.013)));
+ const points=[[-.087,1.729,.174],[-.125,1.744,.148],[-.148,1.759,.103],[-.157,1.773,.009],[-.131,1.779,-.104],[-.026,1.792,-.153],[.084,1.800,-.100],[.145,1.807,.010],[.124,1.805,.092],[.091,1.799,.135],[.035,1.773,.164],[.021,1.750,.183]];
+ const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));
  const strap=new T.Mesh(new T.TubeGeometry(path,42,.0045,7,false),material);group.add(strap);
  group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.userData.aliceImported=true;owned.push(o);}});
  actor.updateMatrixWorld(true);head.attach(group);return group;
@@ -83,7 +83,7 @@ export async function attachManager(T,actor){
  const idle=data.gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Missing manager idle');
  const mixer=new T.AnimationMixer(model);mixer.clipAction(idle).play();
  const priorY=actor.position.y;actor.position.y=0;actor.add(model);actor.updateMatrixWorld(true);
- if(id==='pau'){attachPauHead(T,actor,model,head,data.style,owned);addEyePatch(T,actor,model,head,owned);}
+ const pauHead=id==='pau'?attachPauHead(T,actor,model,head,data.style,owned):null;if(pauHead)addEyePatch(T,actor,model,head,owned);
  const faceAnchor=head.worldToLocal(model.localToWorld(new T.Vector3(id==='pau'?.011:0,id==='pau'?1.734:1.71,id==='pau'?.122:.135)));
  mixer.update(0);actor.updateMatrixWorld(true);
  const sitting=createSeatedController(T,actor,model,body,cfg.base),basePose=createPoseCache(body);
@@ -113,14 +113,15 @@ export async function attachManager(T,actor){
    }
    chest.quaternion.copy(parentQ.invert().multiply(headQ)).normalize();chest.updateWorldMatrix(false,true);
   }
-  expression(pose.angry,pose.talking,t,pose);
+  expression(pose.angry,pose.talking,t,pose);pauHead?.userData.mouth(pose.mouth??0);
  };
  sitting.advance(1,true);
- const update=(moving,dt,action,ground,seatHeight,surfaceAt)=>{
+ const update=(moving,dt,action,ground,seatHeight,surfaceAt,sceneSeat=1)=>{
   clock+=dt;basePose.restore();mixer.update(dt);basePose.capture();
   // Manager avatars stay in the chair even when gesturing or reaching for the tiny button.
-  sitting.advance(dt,true);sitting.apply(1,ground,.59,surfaceAt,{height:.59,front:.26,sofa:false,clearance:cfg.clearance},true);
-  neutral.copy(head.quaternion);expression(false,false,clock);
+  sitting.advance(dt,sceneSeat>.5);sitting.apply(sceneSeat,ground,.59,surfaceAt,{height:.59,front:.26,sofa:false,clearance:cfg.clearance},true);
+  if(sceneSeat<.00001){actor.position.y=ground;model.position.z=0;actor.updateMatrixWorld(true);}
+  neutral.copy(head.quaternion);expression(false,false,clock);pauHead?.userData.mouth(0);
  };
  try{update(false,0,'',0,.59,()=>0);}catch(e){model.removeFromParent();actor.position.y=priorY;throw e;}
  for(const o of originals){o.visible=false;o.removeFromParent();}
@@ -129,7 +130,7 @@ export async function attachManager(T,actor){
  const height=(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
  actor.userData.aliceModel={update,expression,reaction,faceWorld:()=>head.localToWorld(faceAnchor.clone()),view:()=>{},height,meshes:[...meshes,...owned],contacts:[],arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
-  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if(mesh===body){mesh.geometry.dispose();mesh.material.dispose();}}
+  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if(mesh===body){mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}}
   for(const mesh of owned){mesh.geometry.dispose();mesh.material.dispose();}
   for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();
  }};

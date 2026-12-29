@@ -3,11 +3,11 @@ import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.j
 import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=113';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=108';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=110';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=117';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=113';
-import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio} from './pau-blast.js?v=110';
+import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,stopPauVoice} from './pau-blast.js?v=117';
 import {createSalaryStage} from './replay-scene.js?v=114';
-import {pauReaction,reachPauReaction} from './pau-reaction.js?v=115';
+import {pauReaction,reachPauReaction} from './pau-reaction.js?v=117';
 import {speechPlacement,speechTail} from './speech-layout.js?v=106';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
 import {dialogueShot} from './dialogue-camera.js?v=116';
@@ -1174,7 +1174,7 @@ function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
  const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
  ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);
- if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=116').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
+ if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=117').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
 }
 let a=makeActor(role);const remote=new Map();a.position.set(0,-.021,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
 function releaseActor(actor){
@@ -1496,8 +1496,9 @@ function speak(actor,name,line){
  if(actor?.userData.npc==='pau'&&line.includes('Sofia'))actor.userData.speechAngry=true;
  const bubble=$('speechBubble');speech={actor,name,until:performance.now()+Math.min(8000,Math.max(3600,line.length*65)),next:0,rect:null,shift:0};
  bubble.dataset.speaker=actor?.userData.npc||name.toLowerCase();
- bubble.dataset.tone=actor?.userData.speechAngry?'angry':'normal';$('speechTail').dataset.tone=bubble.dataset.tone;
- $('speechName').textContent=name;$('speechText').textContent=line;bubble.hidden=false;
+ const yelling=actor?.userData.npc==='pau'&&cinematic?.phase==='pau'&&cinematic.pauLine;
+ bubble.dataset.tone=yelling?'shout':actor?.userData.speechAngry?'angry':'normal';$('speechTail').dataset.tone=bubble.dataset.tone;
+ $('speechName').textContent=name;$('speechText').textContent=yelling?line.toUpperCase():line;bubble.hidden=false;
  $('toast').classList.remove('show');updateSpeech(performance.now());
 }
 function clearSpeech(){
@@ -1509,7 +1510,7 @@ function actorSpeechBounds(actor,W,H){
  if(!actor?.parent)return null;
  for(let p=actor;p;p=p.parent)if(!p.visible)return null;
  const height=actor.userData.aliceModel?.height??(actor.userData.aliceModel?2.08:1.88);
- const sitting=actor.userData.ambient?.seated&&actor.userData.manager||actor===a&&seated;
+ const sitting=actor.userData.ambient?.seated&&actor.userData.manager&&!actor.userData.sceneStanding||actor===a&&seated;
  const bottom=sitting?Math.max(0,.1-actor.position.y):0;
  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
  for(const x of [-.47,.47])for(const y of [bottom,height+.055])for(const z of [-.27,.35]){
@@ -1659,9 +1660,10 @@ function startPauScene(preview=false){
  const oldCamera={pos:c.position.clone(),quat:c.quaternion.clone(),zoom:c.zoom};
  const active=[a,...remote.values()].map(actor=>[actor,actor.visible]),portalState=[];
  const actor=preview||origin!==old?a:[a,...remote.values()].filter(o=>o.visible).sort((u,v)=>Math.hypot(u.position.x-X(SALARY_BUTTON_POSITION.x),u.position.z-Z(SALARY_BUTTON_POSITION.z))-Math.hypot(v.position.x-X(SALARY_BUTTON_POSITION.x),v.position.z-Z(SALARY_BUTTON_POSITION.z)))[0]||a;
- const manager=old.userData.managerNpc;
+ const manager=old.userData.managerNpc,pau=state.group.userData.managerNpc;
+ const pauChair=pau?state.group.children.filter(o=>o.userData.furnitureKind==='chair'&&Math.hypot(o.position.x-pau.position.x,o.position.z-pau.position.z)<1.15).sort((a,b)=>a.position.distanceToSquared(pau.position)-b.position.distanceToSquared(pau.position))[0]:null;
  const cut=[],props=[old.userData.salaryCap,old.userData.salaryLid,old.userData.salarySmall,old.userData.salarySmall?.children[1]].filter(Boolean).map(o=>({o,pos:o.position.clone(),rot:o.rotation.clone(),visible:o.visible}));
- cinematic={start:performance.now(),preview,previewNetworkAction,previewPressed:pressed,hadDamage,savedSeat,savedReady,old,state,damage,stage,oldCamera,active,portalState,cut,props,actor,actorPos:actor.position.clone(),actorYaw:actor.rotation.y,manager,managerPos:manager?.position.clone(),managerYaw:manager?.rotation.y,localPos:a.position.clone(),localYaw:a.rotation.y,phase:'button'};
+ cinematic={start:performance.now(),preview,previewNetworkAction,previewPressed:pressed,hadDamage,savedSeat,savedReady,old,state,damage,stage,oldCamera,active,portalState,cut,props,actor,actorPos:actor.position.clone(),actorYaw:actor.rotation.y,manager,managerPos:manager?.position.clone(),managerYaw:manager?.rotation.y,pauChair,pauChairPos:pauChair?.position.clone(),localPos:a.position.clone(),localYaw:a.rotation.y,phase:'button'};
  if(!preview)sceneSeen=true;
  clearInteraction(a);if(!preview)for(const b of remote.values())clearInteraction(b);
  close();resetJoy();keys={};keyYaw=null;path=[];target=null;autoDoor=null;pendingDoor=null;action='';actionUntil=0;ready=false;socialState=null;seated=null;worldPointers.clear();pinch=null;skipTap=true;finishInteractionView();
@@ -1686,19 +1688,22 @@ function animatePauReaction(pau,boom,dt){
  if(!pau)return;
  const pose=pauReaction(boom,PAU_BLAST.pauLine-PAU_BLAST.impact),rig=pau.userData.aliceModel;
  if(pau.userData.managerModel&&rig){
-  rig.update(false,dt,'',0,.59,()=>0);rig.reaction?.(pose,boom);
+  rig.update(false,dt,'',0,.59,()=>0,1-pose.rise);rig.reaction?.(pose,boom);
  }else{
   // Legacy model is only used until the actual skinned avatar is loaded.
-  poseSeated(pau,.59);
+  if(pose.rise>=.999)groundActor(pau,0);else{poseSeated(pau,.59);pau.position.y=T.MathUtils.lerp(pau.position.y,0,pose.rise);
+   for(const l of pau.userData.limbs){l.leg.rotation.x*=1-pose.rise;l.shin.rotation.x*=1-pose.rise;l.shin.scale.y=T.MathUtils.lerp(l.shin.scale.y,1,pose.rise);l.foot.scale.y=1/l.shin.scale.y;}}
   for(const l of pau.userData.limbs){l.arm.rotation.set(-.64,0,l.side*.12);l.elbow.rotation.set(-.42,0,0);l.hand?.rotation.set(0,0,0);}
   npcExpression(pau,pose.angry,pose.talking,boom);
   if(pau.userData.faceRig?.head)pau.userData.faceRig.head.rotation.set(pose.pitch,pose.yaw,pose.roll);
  }
+ pau.userData.sceneStanding=pose.rise>.85;
  pau.updateMatrixWorld(true);
- reachPauReaction(T,pau,interactionArms(pau),pose,reachArm);
+ reachPauReaction(T,pau,interactionArms(pau),pose,reachArm);return pose;
 }
-function restorePauReaction(pau){
- if(!pau)return;
+function restorePauReaction(pau,shot){
+ if(shot?.pauChair&&shot.pauChairPos)shot.pauChair.position.copy(shot.pauChairPos);
+ if(!pau)return;delete pau.userData.sceneStanding;
  if(pau.userData.managerModel)pau.userData.aliceModel.update(false,0,'',0,.59,()=>0);
  else updateAmbientPerson(pau,0);
  npcExpression(pau,false,false);
@@ -1731,19 +1736,21 @@ function renderPauScene(now){
    // Reduced-motion users get the same fire/debris with a stable camera.
    const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
    const pull=T.MathUtils.smoothstep(boom,0,.55),reaction=T.MathUtils.smoothstep(boom,1.55,3.05),sh=(reduced?0:.64)*Math.exp(-boom*1.72)*Math.min(1,boom*22);
-   const pz=T.MathUtils.lerp(5.25+pull*2.9,-.35,reaction),py=T.MathUtils.lerp(3.65+pull*.55,2.12,reaction),px=T.MathUtils.lerp(0,1.18,reaction);
-   c.position.set(px+Math.sin(boom*29)*sh,py+Math.cos(boom*25)*sh*.47,pz+Math.sin(boom*19)*sh*.45);
    const pauRig=shot.state.group.userData.managerNpc;
    const dt=T.MathUtils.clamp((now-(shot.lastPauFrame??now-33))/1000,0,.08);shot.lastPauFrame=now;
-   animatePauReaction(pauRig,boom,dt);
+   const pose=animatePauReaction(pauRig,boom,dt),rise=pose?.rise??0;
+   if(shot.pauChair&&shot.pauChairPos)shot.pauChair.position.z=shot.pauChairPos.z-.42*rise;
+   const pz=T.MathUtils.lerp(5.25+pull*2.9,-.35+rise*.85,reaction),py=T.MathUtils.lerp(3.65+pull*.55,2.12+rise*.34,reaction),px=T.MathUtils.lerp(0,1.18,reaction);
+   c.position.set(px+Math.sin(boom*29)*sh,py+Math.cos(boom*25)*sh*.47,pz+Math.sin(boom*19)*sh*.45);
    const face=pauRig?actorFaceWorld(T,pauRig):new T.Vector3(0,1.6,-2.77);
-   c.lookAt(T.MathUtils.lerp(0,face.x,reaction),T.MathUtils.lerp(1.95,face.y-.06,reaction),T.MathUtils.lerp(-1.3,face.z,reaction));
-   const zoom=T.MathUtils.lerp(T.MathUtils.lerp(1,mobileRender?.73:.90,pull),mobileRender?1.12:1.08,reaction);if(Math.abs(c.zoom-zoom)>.002){c.zoom=zoom;c.updateProjectionMatrix();}
-   if(t>PAU_BLAST.pauLine&&!shot.pauLine){shot.pauLine=true;toast('Pau: «'+npcLine('pau','explosion',role)+'»');}
+   c.lookAt(T.MathUtils.lerp(0,face.x,reaction),T.MathUtils.lerp(1.95,face.y-.06-.17*rise,reaction),T.MathUtils.lerp(-1.3,face.z,reaction));
+   const zoom=T.MathUtils.lerp(T.MathUtils.lerp(1,mobileRender?.73:.90,pull),(mobileRender?1.12:1.08)-.17*rise,reaction);if(Math.abs(c.zoom-zoom)>.002){c.zoom=zoom;c.updateProjectionMatrix();}
+   if(t>PAU_BLAST.pauLine&&!shot.pauLine){shot.pauLine=true;playPauVoice();toast('Pau: «'+npcLine('pau','explosion',role)+'»');}
   }
   shotRender(now);return;
  }
  if(shot.phase==='pau'){
+  stopPauVoice();restorePauReaction(shot.state.group.userData.managerNpc,shot);
   shot.phase='small';shot.stage.show(shot.old);lightRoom('carla');
   $('zone').textContent='UFFICIO CARLA';toast('Carla: «Ops… scusate ragazze, ho sbagliato tasto!»');
  }
@@ -1766,7 +1773,7 @@ function renderPauScene(now){
  shotRender(now);if(t>=SALARY_SCENE_MS/1000)finishPauScene();
 }
 function finishPauScene(){
- const shot=cinematic;if(!shot)return;stopPauAudio();clearSpeech();$('toast').classList.remove('show');
+ const shot=cinematic;if(!shot)return;stopPauAudio();stopPauVoice();clearSpeech();$('toast').classList.remove('show');
  const keepDamage=!shot.preview||shot.hadDamage||pressed;
  try{animatePauDamage(shot.damage,keepDamage?PAU_BLAST.settled:-1)}catch(e){console.warn('PAU effect cleanup:',e)}
  for(const [o,v] of shot.cut)o.visible=v;
@@ -1775,7 +1782,7 @@ function finishPauScene(){
  for(const [actor,visible] of shot.active)actor.visible=visible;
  shot.actor?.position.copy(shot.actorPos);if(shot.actor)shot.actor.rotation.y=shot.actorYaw;
  if(shot.manager&&shot.managerPos){shot.manager.position.copy(shot.managerPos);shot.manager.rotation.y=shot.managerYaw;npcExpression(shot.manager,false,false);}
- const pau=shot.state.group.userData.managerNpc;restorePauReaction(pau);
+ const pau=shot.state.group.userData.managerNpc;restorePauReaction(pau,shot);
  for(const {o,pos,rot,visible} of shot.props){o.position.copy(pos);o.rotation.copy(rot);o.visible=visible;}
  seated=shot.savedSeat;action=seated?'sit':'';actionUntil=0;ready=shot.preview?shot.savedReady:false;
  c.position.copy(shot.oldCamera.pos);c.quaternion.copy(shot.oldCamera.quat);c.zoom=shot.oldCamera.zoom;c.updateProjectionMatrix();
