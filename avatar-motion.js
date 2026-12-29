@@ -203,12 +203,21 @@ export function createNaturalGait(T,actor,model,body,role){
    case 'phone': rp=-.69;re=-1.52;lp=-.15-.28*Math.sin(t*4);le=-.55;turn=.11*Math.sin(t*2.7);break;
    case 'read': lp=rp=-.57;le=re=-.88;tilt=.24+.05*Math.sin(t*2);break;
    case 'groom': rp=-1.17+.28*Math.sin(t*4);re=-1.18;lp=-.35;le=-.4;turn=.21*Math.sin(t*2.4);break;
-   case 'dance': lp=-.9+.68*Math.sin(t*7);rp=-.9-.68*Math.sin(t*7);le=re=-.72;turn=.15*Math.sin(t*7);if(chest)chest.rotateZ(.11*Math.sin(t*5.7)*w);if(pelvis&&pelvisRest){const scale=pelvis.parent.getWorldScale(v0).y||1;pelvis.position.x+=.035*Math.sin(t*5.7)*w/scale;pelvis.position.y-=.028*(1+Math.cos(t*11.4))*w/scale;pelvis.updateWorldMatrix(false,true);}for(const l of legs){l.thigh.rotateX(.075*Math.sin(t*5.7+l.offset*TAU)*w);l.shin.rotateX(.065*(1+Math.cos(t*5.7+l.offset*TAU))*w);}break;
-   case 'cry': tilt=.28+.035*Math.sin(t*13);turn=.045*Math.sin(t*6);if(chest)chest.rotateX(.10*w);break;
-   case 'cheer': tilt=-.13+.045*Math.sin(t*8);turn=.13*Math.sin(t*5);if(chest)chest.rotateZ(.055*Math.sin(t*6)*w);break;
-   case 'talk': tilt=.03*Math.sin(t*4);turn=.055*Math.sin(t*3);break;
-   case 'insult': tilt=.12+.05*Math.sin(t*8);turn=.10*Math.sin(t*5);if(chest)chest.rotateX(.08*w);break;
-   case 'socialhug': tilt=.11;if(chest)chest.rotateX(.06*w);break;
+   case 'dance': {
+    const beat=t*5.9,step=Math.sin(beat),bounce=.5+.5*Math.cos(beat*2);
+    tilt=.035+.045*Math.sin(beat*2);turn=.18*step;
+    if(chest){chest.rotateZ(.18*step*w);chest.rotateY(.11*Math.sin(beat+.6)*w);}
+    if(pelvis&&pelvisRest){const scale=pelvis.parent.getWorldScale(v0).y||1;pelvis.position.x+=.060*step*w/scale;pelvis.position.y-=.036*bounce*w/scale;pelvis.updateWorldMatrix(false,true);}
+    for(const l of legs){const p=beat+l.offset*TAU,up=Math.max(0,Math.sin(p));l.thigh.rotateX((.12*Math.sin(p)-.08*up)*w);l.thigh.rotateZ((l.offset?.07:-.07)*up*w);l.shin.rotateX(.20*up*w);}
+    break;
+   }
+   case 'cry': tilt=.25+.027*Math.sin(t*11);turn=.035*Math.sin(t*5);if(chest){chest.rotateX((.13+.018*Math.sin(t*11))*w);chest.rotateZ(.026*Math.sin(t*8)*w);}if(pelvis&&pelvisRest){const scale=pelvis.parent.getWorldScale(v0).y||1;pelvis.position.y-=.018*w/scale;}break;
+   case 'cheer': tilt=-.16+.065*Math.sin(t*6);turn=.10*Math.sin(t*4);if(chest){chest.rotateX(-.07*w);chest.rotateZ(.09*Math.sin(t*6)*w);}for(const l of legs){const dip=.07*(.5+.5*Math.sin(t*6))*w;l.thigh.rotateX(-dip);l.shin.rotateX(dip*2);}break;
+   case 'talk': tilt=.04*Math.sin(t*3.4);turn=.085*Math.sin(t*2.7);if(chest)chest.rotateY(.075*Math.sin(t*3)*w);break;
+   case 'insult': tilt=.13+.045*Math.sin(t*7);turn=.08*Math.sin(t*3);if(chest){chest.rotateX(.13*w);chest.rotateY(.09*Math.sin(t*5)*w);}break;
+   case 'defend': tilt=-.10+.08*Math.sin(t*5);turn=.16*Math.sin(t*3);if(chest){chest.rotateX(-.095*w);chest.rotateZ(.08*Math.sin(t*3)*w);}break;
+   case 'socialhug': {const close=Math.sin(Math.PI*Math.min(1,t/5));tilt=.12*close;if(chest)chest.rotateX(.12*close*w);break;}
+
    case 'hug': lp=rp=-.95;le=re=-.6;tilt=.13;break;
    case 'wash': lp=rp=-.83;le=-.6+.19*Math.sin(t*12);re=-.6-.19*Math.sin(t*12);tilt=.14;break;
    case 'paper': rp=-1.4+.85*Math.sin(t*3.1);re=-.65+.55*Math.sin(t*3.1);lp=-.3;break;

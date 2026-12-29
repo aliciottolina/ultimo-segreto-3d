@@ -1,6 +1,7 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=103';
+import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=106';
+import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=106';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 const url=new URL('./assets/alice-rodin-rigged.glb',import.meta.url);
 let source;
@@ -8,8 +9,8 @@ const load=()=>source??=new GLTFLoader().loadAsync(url.href).catch(e=>{source=nu
 export async function attachAlice(T,actor){
  if(actor.userData.aliceModel||actor.userData.aliceLoading)return;actor.userData.aliceLoading=true;
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
- let gltf;try{gltf=await load()}finally{actor.userData.aliceLoading=false}if(!actor.parent||actor.userData.aliceModel)return;
- const model=clone(gltf.scene);model.scale.setScalar(2.08);
+ let gltf,skinPatch;try{[gltf,skinPatch]=await Promise.all([load(),loadArmSkinPatch('alice')])}finally{actor.userData.aliceLoading=false}if(!actor.parent||actor.userData.aliceModel)return;
+ const model=clone(gltf.scene);model.scale.setScalar(2.08);applyArmSkinPatch(T,model,skinPatch);
  const meshes=[];
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=!o.isSkinnedMesh;
  if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
@@ -65,7 +66,8 @@ export async function attachAlice(T,actor){
  for(const o of originals){o.visible=false;o.removeFromParent();}
  for(const l of actor.userData.limbs)if(l.contact)l.contact.visible=false;
  actor.userData.detachedFallback=originals;
- actor.userData.aliceModel={update,view:()=>{},meshes,contacts,hand:gait.hand,arms:gait.arms,dispose(){
+ body.geometry.computeBoundingBox();const height=(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
+ actor.userData.aliceModel={update,view:()=>{},height,meshes,contacts,hand:gait.hand,arms:gait.arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
   const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
   for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();

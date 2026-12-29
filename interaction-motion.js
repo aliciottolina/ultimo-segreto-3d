@@ -4,17 +4,23 @@
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const ease=(a,b,t)=>{const u=clamp((t-a)/(b-a),0,1);return u*u*(3-2*u)};
 const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
-export const INTERACTION_DURATION={coffee:4200,read:4750,phone:4400,umbrella:4700,jacket:4200,search:4100,paper:3200,pickup:2400,deliver:2400,type:3500,mouse:3300,calculator:3300,wash:3800,groom:3400,hug:3400,printer:3000,press:1800,dance:3400,shrug:2500,kick:3000,cry:4400,cheer:3800,talk:4400,insult:4400,socialhug:4400};
+const key=(t,frames)=>{if(t<=frames[0][0])return frames[0][1];for(let i=1;i<frames.length;i++)if(t<=frames[i][0])return mix(frames[i-1][1],frames[i][1],ease(frames[i-1][0],frames[i][0],t));return frames.at(-1)[1];};
+const pulse=(t,a,b,c)=>ease(a,b,t)*(1-ease(b,c,t));
+
+export const INTERACTION_DURATION={coffee:4200,read:4750,phone:4400,umbrella:4700,jacket:4200,search:4100,paper:3200,pickup:2400,deliver:2400,type:3500,mouse:3300,calculator:3300,wash:3800,groom:3400,hug:3400,printer:3000,press:1800,dance:3400,shrug:2500,kick:3000,cry:4400,cheer:3800,talk:4400,insult:4400,socialhug:5000,defend:4400};
 export const CARRIED=new Set(['coffee','read','phone','umbrella','jacket','search','paper','pickup','deliver']);
-export function interactionPose(action,t,y,anchor=[0,y-.28,.52]){
+export function interactionPose(action,t,y,anchor=[0,y-.28,.52],context={}){
  t=clamp(t,0,1);const [x,ay,z]=anchor,sw=Math.sin(t*Math.PI*12),two=['read','jacket','search','pickup','deliver'].includes(action);
  const lift=ease(.17,.37,t)*(1-ease(.74,.94,t)),grasp=ease(.08,.19,t)*(1-ease(.94,1,t));
- const reach=ease(0,.15,t)*(1-ease(.91,1,t));let left=null,right=null;
+ const reach=ease(0,.15,t)*(1-ease(.88,1,t));let left=null,right=null,rollLeft=0,rollRight=0,reachLeft=reach,reachRight=reach;
+ const width=clamp(context.width??.22,.16,.29),restL=[-width-.07,y-.33,.11],restR=[width+.07,y-.33,.11];
+ const rel=(side,xx,yy,zz)=>[side*xx,y+yy,zz];
+
  if(CARRIED.has(action)){
   let center=[0,y-.27,.40],span=.13;
-  if(action==='coffee'){center=[.045,y+.22+.035*Math.sin(t*9),.24];span=.08}
+  if(action==='coffee'){const sip=ease(.36,.51,t)*(1-ease(.62,.77,t));center=[.060,y+.07+.14*sip,.30-.08*sip];span=.07}
   if(action==='phone'){center=[.25,y+.24,.055];span=.055}
-  if(action==='read'||action==='search'){center=[0,y-.17,.42];span=.144}
+  if(action==='read'||action==='search'){center=[0,y-.19,.40];span=.145}
   if(action==='umbrella'){center=[.17,y+.11+.045*sw,.37];span=.06}
   if(action==='jacket'){center=[0,y-.07,.42];span=.25}
   if(action==='paper'){center=[.23,y+.15,.17+.18*Math.sin(t*8)];span=.035}
@@ -23,22 +29,60 @@ export function interactionPose(action,t,y,anchor=[0,y-.28,.52]){
   const from=[x,ay,z],p=mix(from,center,picked);
   if(two){left=[p[0]-.10-(span-.10)*picked,p[1],p[2]];right=[p[0]+.10+(span-.10)*picked,p[1],p[2]];}
   else right=[p[0]+(action==='coffee'?span:0),p[1],p[2]];
-  return {left,right,reach,grasp,lift,carry:true,center,span,two,toss:action==='paper'?ease(.46,.79,t):0};
+  if(action==='phone'){const explain=pulse(t,.38,.55,.72);left=rel(-1,width+.095,-.15,.22);reachLeft=reach*explain;}
+  if(action==='read'||action==='search'){const page=pulse(t,.48,.60,.71);right[1]+=.065*page;right[0]-=.036*page;}
+  rollLeft=action==='read'||action==='search'?.22:0;rollRight=action==='phone'?-.18:action==='coffee'?.12:action==='read'||action==='search'?.22:0;
+  return {left,right,reach,grasp,lift,carry:true,center,span,two,rollLeft,rollRight,reachLeft,reachRight,toss:action==='paper'?ease(.46,.79,t):0};
  }
- if(action==='type'){left=[x-.14,ay+.045+.023*sw,z];right=[x+.14,ay+.045-.023*sw,z]}
- else if(action==='mouse'||action==='calculator'){right=[x+.025*Math.sin(t*12),ay+.055+Math.max(0,sw)*.024,z+.023*Math.cos(t*10)]}
+ if(action==='type'){left=[x-.14,ay+.045+.023*sw,z];right=[x+.14,ay+.045-.023*sw,z];rollLeft=-.18;rollRight=-.18}
+ else if(action==='mouse'||action==='calculator'){right=[x+.025*Math.sin(t*12),ay+.055+Math.max(0,sw)*.024,z+.023*Math.cos(t*10)];rollRight=-.24}
  else if(action==='wash'){left=[x-.065,ay+.035+.026*sw,z];right=[x+.065,ay+.035-.026*sw,z+.03*sw]}
  else if(action==='hug'){left=[x-.23,Math.max(ay,y-.25),z-.04];right=[x+.23,Math.max(ay,y-.25),z-.04]}
- else if(action==='printer'||action==='press'||action==='kick'){right=[x,ay+.06+.12*Math.max(0,sw),z]}
- else if(action==='groom'){right=[.24,y+.28+.055*sw,.065];left=[-.22,y-.30,.15]}
- else if(action==='dance'){left=[-.35,y+.22*sw,.30];right=[.35,y-.22*sw,.30]}
- else if(action==='cry'){left=[-.095,y+.25,.20];right=[.095,y+.23+.018*sw,.21]}
- else if(action==='cheer'){left=[-.32,y+.39+.07*sw,.12];right=[.32,y+.39-.07*sw,.12]}
- else if(action==='talk'){left=[-.20,y-.19+.09*sw,.31];right=[.27,y-.18-.08*sw,.38]}
- else if(action==='insult'){left=[-.26,y-.20,.23];right=[.19,y+.08+.08*sw,.40]}
- else if(action==='socialhug'){left=[-.22,y-.10,.43];right=[.22,y-.10,.43]}
- else if(action==='shrug'){left=[-.35,y-.04,.24];right=[.35,y-.04,.24]}
- return {left,right,reach,grasp:0,lift:0,carry:false,two:!!left&&!!right,toss:0};
+ else if(action==='printer'||action==='press'){const press=pulse(t,.23,.47,.70);right=[x,ay+.15-.12*press,z];rollRight=-.12}
+ else if(action==='kick'){left=rel(-1,width+.13,-.13,.14);right=rel(1,width+.13,-.13,.14)}
+ else if(action==='groom'){right=key(t,[[0,restR],[.25,rel(1,width+.02,.13,.12)],[.48,rel(1,width+.04,.19,.09)],[.65,rel(1,width+.025,.11,.14)],[1,restR]]);left=restL}
+ else if(action==='dance'){
+  left=key(t,[[0,restL],[.19,rel(-1,width+.17,-.05,.15)],[.34,rel(-1,width+.13,.15,.22)],[.50,rel(-1,width+.10,-.18,.24)],[.68,rel(-1,width+.19,.11,.12)],[.84,rel(-1,width+.08,-.13,.22)],[1,restL]]);
+  right=key(t,[[0,restR],[.19,rel(1,width+.09,.15,.23)],[.34,rel(1,width+.17,-.12,.18)],[.50,rel(1,width+.13,.13,.21)],[.68,rel(1,width+.08,-.17,.30)],[.84,rel(1,width+.14,.12,.19)],[1,restR]]);
+  rollLeft=.12*Math.sin(t*17);rollRight=-rollLeft;
+ }
+ else if(action==='cry'){
+  left=key(t,[[0,restL],[.27,rel(-1,.11,.17,.19)],[.50,rel(-1,.105,.18,.22)],[.76,rel(-1,.13,.11,.18)],[1,restL]]);
+  right=key(t,[[0,restR],[.18,rel(1,.12,.16,.20)],[.42,rel(1,.095,.16,.21)],[.65,rel(1,.12,.13,.23)],[.82,rel(1,.16,-.02,.23)],[1,restR]]);
+  left[1]+=.014*Math.sin(t*30)*pulse(t,.24,.55,.86);right[1]-=.010*Math.sin(t*30)*pulse(t,.24,.55,.86);
+ }
+ else if(action==='cheer'){
+  left=key(t,[[0,restL],[.18,rel(-1,width+.07,-.12,.24)],[.37,rel(-1,width+.10,.25,.12)],[.54,rel(-1,width+.12,.08,.23)],[.68,rel(-1,width+.13,.27,.15)],[.84,rel(-1,width+.11,-.04,.20)],[1,restL]]);
+  right=key(t,[[0,restR],[.18,rel(1,width+.11,.18,.19)],[.37,rel(1,width+.11,.28,.12)],[.54,rel(1,width+.10,.12,.20)],[.68,rel(1,width+.14,.27,.15)],[.84,rel(1,width+.08,-.03,.22)],[1,restR]]);
+ }
+ else if(action==='talk'){
+  // Natural turn-taking: one open hand explains, the other rests.
+  const a=pulse(t,.10,.27,.45),b=pulse(t,.43,.59,.79),c=pulse(t,.72,.83,.94);
+  left=rel(-1,width+.10,-.15,.29);right=rel(1,width+.10,-.07,.30);reachLeft=reach*Math.max(b,.48*c);reachRight=reach*Math.max(a,c);
+  rollLeft=.25*b;rollRight=.25*Math.max(a,c);
+ }
+ else if(action==='insult'){
+  const emphatic=Math.max(pulse(t,.19,.31,.43),pulse(t,.45,.58,.72),.58*pulse(t,.72,.81,.94));
+  left=rel(-1,width+.08,-.26,.035);reachLeft=reach*.35*ease(.12,.25,t)*(1-ease(.82,.95,t));
+  right=mix(rel(1,width+.07,-.20,.18),rel(1,width+.03,.04,.39),emphatic);rollRight=-.16;
+ }
+ else if(action==='defend'){
+  const protest=pulse(t,.12,.34,.65),retort=pulse(t,.53,.73,.92);
+  left=mix(restL,rel(-1,width+.13,-.03,.25),protest);right=mix(restR,rel(1,width+.12,.04,.32),Math.max(protest,retort));rollLeft=.18;rollRight=.18;
+ }
+ else if(action==='socialhug'){
+  const open=key(t,[[0,[.0]],[.16,[1]],[.34,[.50]],[.69,[.40]],[.84,[.85]],[1,[0]]])[0];
+  const close=ease(.21,.41,t)*(1-ease(.69,.85,t));
+  const dist=clamp(Math.abs(z)-.20,.29,.43),otherY=clamp(ay-y,-.28,.08);
+  const targetY=y+otherY-.15,span=width+.04+.12*open-.08*close;
+  const midY=y-.19+otherY*close;
+  left=mix(restL,[-span,midY,dist-.035*(1-close)],ease(.05,.20,t)*(1-ease(.84,.98,t)));
+  right=mix(restR,[span,targetY-.12*(1-close),dist],ease(.05,.20,t)*(1-ease(.84,.98,t)));
+  rollLeft=.12*close;rollRight=.12*close;
+ }
+ else if(action==='shrug'){left=rel(-1,width+.14,-.04,.24);right=rel(1,width+.14,-.04,.24);rollLeft=.30;rollRight=.30}
+
+ return {left,right,reach,grasp:0,lift:0,carry:false,two:!!left&&!!right,rollLeft,rollRight,reachLeft,reachRight,toss:0};
 }
 // The rig's .L/.R names are anatomical. The game uses signed actor-local
 // coordinates instead. Determine that coordinate from each real shoulder,
@@ -52,7 +96,7 @@ export function resolveInteractionSides(T,actor,chains){
 // Analytic two-bone IK with an anatomically outward elbow. Each target and
 // pole is defined in actor coordinates; the source GLB and walk/sit clips are
 // untouched. Shoulders, elbows and wrists keep their original bone lengths.
-export function reachArm(T,actor,chain,localTarget,weight=1){
+export function reachArm(T,actor,chain,localTarget,weight=1,wristRoll=0){
  const {upper,fore,hand}=chain||{};if(!upper||!fore||!hand||!localTarget||weight<.001)return;
  actor.updateWorldMatrix(true,false);
  const A=upper.getWorldPosition(new T.Vector3()),B=fore.getWorldPosition(new T.Vector3()),C=hand.getWorldPosition(new T.Vector3());
@@ -71,21 +115,27 @@ export function reachArm(T,actor,chain,localTarget,weight=1){
  const base=A.clone().addScaledVector(dir,along);
  // Pick the bend plane that keeps the elbow on the same lateral side,
  // below/outside the shoulder, and avoids the impossible inside-torso bend.
- const ideal=new T.Vector3(side*.98,-.84,.19).applyQuaternion(q).normalize();
+ const neutral=B.clone().sub(A).normalize();
+ const outward=new T.Vector3(side*.82,-.99,.18).applyQuaternion(q).normalize();
+ const ideal=neutral.clone().lerp(outward,.35).normalize();
  // Prefer the same outward anatomical pole throughout the gesture.
  let elbow=null,best=-Infinity;
- for(const vector of [[side*.85,-.78,.10],[side, -.35,.25],[side*.65,-1,.30],[side,0,.40],[0,-1,.25],[side*.8,-.25,-.30]]){
-  const pole=new T.Vector3(...vector).applyQuaternion(q);pole.addScaledVector(dir,-pole.dot(dir));if(pole.lengthSq()<1e-7)continue;pole.normalize();
+ for(const vector of [null,[side*.85,-1,.10],[side, -.35,.25],[side*.65,-1,.30],[side,0,.40],[0,-1,.25],[side*.8,-.25,-.30]]){
+  const pole=vector?new T.Vector3(...vector).applyQuaternion(q):ideal.clone();pole.addScaledVector(dir,-pole.dot(dir));if(pole.lengthSq()<1e-7)continue;pole.normalize();
   const candidate=base.clone().addScaledVector(pole,bend),e=actor.worldToLocal(candidate.clone());
   const minSide=Math.abs(shoulder.x)*.90,penetration=Math.max(0,minSide-e.x*side);
   const back=Math.max(0,shoulder.z-.09-e.z),raised=Math.max(0,e.y-shoulder.y-.18);
-  const score=-22*penetration-12*back-3*raised+.45*pole.dot(ideal);
+  const orient=candidate.clone().sub(A).normalize();const score=-22*penetration-12*back-3*raised+.48*pole.dot(ideal)+1.15*orient.dot(neutral);
   if(score>best){best=score;elbow=candidate;}
-  if(penetration<.004&&back<.004&&raised<.008&&pole.dot(ideal)>.75)break;
+  if(penetration<.004&&back<.004&&raised<.008&&pole.dot(ideal)>.88&&orient.dot(neutral)>.90)break;
  }
  if(!elbow)return;
  const bendNormal=elbow.clone().sub(A).cross(goal.clone().sub(elbow)).normalize();
- const rotate=(bone,from,to)=>{
+ const originalUpper=B.clone().sub(A).normalize();
+ const forward=new T.Vector3(0,0,1).applyQuaternion(q);
+ const referenceNormal=originalUpper.clone().cross(forward).normalize();
+ 
+ const rotate=(bone,from,to,twistWeight=0)=>{
   if(from.lengthSq()<1e-9||to.lengthSq()<1e-9)return;
   from.normalize();to.normalize();
   const delta=new T.Quaternion();
@@ -96,9 +146,22 @@ export function reachArm(T,actor,chain,localTarget,weight=1){
    if(axis.lengthSq()>1e-7)delta.setFromAxisAngle(axis.normalize(),Math.PI);
    else delta.setFromUnitVectors(from,to);
   }else delta.setFromUnitVectors(from,to);
+  if(twistWeight&&referenceNormal.lengthSq()>.1&&bendNormal.lengthSq()>.1){
+   const ref=referenceNormal.clone().applyQuaternion(delta);ref.addScaledVector(to,-ref.dot(to)).normalize();
+   let want=bendNormal.clone().addScaledVector(to,-bendNormal.dot(to)).normalize();
+   // The hinge plane is unsigned; choose the nearest direction instead of
+   // flipping the sleeve and skin around the bone's long axis.
+   if(want.dot(ref)<0)want.negate();
+   const angle=Math.atan2(to.dot(ref.clone().cross(want)),clamp(ref.dot(want),-1,1));
+   delta.premultiply(new T.Quaternion().setFromAxisAngle(to,clamp(angle,-.48,.48)*twistWeight*weight));
+  }
   const world=bone.getWorldQuaternion(new T.Quaternion()),parent=bone.parent.getWorldQuaternion(new T.Quaternion());
   bone.quaternion.copy(parent.invert().multiply(delta).multiply(world)).normalize();bone.updateWorldMatrix(false,true);
  };
- rotate(upper,B.clone().sub(A),elbow.clone().sub(A));fore.getWorldPosition(B);hand.getWorldPosition(C);rotate(fore,C.clone().sub(B),goal.clone().sub(B));
+ rotate(upper,B.clone().sub(A),elbow.clone().sub(A),upper.isBone?.25:0);fore.getWorldPosition(B);hand.getWorldPosition(C);rotate(fore,C.clone().sub(B),goal.clone().sub(B),fore.isBone?.20:0);
+ if(Math.abs(wristRoll)>.01){
+  const axis=goal.clone().sub(B).normalize().applyQuaternion(hand.parent.getWorldQuaternion(new T.Quaternion()).invert());
+  hand.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis,wristRoll*side*weight)).normalize();hand.updateWorldMatrix(false,true);
+ }
 }
 
