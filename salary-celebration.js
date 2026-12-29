@@ -9,6 +9,12 @@ export const SALARY_LINEUP=[
  [-1.23,.12,.08],[0,.12,0],[1.23,.12,-.08],
  [-1.70,2.77,.16],[-.56,2.77,.05],[.58,2.77,-.05],[1.72,2.77,-.16]
 ];
+// Staggered rows nearer the desk keep all seven faces visible with the
+// celebration camera physically INSIDE the front wall, including on mobile.
+export const SALARY_FESTIVE_LINEUP=[
+ [-1.65,.02,.14],[-.55,.02,.04],[.55,.02,-.04],[1.65,.02,-.14],
+ [-1.10,1.65,.10],[0,1.65,0],[1.10,1.65,-.10]
+];
 // Around the glass case: the first place is the actual button-presser;
 // the other six leave the handle and pressing arm unobstructed.
 export const SALARY_BUTTON_CROWD=[
@@ -105,9 +111,16 @@ export function createSalaryCelebration(T,room,{width=11,depth=9.5,height=5.7,ob
  update(-1);
  return {group,update,dispose(){group.removeFromParent();for(const o of resources)o.dispose();},counts:{bills:bills.particles.length,confetti:confetti.particles.length}};
 }
-// Fit the full office to the actual viewport aspect ratio without a top-down shot.
+// An interior wide-angle shot: never move beyond any wall or above the
+// ceiling. Adapt the optics, rather than the physical camera distance,
+// to fit the full banner and the seven standing Divas on a portrait screen.
 export function celebrationCamera(T,aspect,width=11,depth=9.5){
- const zoom=1,aim=new T.Vector3(0,1.45,-.15);
- const distance=Math.max(9.9,depth/2+width/(2*Math.tan(24*Math.PI/180)*Math.max(.35,aspect))*1.13);
- return {position:new T.Vector3(0,Math.min(10.0,2.4+distance*.27),distance),aim,zoom};
+ const position=new T.Vector3(0,2.95,depth/2-.55),aim=new T.Vector3(0,1.5,-.4);
+ const probe=new T.PerspectiveCamera(48,Math.max(.35,aspect),.1,125);
+ probe.position.copy(position);probe.lookAt(aim);probe.updateMatrixWorld(true);
+ let limit=1;
+ const fit=(x,y,z)=>{const p=new T.Vector3(x,y,z).project(probe);limit=Math.max(limit,Math.abs(p.x)/.94,Math.abs(p.y)/.89);};
+ for(const x of [-(width-.18)/2,(width-.18)/2])for(const y of [2.40,3.98])fit(x,y,-depth/2+.43);
+ for(const [x,z] of SALARY_FESTIVE_LINEUP)for(const dx of [-.35,.35])for(const y of [0,2.08])fit(x+dx,y,z);
+ return {position,aim,zoom:1/limit};
 }

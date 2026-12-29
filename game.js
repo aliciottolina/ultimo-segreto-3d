@@ -4,7 +4,7 @@ import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './off
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=108';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=124';
-import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=126';
+import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=127';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=123';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice} from './pau-blast.js?v=122';
 import {createSalaryStage} from './replay-scene.js?v=114';
@@ -1665,11 +1665,14 @@ function beginSalaryIntro(shot){
 function beginSalaryCelebration(shot){
  clearSpeech();stopPauVoice();$('toast').classList.remove('show');shot.phase='celebration';
  shot.pullFrom={position:c.position.clone(),aim:new T.Vector3(0,0,-1).applyQuaternion(c.quaternion).multiplyScalar(2).add(c.position),zoom:c.zoom};
+ const b=bounds('carla');shot.pullFrom.position.clamp(new T.Vector3(-b.x+.55,.65,-b.z+.55),new T.Vector3(b.x-.55,b.h-.55,b.z-.55));
  shot.celebration=makeSalaryCelebration(roomCache.get('carla'));
- shot.old.traverse(o=>{if(o.userData.wall==='front'&&!shot.cut.some(([obj])=>obj===o)){shot.cut.push([o,o.visible]);o.visible=false;}});
+ // In the finale the camera is inside the real room: put back every
+ // wall and ceiling previously cut away for the cinematic exterior shots.
+ shot.old.traverse(o=>{if(o.userData.roof||o.userData.wall){if(!shot.cut.some(([obj])=>obj===o))shot.cut.push([o,o.visible]);o.visible=true;}});
  for(const [actor] of shot.active)actor.visible=false;
- for(const entry of shot.lineup){
-  const [x,z,yaw]=entry.slot,actor=entry.actor;actor.visible=true;actor.position.set(x,0,z);actor.rotation.y=yaw;clearInteraction(actor);animateActor(actor,false,1/30,'');
+ for(const [i,entry] of shot.lineup.entries()){
+  const [x,z,yaw]=SALARY_FESTIVE_LINEUP[i],actor=entry.actor;actor.visible=true;actor.position.set(x,0,z);actor.rotation.y=yaw;clearInteraction(actor);animateActor(actor,false,1/30,'');
  }
  // Carla stays at her desk as the seven Divas celebrate.
  if(shot.manager){if(shot.manager.userData.managerModel)shot.manager.userData.aliceModel.update(false,1/30,'',0,.59,()=>0);else poseSeated(shot.manager,.59);npcExpression(shot.manager,false,false);}
@@ -1677,7 +1680,8 @@ function beginSalaryCelebration(shot){
 function renderSalaryCelebration(shot,now,t){
  const elapsed=Math.max(0,t-SALARY_CELEBRATION.start);
  if(shot.phase!=='celebration')beginSalaryCelebration(shot);
- const dest=celebrationCamera(T,c.aspect,bounds('carla').w,bounds('carla').d),k=T.MathUtils.smoothstep(elapsed,0,SALARY_CELEBRATION.pullback);
+ if(shot.festiveAspect!==c.aspect){shot.festiveAspect=c.aspect;shot.festiveCamera=celebrationCamera(T,c.aspect,bounds('carla').w,bounds('carla').d);}
+ const dest=shot.festiveCamera,k=T.MathUtils.smoothstep(elapsed,0,SALARY_CELEBRATION.pullback);
  c.position.lerpVectors(shot.pullFrom.position,dest.position,k);
  c.lookAt(shot.pullFrom.aim.clone().lerp(dest.aim,k));c.zoom=T.MathUtils.lerp(shot.pullFrom.zoom,dest.zoom,k);c.updateProjectionMatrix();
  shot.celebration.update(elapsed);
