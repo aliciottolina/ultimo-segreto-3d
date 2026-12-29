@@ -1,6 +1,6 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=99';
+import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=100';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 const url=new URL('./assets/alice-rodin-rigged.glb',import.meta.url);
 let source;
@@ -11,7 +11,7 @@ export async function attachAlice(T,actor){
  let gltf;try{gltf=await load()}finally{actor.userData.aliceLoading=false}if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(2.08);
  const meshes=[];
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=true;
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=!o.isSkinnedMesh;
  if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
  o.userData.aliceImported=true;o.material=refineAvatarMaterial(T,o);meshes.push(o)}});
  const body=meshes.find(o=>o.isSkinnedMesh&&o.name==='Alice_Detail')??meshes.find(o=>o.isSkinnedMesh&&o.geometry.attributes.position.count>10000);
@@ -43,7 +43,7 @@ export async function attachAlice(T,actor){
    basePose.restore();mixer.update(dt);basePose.capture();gait.apply(walkWeight,sitWeight);
    coffee=T.MathUtils.lerp(coffee,action==='coffee'?1:0,1-Math.exp(-dt*5.5));
    actor.updateMatrixWorld(true);
-   gait.sip(coffee);gait.interact(action,moving,dt);
+   gait.sip(coffee,true);gait.interact(action,moving,dt,true);
   const seatedPose=sitting.apply(sitWeight,ground,seatHeight,surfaceAt,seatInfo,seated);
    relative.multiplyMatrices(inverse.copy(actor.matrixWorld).invert(),body.matrixWorld);
    const sin=Math.sin(actor.rotation.y),cos=Math.cos(actor.rotation.y);let targetY=-Infinity;

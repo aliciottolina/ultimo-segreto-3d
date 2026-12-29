@@ -35,19 +35,49 @@ export function interactionPose(action,t,y,anchor=[0,y-.28,.52]){
  else if(action==='shrug'){left=[-.35,y-.04,.24];right=[.35,y-.04,.24]}
  return {left,right,reach,grasp:0,lift:0,carry:false,two:!!left&&!!right,toss:0};
 }
-// Analytic two-bone arm IK; all inputs are in avatar-local metres. Used by
-// both the approved rigged avatars and articulated lightweight fallback.
+// The rig's .L/.R names are anatomical. The game uses signed actor-local
+// coordinates instead. Determine that coordinate from each real shoulder,
+// not from the order/name of the bones (Rodin's L is actually positive X).
+export function resolveInteractionSides(T,actor,chains){
+ const valid=(chains||[]).filter(c=>c.upper&&c.fore&&c.hand);
+ const sorted=valid.map(chain=>({chain,x:actor.worldToLocal(chain.upper.getWorldPosition(new T.Vector3())).x})).sort((a,b)=>a.x-b.x);
+ if(sorted.length===2)return sorted.map((c,i)=>({...c.chain,side:i===0?-1:1}));
+ return sorted.map(c=>({...c.chain,side:Math.sign(c.x)||c.chain.side||1}));
+}
+// Analytic two-bone IK with an anatomically outward elbow. Each target and
+// pole is defined in actor coordinates; the source GLB and walk/sit clips are
+// untouched. Shoulders, elbows and wrists keep their original bone lengths.
 export function reachArm(T,actor,chain,localTarget,weight=1){
  const {upper,fore,hand}=chain||{};if(!upper||!fore||!hand||!localTarget||weight<.001)return;
  actor.updateWorldMatrix(true,false);
  const A=upper.getWorldPosition(new T.Vector3()),B=fore.getWorldPosition(new T.Vector3()),C=hand.getWorldPosition(new T.Vector3());
- const goal=actor.localToWorld(new T.Vector3(...localTarget));goal.lerpVectors(C,goal,clamp(weight,0,1));
+ const shoulder=actor.worldToLocal(A.clone()),side=Math.sign(shoulder.x)||chain.side||1;
+ const localGoal=new T.Vector3(...localTarget);
+ // Wrists can meet at the centre, but must never cross through the chest
+ // to the opposite shoulder. The forearm remains in front of the torso.
+ localGoal.x=side*Math.max(.035,side*localGoal.x);
+ localGoal.z=Math.max(shoulder.z+.025,localGoal.z);
+ const goal=actor.localToWorld(localGoal);goal.lerpVectors(C,goal,clamp(weight,0,1));
  const L=A.distanceTo(B),M=B.distanceTo(C);if(L<.01||M<.01)return;
- const dir=goal.clone().sub(A),d=clamp(dir.length(),Math.abs(L-M)+.002,L+M-.002);
+ const dir=goal.clone().sub(A),d=clamp(dir.length(),Math.max(Math.abs(L-M)+.004,(L+M)*.20),(L+M)*.975);
  if(dir.lengthSq()<1e-8)return;dir.normalize();goal.copy(A).addScaledVector(dir,d);
- const q=actor.getWorldQuaternion(new T.Quaternion()),pole=new T.Vector3((chain.side||1)*.52,-.72,.10).applyQuaternion(q);
- pole.addScaledVector(dir,-pole.dot(dir));if(pole.lengthSq()<.0001)pole.set(0,0,1).applyQuaternion(q).addScaledVector(dir,-new T.Vector3(0,0,1).applyQuaternion(q).dot(dir));pole.normalize();
- const along=(L*L-M*M+d*d)/(2*d),bend=Math.sqrt(Math.max(0,L*L-along*along)),elbow=A.clone().addScaledVector(dir,along).addScaledVector(pole,bend);
+ const q=actor.getWorldQuaternion(new T.Quaternion());
+ const along=(L*L-M*M+d*d)/(2*d),bend=Math.sqrt(Math.max(0,L*L-along*along));
+ const base=A.clone().addScaledVector(dir,along);
+ // Pick the bend plane that keeps the elbow on the same lateral side,
+ // below/outside the shoulder, and avoids the impossible inside-torso bend.
+ const ideal=new T.Vector3(side*.85,-.78,.10).applyQuaternion(q);
+ let elbow=null,best=-Infinity;
+ for(const vector of [[side*.85,-.78,.10],[side, -.35,.25],[side*.65,-1,.30],[side,0,.40],[0,-1,.25],[side*.8,-.25,-.30]]){
+  const pole=new T.Vector3(...vector).applyQuaternion(q);pole.addScaledVector(dir,-pole.dot(dir));if(pole.lengthSq()<1e-7)continue;pole.normalize();
+  const candidate=base.clone().addScaledVector(pole,bend),e=actor.worldToLocal(candidate.clone());
+  const minSide=Math.abs(shoulder.x)*.78,penetration=Math.max(0,minSide-e.x*side);
+  const back=Math.max(0,shoulder.z-.09-e.z),raised=Math.max(0,e.y-shoulder.y-.18);
+  const score=-15*penetration-8*back-3*raised+.32*pole.dot(ideal);
+  if(score>best){best=score;elbow=candidate;}
+  if(penetration<.004&&back<.004&&raised<.008)break; // normal poses need only one plane
+ }
+ if(!elbow)return;
  const rotate=(bone,from,to)=>{if(from.lengthSq()<1e-9||to.lengthSq()<1e-9)return;const delta=new T.Quaternion().setFromUnitVectors(from.normalize(),to.normalize()),world=bone.getWorldQuaternion(new T.Quaternion()),parent=bone.parent.getWorldQuaternion(new T.Quaternion());bone.quaternion.copy(parent.invert().multiply(delta).multiply(world)).normalize();bone.updateWorldMatrix(false,true)};
  rotate(upper,B.clone().sub(A),elbow.clone().sub(A));fore.getWorldPosition(B);hand.getWorldPosition(C);rotate(fore,C.clone().sub(B),goal.clone().sub(B));
 }

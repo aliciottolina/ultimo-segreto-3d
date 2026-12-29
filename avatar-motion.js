@@ -181,19 +181,17 @@ export function createNaturalGait(T,actor,model,body,role){
   }
  }
  // Raise the whole arm for a sip, rather than snapping only the elbow.
- function sip(amount){
+ function sip(amount,headOnly=false){
   if(amount<.001)return;
   actor.updateMatrixWorld(true);actor.getWorldQuaternion(actorQ);
   const right=legs[1];
-  armPose(right.upper,right.upperRest,-.38,amount);
-  armPose(right.fore,right.foreRest,-1.15,amount);
-  armPose(right.hand,right.handRest,-.08,amount);
+  if(!headOnly){armPose(right.upper,right.upperRest,-.38,amount);armPose(right.fore,right.foreRest,-1.15,amount);armPose(right.hand,right.handRest,-.08,amount);}
   if(head){head.rotateX(.065*amount);head.updateWorldMatrix(false,true);}
  }
  // In-world gestures layer on top of the idle pose. No camera, root motion,
  // extra animation mixer, network packet, or animation clip is needed.
  let gesture='',gestureTime=0,gestureBlend=0;
- function interact(action,moving,dt){
+ function interact(action,moving,dt,headOnly=false){
   if(action!==gesture){gesture=action;gestureTime=0;gestureBlend=0;}
   gestureTime+=dt;gestureBlend=lerp(gestureBlend,!moving&&action&&action!=='sit'&&action!=='coffee'&&action!=='ready'?1:0,1-Math.exp(-dt*10));
   if(gestureBlend<.005)return;
@@ -215,9 +213,9 @@ export function createNaturalGait(T,actor,model,body,role){
    case 'search': lp=-.8;le=-.8;rp=-.65;re=-.55;turn=.3*Math.sin(t*2.8);break;
    default:return;
   }
-  for(const [i,p,e] of [[0,lp,le],[1,rp,re]]){const l=legs[i];armPose(l.upper,l.upperRest,p,w);armPose(l.fore,l.foreRest,e,w);}
+  if(!headOnly)for(const [i,p,e] of [[0,lp,le],[1,rp,re]]){const l=legs[i];armPose(l.upper,l.upperRest,p,w);armPose(l.fore,l.foreRest,e,w);}
   if(head){head.rotateX(tilt*w);head.rotateY(turn*w);head.updateWorldMatrix(false,true);}
  }
- return {advance,apply,sip,interact,hand:legs[1].hand,arms:legs.map((l,i)=>({upper:l.upper,fore:l.fore,hand:l.hand,side:i?1:-1}))};
+ return {advance,apply,sip,interact,hand:legs[1].hand,arms:legs.map((l,i)=>({upper:l.upper,fore:l.fore,hand:l.hand,side:Math.sign(actor.worldToLocal(l.upper.getWorldPosition(new T.Vector3())).x)||(i?1:-1)}))};
 }
 

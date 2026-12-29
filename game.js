@@ -1,7 +1,7 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
 import {officeLayout} from './office-layout.js?v=99';
-import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm} from './interaction-motion.js?v=99';
+import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=100';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,GESTURES} from './mission-objects.js?v=99';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
@@ -1031,7 +1031,7 @@ function makeDivaActor(id){
  divaBatch(face);divaBatch(body);a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a;
 }
 
-function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(globalThis.location?.protocol?.startsWith('http')){if(id==='alice')import('./alice-avatar.js?v=99').then(m=>m.attachAlice(T,actor)).catch(e=>console.warn('Alice avatar: fallback',e));else import('./crew-avatar.js?v=99').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(globalThis.location?.protocol?.startsWith('http')){if(id==='alice')import('./alice-avatar.js?v=100').then(m=>m.attachAlice(T,actor)).catch(e=>console.warn('Alice avatar: fallback',e));else import('./crew-avatar.js?v=100').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
@@ -1173,7 +1173,13 @@ function poseSeated(actor,seatHeight){
 function seatProfile(q){const sofa=!!q&&/divano/i.test(q.name);return {height:q?.id==='bath-toilet'?.70:.59,front:sofa?.50:.35,sofa};}
 const heldPosition=new T.Vector3(),heldLeft=new T.Vector3(),heldRight=new T.Vector3();
 function interactionArms(actor){
- return actor.userData.aliceModel?.arms??actor.userData.limbs?.map(l=>({upper:l.arm,fore:l.elbow,hand:l.hand,side:l.side}))??[];
+ const d=actor.userData,rig=d.aliceModel??d.limbs;
+ if(d.interactionArmRig!==rig||!d.interactionArmChains){
+  d.interactionArmRig=rig;
+  const chains=d.aliceModel?.arms??d.limbs?.map(l=>({upper:l.arm,fore:l.elbow,hand:l.hand,side:l.side}))??[];
+  d.interactionArmChains=resolveInteractionSides(T,actor,chains);
+ }
+ return d.interactionArmChains;
 }
 function clearInteraction(actor){
  const d=actor?.userData,state=d?.interaction;if(!state)return;
@@ -1294,22 +1300,11 @@ function animateActor(actor,moving,dt,action=''){
 
  if(d.aliceModel){const profile=seat?seatProfile(seat):undefined;d.aliceModel.update(moving,dt,action,groundAt(actor.position.x,actor.position.z),profile?.height??.59,groundAt,profile);for(const l of d.limbs){const f=d.aliceModel.contacts.find(f=>f.side===l.side);if(f)footContact(actor,l,f.forward,f.ground??footGround(actor,l.side,f.forward+.06),f.lift,f.x);}actorGroundShadow(actor);updateHeldProp(actor,action,moving,dt);return;}const k=1-Math.exp(-dt*12);d.stride=T.MathUtils.lerp(d.stride,moving&&action!=='sit'?1:0,k);
  if(moving)d.phase+=dt*11.5;else if(d.stride<.015)d.stride=0;
- for(const l of d.limbs){l.foot.scale.y=1;const swing=-l.side*Math.cos(d.phase)*.24*d.stride;l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,action==='coffee'&&l.side===1?-1.25:-.025+swing,k);l.arm.rotation.z=T.MathUtils.lerp(l.arm.rotation.z,l.side*.055,k);if(l.elbow)l.elbow.rotation.x=T.MathUtils.lerp(l.elbow.rotation.x,-.12-.10*d.stride*(.5+.5*Math.cos(d.phase+l.side*.2)),k)}
+ for(const l of d.limbs){l.foot.scale.y=1;const swing=-l.side*Math.cos(d.phase)*.24*d.stride;l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,-.025+swing,k);l.arm.rotation.z=T.MathUtils.lerp(l.arm.rotation.z,l.side*.055,k);l.arm.rotation.y=T.MathUtils.lerp(l.arm.rotation.y,0,k);if(l.elbow){l.elbow.rotation.x=T.MathUtils.lerp(l.elbow.rotation.x,-.12-.10*d.stride*(.5+.5*Math.cos(d.phase+l.side*.2)),k);l.elbow.rotation.y=T.MathUtils.lerp(l.elbow.rotation.y,0,k);l.elbow.rotation.z=T.MathUtils.lerp(l.elbow.rotation.z,0,k);}}
  if(action==='sit'){
   const seat=targets.find(q=>q.type==='seat'&&Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z)<.22);
   poseSeated(actor,seatProfile(seat).height);
  }else groundActor(actor,d.stride);
- if(!moving&&GESTURES.includes(action)&&action!=='coffee'){
-  d.gestureT=(d.gestureT||0)+dt;const t=d.gestureT;
-  for(const l of d.limbs){let pitch=-.66,bend=-.65;
-   if(action==='type'||action==='wash'){pitch=-.78+.12*Math.sin(t*18+l.side);bend=-.52+.16*Math.cos(t*18);}
-   if(action==='phone'){pitch=l.side===1?-.7:-.27;bend=l.side===1?-1.5:-.45;}
-   if(action==='dance'){pitch=-.9+.65*l.side*Math.sin(t*7);bend=-.8;}
-   if(action==='groom'){pitch=l.side===1?-1.25+.3*Math.sin(t*4):-.3;bend=-1.05;}
-   if(action==='paper'||action==='kick'){pitch=-.65+l.side*Math.sin(t*5)*.54;}
-   l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,pitch,k);if(l.elbow)l.elbow.rotation.x=T.MathUtils.lerp(l.elbow.rotation.x,bend,k);
-  }
- }else d.gestureT=0;
  updateHeldProp(actor,action,moving,dt);
 }
 
@@ -1674,11 +1669,12 @@ function beginInteractionView(q=null,sitting=false,expiresAt=performance.now()+(
  }
  const currentYaw=Math.atan2(c.position.x-ax,c.position.z-az);
  const relative=Math.atan2(Math.sin(currentYaw-heading),Math.cos(currentYaw-heading));
- const side=relative<0?-1:1;
+ const oneHand=!sitting&&['coffee','phone','mouse','calculator','umbrella','paper','printer','press','groom','kick'].includes(action);
+ const side=oneHand?1:relative<0?-1:1;
  endPortraitView();manualLook=false;mobileOrbit=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true;
  // An open side-on (or forward three-quarter) view of the gesture, with
  // framing independent from the persistent walking-camera zoom.
- portraitView={kind:'interaction',yaw:heading+side*Math.PI/2,heading,side,pitch:.23,distance:mobileRender?4.25:3.90,companion:null,hit:sitting?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
+ portraitView={kind:'interaction',yaw:heading+side*(sitting?Math.PI/2:1.13),heading,side,pitch:.23,distance:mobileRender?4.25:3.90,companion:null,hit:sitting?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
  $('portraitView').setAttribute('aria-pressed','true');followCamera(0);
 }
 function portraitZoom(factor){if(!portraitView)return;portraitView.distance=T.MathUtils.clamp(portraitView.distance*factor,1.05,5.8);portraitView.dirty=true;followCamera(0)}
@@ -1696,6 +1692,16 @@ function portraitCamera(dt){
  const now=performance.now();
  if(p.dirty||!p.position||action==='sit'&&p.look&&now-p.lastCheck>95&&focus.distanceTo(p.look)>.035||partner&&now-p.lastCheck>220){
   roomGroup.updateMatrixWorld(true);
+  const firstObstacle=(from,dir,far)=>{
+   portraitRay.set(from,dir);portraitRay.far=far;portraitRay.near=.20;
+   for(const hit of portraitRay.intersectObjects(roomGroup.children,true)){
+    if(hit.object.userData.city||hit.object.material?.transparent||hit.object.userData.footContact)continue;
+    let visible=true;for(let o=hit.object;o&&o!==roomGroup;o=o.parent)if(!o.visible||o.userData.city){visible=false;break}
+    if(visible)return hit.distance;
+   }
+   return Infinity;
+  };
+  const handFocus=interaction&&!p.sitting?new T.Vector3(a.position.x+Math.sin(p.heading)*.35,a.position.y+(['type','mouse','calculator','wash','printer','press'].includes(action)?1.17:1.30),a.position.z+Math.cos(p.heading)*.35):null;
   const evaluate=(yaw,pitch=p.pitch)=>{
    const dx=Math.sin(yaw),dz=Math.cos(yaw),sy=Math.sin(pitch),cp=Math.cos(pitch);
    let dist=p.distance;
@@ -1705,26 +1711,25 @@ function portraitCamera(dt){
    dist=Math.max(.35,dist);
    const v=new T.Vector3(dx*cp,sy,dz*cp).normalize();
    // Check the existing room geometry rather than hiding a wall or desk.
-   portraitRay.set(focus,v);portraitRay.far=dist;portraitRay.near=.20;
-   for(const hit of portraitRay.intersectObjects(roomGroup.children,true)){
-    if(hit.object.userData.city||hit.object.material?.transparent||hit.object.userData.footContact)continue;
-    let visible=true;for(let o=hit.object;o&&o!==roomGroup;o=o.parent)if(!o.visible||o.userData.city){visible=false;break}
-    if(!visible)continue;
-    dist=Math.min(dist,Math.max(.30,hit.distance-.12));break;
-   }
-   const pos=focus.clone().addScaledVector(v,dist);pos.y=T.MathUtils.clamp(pos.y,.45,b.h-.38);return {pos,dist,yaw,pitch}
+   const obstruction=firstObstacle(focus,v,dist);if(Number.isFinite(obstruction))dist=Math.min(dist,Math.max(.30,obstruction-.12));
+   const pos=focus.clone().addScaledVector(v,dist);pos.y=T.MathUtils.clamp(pos.y,.45,b.h-.38);
+   // A desk partition may not block the face ray, yet hide the hands.
+   // Test the front-of-body work area as well, at interaction setup only.
+   let handsClear=true;
+   if(handFocus){const dir=pos.clone().sub(handFocus),length=dir.length();if(length>.28)handsClear=!Number.isFinite(firstObstacle(handFocus,dir.normalize(),length-.08));}
+   return {pos,dist,yaw,pitch,handsClear}
   };
   let best=evaluate(p.yaw);
   if(interaction&&!p.manual){
    // Try both sides, then forward-quarter views if a cabinet or wall blocks
    // the profile. Never choose a rear angle for automatic interactions.
-   const score=v=>Math.min(v.dist,p.distance)-.28*Math.abs(Math.PI/2-Math.abs(Math.atan2(Math.sin(v.yaw-p.heading),Math.cos(v.yaw-p.heading))))+(Math.sign(Math.sin(v.yaw-p.heading))===p.side?.10:0);
-   if(best.dist<p.distance*.89){
-    for(const delta of [-p.side*Math.PI/2,p.side*1.12,-p.side*1.12,p.side*.79,-p.side*.79]){
-     const v=evaluate(p.heading+delta);if(score(v)>score(best))best=v;if(best.dist>=p.distance*.95)break;
+   const ideal=p.sitting?Math.PI/2:1.13;const score=v=>Math.min(v.dist,p.distance)-.48*Math.abs(ideal-Math.abs(Math.atan2(Math.sin(v.yaw-p.heading),Math.cos(v.yaw-p.heading))))+(Math.sign(Math.sin(v.yaw-p.heading))===p.side?.16:0)+(v.handsClear?1.8:0);
+   if(best.dist<p.distance*.89||!best.handsClear){
+    for(const delta of [-p.side*ideal,p.side*.87,-p.side*.87,p.side*Math.PI/2,-p.side*Math.PI/2,p.side*.62,-p.side*.62]){
+     const v=evaluate(p.heading+delta);if(score(v)>score(best))best=v;if(best.dist>=p.distance*.95&&best.handsClear)break;
     }
     // A modestly raised side shot can see over desks without cutting walls.
-    if(best.dist<1.6){for(const delta of [p.side*Math.PI/2,-p.side*Math.PI/2,p.side*1.12,-p.side*1.12]){const v=evaluate(p.heading+delta,.44);if(score(v)>score(best))best=v;}}
+    if(best.dist<1.6||!best.handsClear){for(const delta of [p.side*ideal,-p.side*ideal,p.side*.87,-p.side*.87]){const v=evaluate(p.heading+delta,.44);if(score(v)>score(best))best=v;}}
    }
    p.yaw=best.yaw;p.side=Math.sign(Math.sin(best.yaw-p.heading))||p.side;
   }
