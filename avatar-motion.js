@@ -190,5 +190,34 @@ export function createNaturalGait(T,actor,model,body,role){
   armPose(right.hand,right.handRest,-.08,amount);
   if(head){head.rotateX(.065*amount);head.updateWorldMatrix(false,true);}
  }
- return {advance,apply,sip};
+ // In-world gestures layer on top of the idle pose. No camera, root motion,
+ // extra animation mixer, network packet, or animation clip is needed.
+ let gesture='',gestureTime=0,gestureBlend=0;
+ function interact(action,moving,dt){
+  if(action!==gesture){gesture=action;gestureTime=0;gestureBlend=0;}
+  gestureTime+=dt;gestureBlend=lerp(gestureBlend,!moving&&action&&action!=='sit'&&action!=='coffee'&&action!=='ready'?1:0,1-Math.exp(-dt*10));
+  if(gestureBlend<.005)return;
+  actor.getWorldQuaternion(actorQ);const t=gestureTime,w=gestureBlend;
+  let lp=0,rp=0,le=-.15,re=-.15,tilt=0,turn=0;
+  switch(action){
+   case 'type': lp=-.76+.08*Math.sin(t*21);rp=-.78+.08*Math.cos(t*22);le=-.62;re=-.67;tilt=.12;break;
+   case 'mouse': rp=-.76+.07*Math.sin(t*14);re=-.54+.12*Math.sin(t*17);tilt=.08;break;
+   case 'phone': rp=-.69;re=-1.52;lp=-.15-.28*Math.sin(t*4);le=-.55;turn=.11*Math.sin(t*2.7);break;
+   case 'read': lp=rp=-.57;le=re=-.88;tilt=.24+.05*Math.sin(t*2);break;
+   case 'groom': rp=-1.17+.28*Math.sin(t*4);re=-1.18;lp=-.35;le=-.4;turn=.21*Math.sin(t*2.4);break;
+   case 'dance': lp=-.9+.68*Math.sin(t*7);rp=-.9-.68*Math.sin(t*7);le=re=-.72;turn=.15*Math.sin(t*7);break;
+   case 'hug': lp=rp=-.95;le=re=-.6;tilt=.13;break;
+   case 'wash': lp=rp=-.83;le=-.6+.19*Math.sin(t*12);re=-.6-.19*Math.sin(t*12);tilt=.14;break;
+   case 'paper': rp=-1.4+.85*Math.sin(t*3.1);re=-.65+.55*Math.sin(t*3.1);lp=-.3;break;
+   case 'pickup': case 'deliver': lp=rp=-.9+.32*Math.sin(t*4);le=re=-.58;tilt=.11;break;
+   case 'shrug': lp=rp=-.57;le=re=-1.19;turn=.17*Math.sin(t*3);break;
+   case 'kick': rp=-.3+.35*Math.sin(t*6);lp=-.3-.35*Math.sin(t*6);tilt=.23*Math.sin(t*4);break;
+   case 'search': lp=-.8;le=-.8;rp=-.65;re=-.55;turn=.3*Math.sin(t*2.8);break;
+   default:return;
+  }
+  for(const [i,p,e] of [[0,lp,le],[1,rp,re]]){const l=legs[i];armPose(l.upper,l.upperRest,p,w);armPose(l.fore,l.foreRest,e,w);}
+  if(head){head.rotateX(tilt*w);head.rotateY(turn*w);head.updateWorldMatrix(false,true);}
+ }
+ return {advance,apply,sip,interact,hand:legs[1].hand};
 }
+

@@ -1,3 +1,4 @@
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,GESTURES,CARLA_POSITION} from '../../mission-objects.js';
 const ANSWERS={alice:'24',sofia:'caffe',annalisa:'bottone',michela:'3',elisabetta:'amicizia',federica:'seleziona',lou:'123'},DESKS={alice:[3,10],sofia:[8,10],annalisa:[13,10],michela:[17,10],elisabetta:[3,5.6],federica:[17,5.6],lou:[8,5.6]},ZONES=['dive','hall','carla','boss','room3','room4'];
 const norm=s=>String(s??'').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -22,13 +23,33 @@ if(b.leave){if(existing)await db.batch([st('DELETE FROM diva_players WHERE room=
 if(!Object.hasOwn(ANSWERS,b.role)||!ZONES.includes(b.zone)||!Number.isFinite(b.x)||!Number.isFinite(b.y)||b.x<0||b.x>20||b.y<0||b.y>17.1||!Number.isFinite(b.heading))return fail('Dati del personaggio non validi.');
 if(!existing&&!b.join)return fail('Sessione scaduta. Rientra nella stanza.',403);
 if(existing&&existing.role!==b.role&&!b.join)return fail('Personaggio non autorizzato.',403);
-let action=['sit','coffee','ready'].includes(b.action)?b.action:'';
+let action=['sit','ready',...GESTURES].includes(b.action)?b.action:'';
 if(action==='ready'&&b.zone!=='carla')action='';
 try{await db.batch([st('DELETE FROM diva_players WHERE room=? AND seen<?',room,now-45000),st('INSERT INTO diva_players(room,player_id,token,role,zone,x,y,heading,action,seen) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(room,player_id) DO UPDATE SET role=excluded.role,zone=excluded.zone,x=excluded.x,y=excluded.y,heading=excluded.heading,action=excluded.action,seen=excluded.seen WHERE token=excluded.token AND (role<>excluded.role OR zone<>excluded.zone OR abs(x-excluded.x)>.005 OR abs(y-excluded.y)>.005 OR abs(heading-excluded.heading)>.005 OR action<>excluded.action OR seen<excluded.seen-4000)',room,player,token,b.role,b.zone,b.x,b.y,b.heading,action,now)])}catch(e){if(String(e).includes('UNIQUE'))return fail('Questo personaggio è già occupato. Scegline un altro.',409);throw e}
 let result='';
-if(b.solve){let task=b.solve.task,desk=DESKS[task];if(task!==b.role||b.zone!=='dive'||!desk||Math.hypot(b.x-desk[0],b.y-(desk[1]+1.8))>2)return fail('Avvicinati alla tua postazione.',403);result=norm(b.solve.answer)===ANSWERS[task]?'correct':'wrong';if(result==='correct')await st('INSERT OR IGNORE INTO diva_done VALUES(?,?,?)',room,task,now).run()}
-if(b.press){if(b.zone!=='carla'||Math.hypot(b.x-10,b.y-2.85)>2)return fail('Avvicinati al pulsantone.',403);let out=await st("INSERT OR IGNORE INTO diva_done(room,task,created) SELECT ?, 'button', ? WHERE (SELECT COUNT(*) FROM diva_done WHERE room=? AND task<>'button')=7 AND (SELECT COUNT(*) FROM diva_players WHERE room=? AND zone='carla' AND action='ready' AND seen>?)=7",room,now,room,room,now-45000).run();result=out.meta.changes?'pressed':'waiting'}
-let [p,d]=await db.batch([st('SELECT player_id,role,zone,x,y,heading,action FROM diva_players WHERE room=? AND seen>?',room,now-45000),st('SELECT task FROM diva_done WHERE room=?',room)]);return json({players:p.results,done:d.results,result})
+// The room controls ownership and proximity; no client-supplied answer or
+// object owner can bypass the shared delivery state.
+if(b.collect){
+ const o=OBJECT_BY_ROLE[b.role];if(!o||o.id!==b.collect||o.zone!==b.zone||Math.hypot(b.x-o.ax,b.y-o.az)>1.7)return fail('Avvicinati al tuo oggetto.',403);
+ await st('INSERT OR IGNORE INTO diva_done VALUES(?,?,?)',room,'obj:'+b.role,now).run();result='collected';
+}
+const atCarla=b.zone==='carla'&&Math.hypot(b.x-CARLA_POSITION.x,b.y-CARLA_POSITION.z)<1.9;
+if(b.deliver){
+ if(!atCarla)return fail('Avvicinati al pulsantone di Carla.',403);
+ const out=await st("INSERT OR IGNORE INTO diva_done(room,task,created) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM diva_done WHERE room=? AND task=?)",room,'delivery:'+b.role,now,room,'obj:'+b.role).run();
+ result=out.meta.changes?'delivered':'waiting';
+}
+if(b.press){
+ if(!atCarla)return fail('Avvicinati al pulsantone.',403);
+ const out=await st("INSERT OR IGNORE INTO diva_done(room,task,created) SELECT ?, 'salary:button', ? WHERE (SELECT COUNT(*) FROM diva_done WHERE room=? AND task LIKE 'delivery:%')=7 AND (SELECT COUNT(*) FROM diva_players WHERE room=? AND zone='carla' AND seen>?)=7",room,now,room,room,now-12000).run();
+ result=out.meta.changes?'pressed':'waiting';
+}
+if(b.second){
+ if(!atCarla)return fail('Avvicinati al piccolo pulsante.',403);
+ const out=await st("INSERT OR IGNORE INTO diva_done(room,task,created) SELECT ?,'salary:second',? WHERE EXISTS(SELECT 1 FROM diva_done WHERE room=? AND task='salary:button' AND created<=?)",room,now,room,now-6000).run();
+ result=out.meta.changes?'second':'waiting';
+}
+let [p,d]=await db.batch([st('SELECT player_id,role,zone,x,y,heading,action FROM diva_players WHERE room=? AND seen>?',room,now-45000),st('SELECT task,created FROM diva_done WHERE room=?',room)]);return json({players:p.results,done:d.results,result})
 }
 // Low-latency relay-only poll: one database round trip, with every update
 // and read scoped to the currently authenticated player and voice session.
@@ -61,3 +82,4 @@ let after=Number.isSafeInteger(b.after)&&b.after>=0?b.after:0;let rows=await st(
 return json({members,relay,signals:rows.results.map(m=>({...m,payload:JSON.parse(m.payload)}))})
 }
 export async function onRequest({request,env,params}){if(request.method!=='POST')return fail('Metodo non consentito.',405);if(request.headers.get('origin')&&request.headers.get('origin')!==new URL(request.url).origin)return fail('Origine non consentita.',403);if(!env.DIVA_DB)return fail('Multiplayer in attesa di collegare il database del gioco.',503);let b;try{let raw=await request.text();if(raw.length>150000)return fail('Richiesta troppo grande.',413);b=JSON.parse(raw)}catch{return fail('Richiesta non valida.')}if(!b||!validToken(b.player)||!validToken(b.token)||typeof b.room!=='string'||!/^[A-Z0-9]{6,12}$/.test(b.room))return fail('Codice stanza o sessione non validi.');try{let db=env.DIVA_DB;await setup(db);let path=new URL(request.url).pathname;return path.endsWith('/room')?await roomApi(db,b,Date.now()):path.endsWith('/voice')?await voiceApi(db,b,Date.now()):fail('Non trovato.',404)}catch(e){console.error('DIVA API:',e.message);return fail('Servizio temporaneamente non disponibile.',503)}}
+

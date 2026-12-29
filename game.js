@@ -1,6 +1,7 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
-import {officeLayout} from './office-layout.js?v=80';
+import {officeLayout} from './office-layout.js?v=96';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,GESTURES} from './mission-objects.js?v=96';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=42';
@@ -99,7 +100,7 @@ function plaque(parent,text,x,y,z,w,h,face=1,target=null,style='metal'){
  const g=new T.Group();g.position.set(x,y,z);g.rotation.y=face<0?Math.PI:0;parent.add(g);
  const dark=style==='metal',cv=document.createElement('canvas');cv.width=1024;cv.height=Math.round(1024*h/w);const ctx=cv.getContext('2d');
  const grad=ctx.createLinearGradient(0,0,0,cv.height);grad.addColorStop(0,dark?'#4b5051':'#f3efe6');grad.addColorStop(1,dark?'#252b2d':'#d8d1c4');ctx.fillStyle=grad;ctx.fillRect(0,0,cv.width,cv.height);
- ctx.fillStyle=dark?'#e8e4d8':'#30383a';const deskName=target?.type==='desk'||target?.id==='bossdesk';ctx.font=(deskName?'800 ':'700 ')+Math.round(cv.height*(deskName ? .80 : .52))+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,512,cv.height*.5,cv.width*(deskName ? .94 : .88));
+ ctx.fillStyle=dark?'#e8e4d8':'#30383a';const deskName=target?.type==='desk'||target?.type==='salary'||!!roles[target?.id]||target?.id==='bossdesk';ctx.font=(deskName?'800 ':'700 ')+Math.round(cv.height*(deskName ? .80 : .52))+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,512,cv.height*.5,cv.width*(deskName ? .94 : .88));
  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
  const backing=box(w+.016,h+.016,.025,dark?0x42484a:0xb6b0a5,0,0,0,g);
  const mat=new T.MeshStandardMaterial({map:tex,roughness:.65,emissive:0x626262,emissiveMap:tex,emissiveIntensity:.13,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
@@ -111,7 +112,11 @@ const X=x=>x-10,Z=z=>z-8.55;
 function bounds(){const [w,d,h]=ROOM_SIZES[zone];return {x:w/2,z:d/2,h,w,d}}
 let obs=[],targets=[],zone='dive',role='alice',mode='solo',room='',joined=true,connected=false,others=[],done={},pressed=false,ready=false,near=null,seated=null,target=null,path=[],busy=false;
 let playerId=sessionStorage.getItem('diva-player')||crypto.randomUUID(),token=sessionStorage.getItem('diva-token')||crypto.randomUUID();sessionStorage.setItem('diva-player',playerId);sessionStorage.setItem('diva-token',token);
-let saved;try{saved=JSON.parse(localStorage.getItem('diva3d-solo')||'{}')}catch{saved={}}let soloDone=saved.done||{},soloPressed=!!saved.pressed;done={...soloDone};pressed=soloPressed;
+let saved;try{saved=JSON.parse(localStorage.getItem('diva3d-objects-v1')||'{}')}catch{saved={}}
+let soloDone=saved.done||{},soloPicked=saved.picked||{},soloPressed=!!saved.pressed,soloSecond=!!saved.second;
+let picked={...soloPicked},second=soloSecond,sceneSeen=soloPressed,cinematic=null,missionBusy=false;
+const missionTest=new URLSearchParams(location.search).get('missiontest')==='1';
+done={...soloDone};pressed=soloPressed;
 const norm=v=>String(v??'').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 function obstacle(w,d,x,z){obs.push({w,d,x,z})}
 function prop(id,name,x,z,type,more={}){targets.push({id,name,x,z,type,...more})}
@@ -316,7 +321,7 @@ function windowShades(id){
  else if(['carla','boss','room4'].includes(id)){const w=b.w-1.44,n=Math.ceil(w/2.05),width=w/n;for(let j=0;j<n;j++)if(j%2===0)shade('back',10-w/2+(j+.5)*width,width-.14,.75+(j%3)*.17);}
 }
 function station(id,name,x,z,spot,type,extra={}){
- let q={id,name,x:X(x),z:Z(z),type,...extra};targets.push(q);
+ let q={id,name,x:X(x),z:Z(z),type,...extra};if(spot)q.hit={x:X(spot[0]),y:spot[1],z:Z(spot[2]),radius:.48};targets.push(q);
  // Objects are identified by their furniture and the proximity action.
 
  return q;
@@ -507,6 +512,7 @@ function activateRoom(to){
  shadowDirty=true;
  if(zone!=='room3'&&cityGroup)roomGroup.add(cityGroup);
  lightRoom(zone);r.shadowMap.needsUpdate=true;
+ if(zone==='boss'&&pressed&&sceneSeen&&!cinematic)animatePauDamage(makePauDamage(state),4.5);
  if(cityGroup)cityGroup.visible=zone!=='room3';
  for(const d of OFFICE_DOORS[zone])for(const v of doorVisuals.get(d.id)||[])v.pivot.rotation.y=v.side*doorAngle(d);
  $('zone').textContent=OFFICE_ZONES[zone];
@@ -730,16 +736,16 @@ function buildRoom(){
 let availableFurniture=new Set();
 function constructRoom(){
  ambientPeople=[];roomGroup=new T.Group();s.add(roomGroup);targets=[];doorVisuals=new Map();doorPortals=new Map();conferenceDoor=null;conferenceOpen=false;conferenceAngle=0;conferenceBlock=null;floor();
- const layout=officeLayout(zone,R,availableFurniture);roomGroup.userData.rugs=layout.rugSurfaces.map(q=>({...q,x:X(q.x),z:Z(q.z)}));obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);for(const placement of layout.models){let model=null;try{model=makeFurniture(placement);}catch(e){console.warn('Furniture fallback',placement.kind,e);}if(model)roomGroup.add(model);else makeOfficeMesh(placement.fallback);}makeOfficeMesh(layout.roof,false,false,true);makeOfficeMesh(layout.glass,true);if(layout.partition?.length)makeOfficeMesh(layout.partition,false,false,false,true);if(layout.partitionGlass?.length)makeOfficeMesh(layout.partitionGlass,true,false,false,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);wallDecor(zone);windowShades(zone);if(zone==='dive')for(const q of R)deskDisplays(q);if(zone!=='room3')cityExterior();
+ const layout=officeLayout(zone,R,availableFurniture);roomGroup.userData.rugs=layout.rugSurfaces.map(q=>({...q,x:X(q.x),z:Z(q.z)}));obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);for(const placement of layout.models){let model=null;try{model=makeFurniture(placement);}catch(e){console.warn('Furniture fallback',placement.kind,e);}if(model){model.userData.furnitureKind=placement.kind;roomGroup.add(model);}else makeOfficeMesh(placement.fallback);}makeOfficeMesh(layout.roof,false,false,true);makeOfficeMesh(layout.glass,true);if(layout.partition?.length)makeOfficeMesh(layout.partition,false,false,false,true);if(layout.partitionGlass?.length)makeOfficeMesh(layout.partitionGlass,true,false,false,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);wallDecor(zone);windowShades(zone);if(zone==='dive')for(const q of R)deskDisplays(q);if(zone!=='room3')cityExterior();
  for(const d of OFFICE_DOORS[zone])makeDoorVisual(d);
  if(zone==='hall'){mainEntrance();buildConferenceDoor()}if(zone==='room3'){mirror(10,2.02,4.89,3.28,1.32,0,'back');const lamp=box(3.21,.055,.10,0xfff1de,X(10),2.77,Z(4.96));lamp.userData.wall='back';}
  const seats=(id,name,x,z)=>station(id,name,x,z+.86,null,'seat',{sx:X(x),sz:Z(z),heading:0});
- const greenery=coords=>coords.forEach(([x,z],i)=>{obs.push({x:X(x),z:Z(z),w:.57,d:.57});station('plant-'+i,'Pianta',Math.max(1.1,Math.min(18.9,x)),Math.max(1.1,Math.min(15.8,z+.55)),null,'inspect',{message:'Una pianta rende l’ufficio più accogliente.'})});
+ const greenery=coords=>coords.forEach(([x,z],i)=>{obs.push({x:X(x),z:Z(z),w:.57,d:.57});station('plant-'+i,'Pianta',Math.max(1.1,Math.min(18.9,x)),Math.max(1.1,Math.min(15.8,z+.55)),null,'gesture',{gesture:'hug',message:'Un abbraccio alla pianta. Anche lei ne aveva bisogno.'})});
  if(zone==='dive'){
-  for(const q of R){const [x,z]=q.desk;const t=station(q.id,q.name,x,z+1.5,null,'desk');const mount=new T.Group();mount.position.set(X(x),1.88*.88,Z(z-.57*.96));roomGroup.add(mount);box(.99,.16,.09,0x666d70,0,-.045,0,mount);plaque(mount,q.name,0,.0,.054,.94,.18,1,t,'metal');plaque(mount,q.name,0,.0,-.054,.94,.18,-1,t,'metal');station('chair-'+q.id,'Sedia di '+q.name,x+.72,z+1.04,null,'seat',{sx:X(x),sz:Z(z+1.03),heading:Math.PI})}
+  for(const q of R){const [x,z]=q.desk;const t=station(q.id,q.name,x,z+1.5,null,'gesture',{gesture:'type',message:'Produttività improvvisa.'});const mount=new T.Group();mount.position.set(X(x),1.88*.88,Z(z-.57*.96));roomGroup.add(mount);box(.99,.16,.09,0x666d70,0,-.045,0,mount);plaque(mount,q.name,0,.0,.054,.94,.18,1,t,'metal');plaque(mount,q.name,0,.0,-.054,.94,.18,-1,t,'metal');station('chair-'+q.id,'Sedia di '+q.name,x+.72,z+1.04,null,'seat',{sx:X(x),sz:Z(z+1.03),heading:Math.PI})}
   station('coffee','Macchinetta del caffè',2.5,13.8,[1.83,1.95,13],'coffee');seats('sofa-left','Divano relax',6.1,14.4);seats('sofa-right','Divano relax',17,13.4);
   station('table','Tavolino relax',16.65,11.44,null,'inspect',{message:'Sul tavolino ci sono riviste e appunti della squadra.'});obs.push({x:X(16.7),z:Z(12.05),w:1.2,d:.6});
-  station('shelf-1','Archivio',2.4,3.15,null,'inspect',{message:'Cartelline e documenti dell’ufficio.'});station('shelf-2','Archivio',17.5,3.15,null,'inspect',{message:'L’archivio della DIVE ROOM.'});station('board','Bacheca DIVE',10,2.55,[10,3.25,.24],'inspect',{message:'Tutti i codici dovranno essere consegnati a Carla.'});
+  station('shelf-1','Archivio',2.4,3.15,null,'inspect',{message:'Cartelline e documenti dell’ufficio.'});station('shelf-2','Archivio',17.5,3.15,null,'inspect',{message:'L’archivio della DIVE ROOM.'});station('board','Bacheca DIVE',10,2.55,[10,3.25,.24],'inspect',{message:'Tutti gli oggetti dovranno essere consegnati a Carla.'});
   greenery([[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]]);
  }else if(zone==='hall'){
   greenery([[2.6,1.05],[18.9,1.1],[18.9,16.0]]);
@@ -755,9 +761,9 @@ function constructRoom(){
    ambientPerson('guest2',7.94,6.40,.54,'chat',true,2.1);
    ambientPerson('guest3',8.92,7.44,-2.14,'coffeechat',false,4.0);
   }else if(zone==='carla'||zone==='boss'){
-   const carla=zone==='carla',name=carla?'Carla':'Pau',q=station(carla?'carla':'bossdesk',carla?'Pulsantone di Carla':'Scrivania di Pau',10,8.20,null,carla?'desk':'inspect',{message:'La scrivania di Pau. La missione verrà decisa più avanti.'});
+   const carla=zone==='carla',name=carla?'Carla':'Pau',q=station(carla?'carla':'bossdesk',carla?'Pulsantone di Carla':'Scrivania di Pau',10,8.20,null,carla?'salary':'gesture',{gesture:'search',message:'La scrivania di Pau. Meglio non fare domande.'});
    const mount=new T.Group();mount.position.set(X(10.03),1.14*.88,Z(7+.70*.94));roomGroup.add(mount);box(.74,.13,.08,0x8e9b9b,0,-.05,0,mount);plaque(mount,name,0,0,.05,.70,.18,1,q);
-   addManager(carla?'carla':'pau',10,5.78);
+   roomGroup.userData.managerNpc=addManager(carla?'carla':'pau',10,5.78);
    station(zone+'-sofa1','Divano',8.05,10.25,null,'seat',{sx:X(6.43),sz:Z(10.25),heading:0});
    station(zone+'-files','Archivio',6.32,5.0,null,'inspect',{message:'Documenti e cartelline.'});
    station(zone+'-sideboard','Mobile porta documenti',13.6,8.85,null,'inspect',{message:carla?'Registri, raccoglitori e appunti per il lavoro di Carla.':'Agenda, raccoglitori e appunti di Pau.'});
@@ -768,8 +774,94 @@ function constructRoom(){
   }
  }
 
+ addOfficeInteractions();
+ addMissionProps();
  $('zone').textContent=OFFICE_ZONES[zone];
 }
+
+// One physical object can offer a funny in-place gesture or be collected by its owner.
+function objectTarget(id,name,hx,hy,hz,ax,az,gesture,message,radius=.32){
+ const q=station(id,name,ax,az,[hx,hy,hz],'gesture',{gesture,message});
+ q.hit.radius=radius;return q;
+}
+function addOfficeInteractions(){
+ const obj=objectTarget;
+ if(zone==='dive'){
+  for(const r of R){const [x,z]=r.desk;
+   // Targets are on the real devices; approach from the aisle in front.
+   obj('keyboard-'+r.id,'Tastiera',x,1.10,z+.28,x-.30,z+1.50,'type','Digita come se il mondo dipendesse da lei.',.43);
+   obj('mouse-'+r.id,'Mouse',x+.60,1.09,z+.30,x+.62,z+1.49,'mouse','Click. Click. CLICK.',.22);
+   obj('mug-'+r.id,'Tazza',x-1.04,1.18,z+.30,x-1.02,z+1.35,'coffee','Pausa caffè!',.22);
+   obj('papers-'+r.id,'Appunti',x+.93,1.10,z+.28,x+1.10,z+1.37,'read','Controllo importantissimo… forse.',.25);
+  }
+  obj('dive-table-mug','Tazza sul tavolino',16.98,.54,12.12,16.9,10.96,'coffee','Una pausa meritata.',.25);
+  obj('dive-table-book','Riviste',16.48,.46,12.05,15.72,11.38,'read','Legge con aria molto professionale.',.30);
+  for(const q of targets){if(q.id.startsWith('shelf-')){q.type='gesture';q.gesture='search';}}
+ }else if(zone==='hall'){
+  obj('hall-coat','Giacca',1.45,1.9,15.30,1.45,14.45,'groom','Sfilata aziendale.',.65);
+  obj('hall-umbrella','Ombrello',2.93,1.0,15.66,3.10,14.65,'dance','L’ombrello diventa un microfono.',.48);
+ }else if(zone==='room4'){
+  obj('relax-book','Riviste',9.87,.56,8.12,9.3,9.30,'read','Legge un articolo impegnatissimo.',.38);
+  obj('relax-mug','Tazza',10.35,.59,8.26,10.65,9.26,'coffee','Ancora un caffè.',.22);
+  obj('relax-archive','Armadio',6.35,1.1,10.85,7.75,10.85,'search','Cerca snack nascosti.',.55);
+  obj('relax-plant','Pianta',14.6,.7,12.05,13.8,11.5,'hug','Un abbraccio vegetale.',.55);
+ }else if(zone==='room3'){
+  obj('bath-sink','Lavabo',9.18,1.18,5.62,9.2,6.85,'wash','Lava le mani con grande entusiasmo.',.40);
+  obj('bath-mirror-action','Specchio',10.82,2.1,4.90,10.7,6.79,'groom','Prova una posa da copertina.',.68);
+  station('bath-toilet','Water',12.15,8.74,[12.82,.7,8.74],'seat',{sx:X(12.60),sz:Z(8.74),heading:-Math.PI/2});
+  obj('bath-bin','Cestino',7.04,.35,7.30,7.65,7.38,'paper','Tentativo di canestro.',.40);
+ }else if(zone==='carla'||zone==='boss'){
+  obj(zone+'-printer','Stampante',13.13,1.28,4.42,13.13,5.25,'kick','La stampante ha deciso di scioperare.',.50);
+  obj(zone+'-phone',zone==='boss'?'Telefono':'Calcolatrice',zone==='boss'?11.62:9.30,1.12,7.39,zone==='boss'?11.4:9.25,8.25,zone==='boss'?'phone':'type','Una pratica urgentissima.',.26);
+  obj(zone+'-notes','Agenda',11.13,1.10,6.85,12.1,7.75,'read','Controlla gli appunti.',.30);
+  obj(zone+'-waste','Cestino',12.14,.39,7.39,12.70,7.95,'paper','Canestro!',.32);
+  obj(zone+'-coffee','Tazza',6.80,.55,11.54,7.45,12.15,'coffee','Caffè anche qui.',.25);
+ }
+}
+function addMissionProps(){
+ for(const o of MISSION_OBJECTS.filter(q=>q.zone===zone)){
+  const q=station(o.id,o.name,o.ax,o.az,[o.x,o.y,o.z],'collect',{item:o});q.hit.radius=.38;
+  const g=new T.Group();g.position.set(X(o.x),o.y,Z(o.z));g.rotation.y=.12;roomGroup.add(g);
+  box(.31,.22,.25,o.color,0,0,0,g);box(.33,.045,.27,0xdedbc8,0,.118,0,g);
+  box(.035,.035,.15,0x45484b,0,.153,0,g);const tag=box(.08,.075,.011,0xf5ebd8,.06,0,.132,g);tag.castShadow=false;
+  q.visual=g;g.visible=!picked[o.role]&&!done[o.role];
+ }
+ if(zone==='carla'){
+  const desk=targets.find(q=>q.id==='carla');
+  // Existing large red button remains on the original desk. Add a physical
+  // front-facing label and a separate, concealed compact button.
+  const g=new T.Group();g.position.set(X(10.43),1.038,Z(7.85));roomGroup.add(g);
+  plaque(g,'STIPENDI',0,0,0,.84,.21,1,desk,'paper');
+  desk.hit={x:X(10.43),y:1.2,z:Z(7.38),radius:.48};
+  const cap=ball(X(10.431),1.214,Z(7.376),1,0xe7353e,roomGroup,[.30,.158,.32]);cap.userData.salaryCap=true;roomGroup.userData.salaryCap=cap;
+  const small=new T.Group();small.position.set(X(11.25),1.035,Z(7.68));roomGroup.add(small);
+  box(.26,.12,.24,0x383c40,0,0,0,small);cyl(.085,.075,0x27a272,0,.09,0,small);
+  const qt=station('salary-second','Pulsantino di Carla',11.12,8.20,[11.25,1.12,7.68],'second');
+  qt.visual=small;qt.hit.radius=.24;small.visible=pressed&&sceneSeen;
+  // Delivered objects are shown on the desk as small colored weights.
+  roomGroup.userData.weights=MISSION_OBJECTS.map((o,i)=>{
+   const m=box(.16,.10,.15,o.color,X(10.05)+(i%4)*.17,1.46+Math.floor(i/4)*.105,Z(7.37));m.visible=!!done[o.role];return {role:o.role,m};
+  });
+ }
+}
+function isActiveTarget(q){
+ if(q.type==='collect')return !picked[q.item.role]&&!done[q.item.role];
+ if(q.type==='second')return pressed&&!second;
+ if(q.type==='salary')return !pressed;
+ return true;
+}
+function updateMissionVisuals(){
+ if(!pressed&&pauDamage)resetPauDamage();
+ if(pressed&&sceneSeen&&!cinematic&&roomCache.has('boss')&&!pauDamage)animatePauDamage(makePauDamage(roomCache.get('boss')),4.5);
+ for(const state of roomCache.values()){
+  for(const q of state.targets)if(q.visual){
+   const visible=q.type==='second'?pressed&&sceneSeen&&!cinematic:!picked[q.item.role]&&!done[q.item.role];
+   if(q.visual.visible!==visible){q.visual.visible=visible;shadowDirty=true;}
+  }
+  for(const {role:rid,m} of state.group.userData.weights||[]){if(m.visible!==!!done[rid]){m.visible=!!done[rid];shadowDirty=true;}}
+ }
+}
+
 const looks={guest1:{hair:0x49332b,skin:0xe6b28f,shirt:0xc68991,pants:0x4d565a,bob:true},guest2:{hair:0xc49b67,skin:0xf0c6a9,shirt:0x86a297,pants:0x3e4c59,long:true},guest3:{hair:0x292326,skin:0xb98466,shirt:0xb8a5c5,pants:0x43434d,curly:true},guest4:{hair:0x855a3f,skin:0xe2af8c,shirt:0xb5b8d1,pants:0x65727c,bangs:true,bob:true},guest5:{hair:0x362b26,skin:0xd19c7e,shirt:0xe1b999,pants:0x47535d,long:true},pau:{hair:0x9b7351,skin:0xe9b99a,shirt:0x889fa1,pants:0x3c4650,bob:true},carla:{hair:0x422c24,skin:0xe2ad8d,shirt:0x9a627c,pants:0x333139,bob:true},alice:{hair:0x493125,skin:0xe6b18f,shirt:0x342c3c,pants:0x26262d,long:true,glasses:true},sofia:{hair:0x211a20,skin:0xdfa77f,shirt:0x9a6b45,pants:0x342b32,bangs:true},annalisa:{hair:0xa7432d,skin:0xedbc9c,shirt:0xa12e49,pants:0x6782a8,curly:true,glasses:true},michela:{hair:0xe3b976,skin:0xf3c7a6,shirt:0xb977b8,pants:0x7a8255,long:true,skirt:true},elisabetta:{hair:0x4b2a23,skin:0xddb48e,shirt:0x8c344a,pants:0x514c4c,long:true},federica:{hair:0xd8ba87,skin:0xedbf9f,shirt:0xcc92ad,pants:0x738cae,bob:true,glasses:true},lou:{hair:0x634032,skin:0xdcb18c,shirt:0x983c48,pants:0x535052,bob:true}};
 // A real flat outsole gives the shoe a continuous contact patch instead of
 // the single tangent point of the old oval shoe.
@@ -911,7 +1003,7 @@ function makeDivaActor(id){
  divaBatch(face);divaBatch(body);a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a;
 }
 
-function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(globalThis.location?.protocol?.startsWith('http')){if(id==='alice')import('./alice-avatar.js?v=94').then(m=>m.attachAlice(T,actor)).catch(e=>console.warn('Alice avatar: fallback',e));else import('./crew-avatar.js?v=94').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(globalThis.location?.protocol?.startsWith('http')){if(id==='alice')import('./alice-avatar.js?v=96').then(m=>m.attachAlice(T,actor)).catch(e=>console.warn('Alice avatar: fallback',e));else import('./crew-avatar.js?v=96').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
@@ -1051,6 +1143,24 @@ function poseSeated(actor,seatHeight){
  }actorGroundShadow(actor);
 }
 function seatProfile(q){const sofa=!!q&&/divano/i.test(q.name);return {height:.59,front:sofa?.50:.35,sofa};}
+const heldPosition=new T.Vector3();
+function updateHeldProp(actor,action,moving){
+ const d=actor.userData,kind=!moving&&['coffee','phone','read','paper'].includes(action)?action:null;
+ if(d.heldProp&&d.heldPropKind!==kind){d.heldProp.visible=false;}
+ if(!kind)return;
+ if(!d.heldProps)d.heldProps={};
+ let g=d.heldProps[kind];
+ if(!g){
+  g=new T.Group();g.userData.interactionProp=true;actor.add(g);d.heldProps[kind]=g;
+  if(kind==='coffee'){cyl(.075,.16,0xe8e0d1,0,.065,0,g);cyl(.059,.013,0x684632,0,.151,0,g);const handle=new T.Mesh(new T.TorusGeometry(.045,.012,6,12),material(0xe8e0d1));handle.position.set(.085,.075,0);g.add(handle);}
+  else if(kind==='phone')box(.075,.16,.025,0x2d353b,0,.055,0,g);
+  else if(kind==='read'){box(.25,.023,.20,0xba9ca9,0,0,.015,g);box(.23,.017,.19,0xf5eddf,0,.019,.015,g);}
+  else ball(0,0,0,.057,0xf1eddf,g,[1,.85,1.1]);
+ }
+ const hand=d.aliceModel?.hand||d.limbs?.find(l=>l.side===1)?.elbow||d.limbs?.find(l=>l.side===1)?.arm;
+ if(hand){hand.getWorldPosition(heldPosition);actor.worldToLocal(heldPosition);g.position.copy(heldPosition);if(!d.aliceModel)g.position.y-=.20;g.position.z+=.045;g.visible=true;}
+ d.heldProp=g;d.heldPropKind=kind;
+}
 function animateActor(actor,moving,dt,action=''){
  const d=actor.userData;
  if(d.lastRenderedModel!==d.aliceModel){d.lastRenderedModel=d.aliceModel;shadowDirty=true;}
@@ -1062,13 +1172,25 @@ function animateActor(actor,moving,dt,action=''){
  dt=Math.min(.18,d.poseElapsed);d.poseElapsed=0;d.previousPoseAction=action;d.previousMoving=moving;
  let seat=null;if(action==='sit'){if(actor===a&&seated?.seat)seat=seated.seat;else if(d.cachedSeatZone===zone&&d.cachedSeat)seat=d.cachedSeat;else{let best=Infinity;for(const q of targets)if(q.type==='seat'){const dist=Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z);if(dist<best){best=dist;seat=q}}d.cachedSeat=seat;d.cachedSeatZone=zone;}}else d.cachedSeat=null;
 
- if(d.aliceModel){const profile=seat?seatProfile(seat):undefined;d.aliceModel.update(moving,dt,action,groundAt(actor.position.x,actor.position.z),profile?.height??.59,groundAt,profile);for(const l of d.limbs){const f=d.aliceModel.contacts.find(f=>f.side===l.side);if(f)footContact(actor,l,f.forward,f.ground??footGround(actor,l.side,f.forward+.06),f.lift,f.x);}actorGroundShadow(actor);return;}const k=1-Math.exp(-dt*12);d.stride=T.MathUtils.lerp(d.stride,moving&&action!=='sit'?1:0,k);
+ if(d.aliceModel){const profile=seat?seatProfile(seat):undefined;d.aliceModel.update(moving,dt,action,groundAt(actor.position.x,actor.position.z),profile?.height??.59,groundAt,profile);for(const l of d.limbs){const f=d.aliceModel.contacts.find(f=>f.side===l.side);if(f)footContact(actor,l,f.forward,f.ground??footGround(actor,l.side,f.forward+.06),f.lift,f.x);}actorGroundShadow(actor);updateHeldProp(actor,action,moving);return;}const k=1-Math.exp(-dt*12);d.stride=T.MathUtils.lerp(d.stride,moving&&action!=='sit'?1:0,k);
  if(moving)d.phase+=dt*11.5;else if(d.stride<.015)d.stride=0;
  for(const l of d.limbs){l.foot.scale.y=1;const swing=-l.side*Math.cos(d.phase)*.24*d.stride;l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,action==='coffee'&&l.side===1?-1.25:-.025+swing,k);l.arm.rotation.z=T.MathUtils.lerp(l.arm.rotation.z,l.side*.055,k);if(l.elbow)l.elbow.rotation.x=T.MathUtils.lerp(l.elbow.rotation.x,-.12-.10*d.stride*(.5+.5*Math.cos(d.phase+l.side*.2)),k)}
  if(action==='sit'){
   const seat=targets.find(q=>q.type==='seat'&&Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z)<.22);
   poseSeated(actor,.59);
  }else groundActor(actor,d.stride);
+ if(!moving&&GESTURES.includes(action)&&action!=='coffee'){
+  d.gestureT=(d.gestureT||0)+dt;const t=d.gestureT;
+  for(const l of d.limbs){let pitch=-.66,bend=-.65;
+   if(action==='type'||action==='wash'){pitch=-.78+.12*Math.sin(t*18+l.side);bend=-.52+.16*Math.cos(t*18);}
+   if(action==='phone'){pitch=l.side===1?-.7:-.27;bend=l.side===1?-1.5:-.45;}
+   if(action==='dance'){pitch=-.9+.65*l.side*Math.sin(t*7);bend=-.8;}
+   if(action==='groom'){pitch=l.side===1?-1.25+.3*Math.sin(t*4):-.3;bend=-1.05;}
+   if(action==='paper'||action==='kick'){pitch=-.65+l.side*Math.sin(t*5)*.54;}
+   l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,pitch,k);if(l.elbow)l.elbow.rotation.x=T.MathUtils.lerp(l.elbow.rotation.x,bend,k);
+  }
+ }else d.gestureT=0;
+ updateHeldProp(actor,action,moving);
 }
 
 function valid(x,z,planning=false){const b=bounds(),inside=Math.abs(x)<b.x-.45&&Math.abs(z)<b.z-.50;return (inside||!!passAt(x,z))&&!obs.some(o=>!(planning&&o===conferenceBlock)&&Math.abs(x-o.x)<o.w/2+.24&&Math.abs(z-o.z)<o.d/2+.24)}
@@ -1091,8 +1213,8 @@ function crossDoor(d){
 }
 function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
 function go(q){
- if(!q||pendingDoor)return;if(seated){stand();if(seatTransfer)seatTransfer.after=q;return;}if(seatTransfer){seatTransfer.after=q;return;}
- ready=false;path=[];target=null;stuckRoute=0;if(distance(q)<1.15&&q.type!=='walk'){use(q);return}
+ if(!q||pendingDoor||cinematic||!isActiveTarget(q))return;if(seated){stand();if(seatTransfer)seatTransfer.after=q;return;}if(seatTransfer){seatTransfer.after=q;return;}
+ ready=false;action='';path=[];target=null;stuckRoute=0;if(distance(q)<1.15&&q.type!=='walk'){use(q);return}
  const direct=(u,v)=>{const n=Math.max(1,Math.ceil(Math.hypot(v.x-u.x,v.z-u.z)/.12));for(let i=1;i<=n;i++){const f=i/n;if(!valid(u.x+(v.x-u.x)*f,u.z+(v.z-u.z)*f,true))return false}return true};
  if(direct(a.position,q)){path=[{x:q.x,z:q.z}];target=q;return;}
  const step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5});
@@ -1121,27 +1243,190 @@ function advanceSeatTransfer(dt){
  if(m.u===1){const next=m.after;seatTransfer=null;if(next)go(next);}
 }
 function stand(){if(!seated)return;const old=seated;seated=null;action='';beginSeatTransfer(old.x,old.z,a.rotation.y,.66,'stand');endPortraitView()}
-let action='',actionUntil=0;function use(q){if(!q||pendingDoor||seatTransfer&&seatTransfer.kind==='stand')return;if(q.type==='door'||q.type==='conference')return;else if(q.type==='desk')mission(q.id);else if(q.type==='seat'){if(seatTransfer)return;path=[];target=null;seated={x:q.x,z:q.z,seat:q};beginSeatTransfer(q.sx,q.sz,q.heading??Math.PI,.78,'sit');action='sit';beginPortraitView(/divano/i.test(q.name)?'sofa':'seat');toast('Ti sei seduta. Muoviti per alzarti.')}else if(q.type==='coffee'){action='coffee';actionUntil=performance.now()+4300;beginPortraitView('coffee');toast('☕ Hai preso un caffè!')}else toast(q.message||q.name)}
+let action='',actionUntil=0;
+function playGesture(name,message,duration=3200){
+ if(seated)return;path=[];target=null;ready=false;action=name;actionUntil=performance.now()+duration;
+ if(message)toast(message);shadowDirty=true;
+}
+function use(q){
+ if(!q||cinematic||pendingDoor||!isActiveTarget(q)||seatTransfer&&seatTransfer.kind==='stand')return;
+ if(q.type==='door'||q.type==='conference')return;
+ if(q.type==='collect'){collectObject(q.item);return;}
+ if(q.type==='salary'){carla();return;}
+ if(q.type==='second'){pressSecond();return;}
+ if(q.type==='seat'){if(seatTransfer)return;path=[];target=null;seated={x:q.x,z:q.z,seat:q};beginSeatTransfer(q.sx,q.sz,q.heading??Math.PI,.78,'sit');action='sit';toast('Ti sei seduta. Muoviti per alzarti.');return;}
+ if(q.type==='coffee'){playGesture('coffee','Pausa caffè!',3500);return;}
+ if(q.type==='gesture'){playGesture(q.gesture,q.message);return;}
+ toast(q.message||q.name);
+}
+
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
 let modal=false;function show(html,wide=false){modal=true;keys={};keyYaw=null;resetJoy();$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
-function persist(){if(mode==='solo'){soloDone=done;soloPressed=pressed;localStorage.setItem('diva3d-solo',JSON.stringify({done,pressed}))}}
+function persist(){if(mode==='solo'){soloDone={...done};soloPicked={...picked};soloPressed=pressed;soloSecond=second;localStorage.setItem('diva3d-objects-v1',JSON.stringify({done:soloDone,picked:soloPicked,pressed,second}));}}
 function count(){return R.filter(q=>done[q.id]).length}
 const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,joined,online:mode==='online'&&joined}),notify:toast});
 let listen=true;$('listen').onclick=()=>{listen=!listen;$('listen').textContent=listen?'Disattiva ascolto':'Riattiva ascolto';voice.setListening(listen);document.querySelectorAll('audio').forEach(el=>el.muted=!listen)};
 let hudSignature='';
-function renderUI(){const signature=JSON.stringify([mode,room,joined,connected,role,pressed,R.map(q=>!!done[q.id]),others.map(o=>o.role).sort()]);if(signature===hudSignature)return;hudSignature=signature;voice.refresh();$('listen').hidden=!voice.active;$('progress').style.width=count()/7*100+'%';$('mini-progress').textContent=count()+'/7';$('objective').textContent=pressed?'Bonifico eseguito!':count()===7?'Il pulsante è quasi pronto':'Sistema bloccato';$('mission').textContent=pressed?'Missione completata.':count()===7?'Riunitevi nella sala di Carla.':'Trova la tua postazione e recupera il codice.';$('connection').textContent=(mode==='online'?(connected?'Online · ':'Connessione… · ')+room:'Prova individuale · LIBERA')+' · '+count()+'/7';let online=new Set([role,...others.map(o=>o.role)]);$('team').innerHTML=R.map(q=>'<span class="'+(done[q.id]?'done':online.has(q.id)?'online':'')+'">'+q.name+(q.id===role?' (tu)':'')+'</span>').join('');$('inventory').innerHTML=R.map(q=>'<span title="'+q.name+'" class="token '+(done[q.id]?'done':'')+'">'+q.icon+'</span>').join('')}
+function renderUI(){
+ const signature=JSON.stringify([mode,room,joined,connected,role,pressed,second,R.map(q=>[!!picked[q.id],!!done[q.id]]),others.map(o=>o.role).sort()]);
+ if(signature===hudSignature)return;hudSignature=signature;voice.refresh();updateMissionVisuals();$('listen').hidden=!voice.active;
+ $('progress').style.width=count()/7*100+'%';$('mini-progress').textContent=count()+'/7';
+ $('objective').textContent=second?'Riunitevi':pressed?'Carla: un piccolo errore':count()===7?'Il pulsante è pronto':'Operazione stipendi';
+ $('mission').textContent=second?'Raggiungete la sala convegni.':pressed?'Torna da Carla.':picked[role]&&!done[role]?'Porta il tuo oggetto a Carla.':count()===7?'Riunitevi da Carla.':'Trova il tuo oggetto in ufficio.';
+ $('connection').textContent=(mode==='online'?(connected?'Online · ':'Connessione… · ')+room:'Prova individuale · LIBERA')+' · '+count()+'/7';
+ const online=new Set([role,...others.map(o=>o.role)]);
+ $('team').innerHTML=R.map(q=>'<span class="'+(done[q.id]?'done':online.has(q.id)?'online':'')+'">'+q.name+(q.id===role?' (tu)':'')+'</span>').join('');
+ $('inventory').innerHTML=R.map(q=>'<span title="'+q.name+'" class="token '+(done[q.id]||picked[q.id]?'done':'')+'">'+(done[q.id]?'✓':picked[q.id]?'◆':'?')+'</span>').join('');
+}
 async function api(extra={}){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
  try{const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({room,player:playerId,token,role,zone,x:a.position.x+10,y:a.position.z+8.55,heading:a.rotation.y,action:ready?'ready':action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}finally{clearTimeout(timeout)}
 }
-async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;if(busy){if(!force)return;while(busy)await new Promise(r=>setTimeout(r,60))}busy=true;const syncingRoom=room,syncingRole=role;try{let data=await api(extra);if(syncingRoom!==room||syncingRole!==role||mode!=='online')return;connected=true;const received=performance.now();others=data.players.filter(o=>o.player_id!==playerId).map(o=>{const old=others.find(p=>p.player_id===o.player_id);return {...o,received,travelMs:old&&old.zone===o.zone?Math.max(350,Math.min(1300,received-(old.received??received-800))):0}});done=Object.fromEntries(data.done.filter(q=>q.task!=='button').map(q=>[q.task,true]));let was=pressed;pressed=data.done.some(q=>q.task==='button');renderUI();if(pressed&&!was&&joined)final();return data}catch(e){connected=false;renderUI();if(force)throw e}finally{busy=false}}
+async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;if(busy){if(!force)return;while(busy)await new Promise(r=>setTimeout(r,60))}busy=true;const syncingRoom=room,syncingRole=role;try{let data=await api(extra);if(syncingRoom!==room||syncingRole!==role||mode!=='online')return;connected=true;const received=performance.now();others=data.players.filter(o=>o.player_id!==playerId).map(o=>{const old=others.find(p=>p.player_id===o.player_id);return {...o,received,travelMs:old&&old.zone===o.zone?Math.max(350,Math.min(1300,received-(old.received??received-800))):0}});picked=Object.fromEntries(data.done.filter(q=>q.task.startsWith('obj:')).map(q=>[q.task.slice(4),true]));done=Object.fromEntries(data.done.filter(q=>q.task.startsWith('delivery:')).map(q=>[q.task.slice(9),true]));
+ const was=pressed,wasSecond=second;pressed=data.done.some(q=>q.task==='salary:button');second=data.done.some(q=>q.task==='salary:second');
+ renderUI();if(pressed&&!was&&joined&&!sceneSeen)startPauScene();if(second&&!wasSecond&&joined)toast('Carla: «Venite ragazze, tutte di qua.»');return data}catch(e){connected=false;renderUI();if(force)throw e}finally{busy=false}}
 async function leave(){voice.stop();const wasOnline=mode==='online'&&joined;joined=false;if(wasOnline){while(busy)await new Promise(r=>setTimeout(r,60));try{await api({leave:true})}catch{}}others=[];connected=false}
-function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'"><img src="./avatars/'+q.id+'.webp" alt="" width="44" height="44"></span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. Ogni personaggio dispone del proprio avatar 3D.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};pressed=soloPressed;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);await sync({join:true},true);joined=true;close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};pressed=soloPressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
-function mission(id){if(id==='carla'){carla();return}let q=roles[id],isDone=done[id],can=mode==='solo'||role===id;show('<div class="eyebrow">Postazione di '+q.name+'</div><h2>'+q.tag+'</h2><p>'+(isDone?'✓ Codice già recuperato dalla squadra.':!can?'Solo '+q.name+' può sbloccare il suo terminale. Aiutala a risolvere la prova!':q.q)+'</p>'+(!isDone&&can?(q.options?q.options.map(o=>'<button class="choice" data-answer="'+o+'">'+o+'</button>').join(''):'<label>Soluzione<input id="answer" autocomplete="off"></label><button id="submit" class="red">Verifica</button>')+'<div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);async function check(answer){let correct=false;if(mode==='solo'){correct=norm(answer)===q.answer;if(correct){done[id]=true;persist();renderUI()}}else{try{let data=await sync({solve:{task:id,answer}},true);correct=data.result==='correct'}catch(e){if($('feedback'))$('feedback').textContent=e.message;return}}if(correct){toast('✓ Codice di '+q.name+' recuperato!');mission(id)}else if($('feedback'))$('feedback').textContent='Non è quello giusto. Riprova con la squadra.'}document.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>check(b.dataset.answer));on('submit',()=>check($('answer').value));$('answer')?.addEventListener('keydown',e=>{if(e.key==='Enter')check(e.target.value)})}
-function carla(){if(pressed){final();return}let n=count();show('<div class="eyebrow">Ufficio di Carla</div><h2>'+(n===7?'Carla: ci siamo quasi!':'Carla: ragazze, aiutatemi!')+'</h2><p>«Il famoso pulsante non vuole saperne di funzionare. Mi servono i sette codici!»</p><p><b>'+n+' / 7 codici recuperati</b></p>'+(mode==='online'?'<p>Presenti nella sala di Carla: '+(others.filter(o=>o.zone==='carla').length+1)+' / 7</p>':'<p>Prova individuale: puoi completare tutte le postazioni.</p>')+(n===7?'<p>'+(mode==='online'?'Tutte devono essere nella sala e premere “Sono pronta”.':'Il sistema ora è pronto per il test del pulsante.')+'</p><div class="buttons">'+(mode==='online'?'<button class="gold" id="ready">Sono pronta</button>':'')+'<button class="red" id="press">Premi il pulsantone</button></div><div class="feedback" id="feedback"></div>':'')+'<div class="buttons"><button id="close">Torna in ufficio</button></div>');on('close',close);on('ready',async()=>{ready=true;try{await sync({},true);$('feedback').textContent='Pronta! Aspetta le altre.'}catch(e){$('feedback').textContent=e.message}});on('press',async()=>{if(mode==='solo'){pressed=true;persist();renderUI();final()}else{try{let d=await sync({press:true},true);if(d.result==='pressed')final();else if($('feedback'))$('feedback').textContent='Non ancora: servono tutte e sette, nella sala, pronte.'}catch(e){if($('feedback'))$('feedback').textContent=e.message}}})}
-function final(){show('<div class="eyebrow">Sistema stipendi · Operazione completata</div><h2>Bonifico eseguito!</h2><div class="screen" id="screen"><div><h2>🎉 Missione riuscita!</h2><p>La DIVA Crew ha salvato lo stipendio.</p><p>Il finale resta da definire con Sofia.</p></div></div><div class="buttons"><button class="red" id="reveal">Scopri</button><button id="close">Torna in ufficio</button></div>');on('reveal',()=>{$('screen').classList.add('open');$('reveal').disabled=true});on('close',close)}
-$('lobby').onclick=lobby;$('tasks').onclick=()=>{show('<div class="eyebrow">Diario della missione</div><h2>Postazioni della squadra</h2>'+R.map(q=>'<button class="choice" data-go="'+q.id+'">'+q.icon+' '+q.name+' · '+(done[q.id]?'Codice recuperato':'Codice da recuperare')+'</button>').join('')+'<button class="choice" data-go="carla">🔴 Ufficio di Carla</button><div class="buttons"><button id="close">Chiudi</button></div>');on('close',close);document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{close();let id=b.dataset.go,dest=id==='carla'?'carla':'dive';let q=targets.find(q=>q.id===id)||targets.find(q=>q.type==='door'&&q.d.to===(zone==='hall'?dest:'hall'));if(q)go(q)})};
-$('help').onclick=()=>{show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura; sedendoti si attiva una vista frontale. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Alle postazioni premi E o Interagisci. Tocca Missioni per raggiungere la prossima postazione.</p><p>Online ogni personaggio recupera il proprio codice. Per il pulsantone servono tutti e sette i codici e tutte le DIVE pronte nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
+function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'"><img src="./avatars/'+q.id+'.webp" alt="" width="44" height="44"></span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. Ogni personaggio dispone del proprio avatar 3D.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;sceneSeen=pressed;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;done={};picked={};pressed=false;second=false;sceneSeen=false;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);await sync({join:true},true);sceneSeen=pressed;joined=true;hudSignature='';close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;sceneSeen=pressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
+
+// The PAU gag uses one existing room and one bounded set of lightweight
+// particles. It never relocates the player or alters network coordinates.
+let pauDamage=null;
+function resetPauDamage(){
+ if(!pauDamage)return;
+ for(const f of pauDamage.furniture){f.o.position.copy(f.pos);f.o.rotation.copy(f.rot);}
+ for(const o of pauDamage.group.children)o.visible=false;
+ for(const o of pauDamage.smoke)o.material.dispose();pauDamage.flash.material.dispose();pauDamage.group.removeFromParent();pauDamage=null;shadowDirty=true;
+}
+function makePauDamage(state){
+ if(pauDamage)return pauDamage;
+ const group=new T.Group();state.group.add(group);
+ const pieces=[],furniture=[];
+ for(const o of state.group.children.filter(o=>['chair','coffee-table','couch','plant'].includes(o.userData.furnitureKind)).slice(0,7)){
+  furniture.push({o,pos:o.position.clone(),rot:o.rotation.clone()});
+ }
+ // Flying paperwork, debris and a fallen sign (a stylized cartoon effect).
+ for(let i=0;i<32;i++){
+  const paper=i<22,o=box(paper?.26:.27,paper?.015:.15,paper?.38:.23,paper?0xf5eddb:[0x65706b,0x92755b,0xc0b29f][i%3],.0,1.3,-1.45,group);
+  const a=i*2.399963,reach=1.2+(i%7)*.34,up=.4+(i%5)*.24;
+  pieces.push({o,a,reach,up,finalX:Math.sin(a)*reach,finalZ:-1.45+Math.cos(a)*reach});
+ }
+ const smoke=[];
+ for(let i=0;i<10;i++){
+  const m=new T.Mesh(sphere,new T.MeshBasicMaterial({color:i%2?0x777b78:0x9b9b97,transparent:true,opacity:.0,depthWrite:false}));m.scale.setScalar(.3);m.position.set(0,1.2,-1.45);group.add(m);smoke.push(m);
+ }
+ const flash=new T.Mesh(sphere,new T.MeshBasicMaterial({color:0xffc777,transparent:true,opacity:0,depthWrite:false}));flash.position.set(0,1.1,-1.45);group.add(flash);
+ const sign=new T.Group();group.add(sign);sign.position.set(.9,.13,1.42);sign.rotation.x=-Math.PI*.48;plaque(sign,'PAU',0,0,0,.92,.28,1);
+ group.visible=false;
+ pauDamage={group,pieces,smoke,flash,sign,furniture};return pauDamage;
+}
+function animatePauDamage(d,t){
+ // Room retains the visual mess after the gag, but its original walkable
+ // collision map is untouched and the small debris is not a new obstacle.
+ d.group.visible=t>=0;
+ if(t<0)return;
+ const u=Math.min(1,t/1.65),out=1-Math.pow(1-u,2),fall=Math.sin(u*Math.PI);
+ for(const q of d.pieces){q.o.position.set(q.finalX*out,.075+q.up*fall+(1-out)*1.3,-1.45+(q.finalZ+1.45)*out);q.o.rotation.set(q.a+u*5,q.a*.7+u*4,u*6+q.a);}
+ for(let i=0;i<d.smoke.length;i++){
+  const o=d.smoke[i],phase=i*2.39996;const size=.3+Math.min(t,2.4)*.43+(i%3)*.10;
+  o.position.set(Math.sin(phase)*size*.9,.8+Math.min(t,3)*.45+(i%4)*.23,-1.45+Math.cos(phase)*size*.8);
+  o.scale.set(size,size*.85,size);o.material.opacity=Math.max(.065,.30*Math.exp(-t*.55));o.visible=t<4.2||i<3;
+ }
+ d.flash.visible=t<.43;d.flash.material.opacity=Math.max(0,.63*(1-t/.43));d.flash.scale.setScalar(.25+Math.min(t,.43)*5);
+ d.sign.visible=t>.8;
+ for(let i=0;i<d.furniture.length;i++){const f=d.furniture[i];f.o.rotation.z=f.rot.z+out*(i%2?.6:-.46);f.o.position.x=f.pos.x+out*(i%2?.27:-.30);f.o.position.z=f.pos.z+out*.24;}
+}
+function startPauScene(){
+ if(cinematic||sceneSeen)return;
+ sceneSeen=true;close();resetJoy();keys={};keyYaw=null;path=[];target=null;action='';ready=false;
+ const old=roomGroup,state=ensureRoom('boss'),damage=makePauDamage(state);
+ // Store the actual camera and room. Only the shot changes, not the player.
+ const oldCamera={pos:c.position.clone(),quat:c.quaternion.clone(),zoom:c.zoom};
+ const active=[a,...remote.values()],portalState=[];
+ for(const p of visiblePortals){if(p.preview){portalState.push([p.preview,p.preview.visible]);p.preview.visible=false;}if(p.returns){portalState.push([p.returns,p.returns.visible]);p.returns.visible=false;}}
+ 
+ // Keep the ceiling/wall cutaway independent of the player's normal camera.
+ const cut=[];state.group.traverse(o=>{if(o.userData.roof||o.userData.wall==='front'){cut.push([o,o.visible]);o.visible=false;}});
+ cinematic={start:performance.now(),old,state,damage,oldCamera,active,portalState,cut,changed:false};
+ $('near').hidden=true;$('toast').classList.remove('show');
+ // The effect is a stylized office gag; all characters are unharmed.
+ animatePauDamage(damage,-1);
+ toast('Carla: «Finalmente! Siete pronte?»');
+}
+function renderPauScene(now){
+ const shot=cinematic;if(!shot)return;
+ const t=(now-shot.start)/1000,boom=t-2.0;
+ if(t<1.20){
+  const cap=shot.old.userData.salaryCap,npc=shot.old.userData.managerNpc;
+  if(cap)cap.position.y=1.214-.085*T.MathUtils.smoothstep(t,.25,.7);
+  if(npc)for(const l of npc.userData.limbs){l.arm.rotation.x=l.side===1?-1.35:-.90;}
+  r.shadowMap.needsUpdate=true;r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;return;
+ }
+ if(!shot.changed){
+  shot.changed=true;for(const actor of shot.active)actor.visible=false;shot.old.visible=false;shot.state.group.visible=true;if(shot.state.group.parent!==s)s.add(shot.state.group);
+  $('zone').textContent='UFFICIO PAU';c.zoom=1;c.updateProjectionMatrix();c.position.set(0,3.8,4.35);c.lookAt(0,1.1,-1.5);c.updateMatrixWorld(true);
+ }
+ if(boom>=0){animatePauDamage(shot.damage,boom);if(!shot.boom){shot.boom=true;toast('BOOM!');}
+  const shake=Math.max(0,1-boom/1.1)*.14;c.position.set(Math.sin(boom*32)*shake,3.8+Math.cos(boom*26)*shake,4.35);c.lookAt(0,1.1,-1.5);
+ }
+ r.shadowMap.needsUpdate=!!shot.boom&&boom<1.6;r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;
+ if(t<6.3)return;
+ animatePauDamage(shot.damage,4.5);
+ for(const [o,v] of shot.cut)o.visible=v;
+ for(const [o,v] of shot.portalState)o.visible=v;
+ shot.state.group.visible=false;s.remove(shot.state.group);shot.old.visible=true;
+ for(const actor of shot.active)actor.visible=true;
+ c.position.copy(shot.oldCamera.pos);c.quaternion.copy(shot.oldCamera.quat);c.zoom=shot.oldCamera.zoom;c.updateProjectionMatrix();
+ const cap=shot.old.userData.salaryCap,npc=shot.old.userData.managerNpc;if(cap)cap.position.y=1.214;if(npc)for(const l of npc.userData.limbs)l.arm.rotation.x=-.96;
+ cinematic=null;shadowDirty=true;$('zone').textContent=OFFICE_ZONES[zone];
+ const secondTarget=targets.find(q=>q.type==='second');if(secondTarget?.visual)secondTarget.visual.visible=true;
+ toast('Carla: «Ops… scusate ragazze, ho sbagliato tasto!»');
+ setTimeout(()=>{if(pressed&&!second&&!cinematic&&zone==='carla')toast('Carla: «Eccolo. Era questo!»');},2800);
+}
+
+async function collectObject(o){
+ if(missionBusy||picked[o.role]||done[o.role]||zone!==o.zone||Math.hypot(a.position.x-X(o.ax),a.position.z-Z(o.az))>1.7)return;
+ if(mode==='online'&&role!==o.role){playGesture(o.gesture,'Una piccola pausa dalla missione.');return;}
+ missionBusy=true;try{
+  if(mode==='solo'){picked[o.role]=true;persist();}
+  else{const d=await sync({collect:o.id},true);if(d?.result!=='collected')return;}
+  playGesture('pickup','Oggetto recuperato! Portalo da Carla.',1400);renderUI();
+ }catch(e){toast(e.message)}finally{missionBusy=false;}
+}
+async function carla(){
+ if(missionBusy)return;const deliveries=MISSION_OBJECTS.filter(o=>picked[o.role]&&!done[o.role]&&(mode==='solo'||role===o.role));
+ if(deliveries.length){
+  missionBusy=true;try{
+   if(mode==='solo'){for(const o of deliveries)done[o.role]=true;persist();}
+   else {const d=await sync({deliver:true},true);if(d?.result!=='delivered')return;}
+   playGesture('deliver','Oggetto consegnato a Carla! '+count()+'/7',1800);renderUI();
+  }catch(e){toast(e.message)}finally{missionBusy=false;}return;
+ }
+ if(count()<7&&!(mode==='solo'&&missionTest)){
+  toast('Carla: «Ragazze, servono tutti e sette gli oggetti per gli stipendi!»');return;
+ }
+ if(mode==='solo'){
+  pressed=true;persist();renderUI();startPauScene();return;
+ }
+ const here=others.filter(o=>o.zone==='carla').length+1;
+ if(here<7){toast('Carla: «Aspettiamo tutte le ragazze!» ('+here+'/7)');return;}
+ missionBusy=true;try{const d=await sync({press:true},true);if(d?.result!=='pressed'&&!pressed)toast('Carla: «Ci dobbiamo essere tutte!»');}catch(e){toast(e.message)}finally{missionBusy=false;}
+}
+async function pressSecond(){
+ if(missionBusy||!pressed||second)return;
+ missionBusy=true;try{
+  if(mode==='solo'){second=true;persist();}
+  else{const d=await sync({second:true},true);if(d?.result!=='second')return;}
+  playGesture('deliver','Carla: «Eccolo! Venite ragazze, tutte di qua.»',2200);renderUI();
+ }catch(e){toast(e.message)}finally{missionBusy=false;}
+}
+$('lobby').onclick=()=>{if(!cinematic)lobby()};
+$('tasks').onclick=()=>{
+ if(cinematic)return;
+ const list=(mode==='solo'?MISSION_OBJECTS:[OBJECT_BY_ROLE[role]]).map(o=>'<p><b>'+roles[o.role].name+'</b> · '+(done[o.role]?'Consegnato':picked[o.role]?'Da portare a Carla':o.name+' · '+OFFICE_ZONES[o.zone])+'</p>').join('');
+ show('<div class="eyebrow">Missione</div><h2>Operazione stipendi</h2><p>'+ (second?'Raggiungete la sala convegni.':pressed?'Raggiungi Carla e il piccolo pulsante.': 'Trovate gli oggetti e portateli da Carla. Solo quando sarete tutte presenti si potrà premere il pulsante.')+'</p>'+list+'<p><b>'+count()+'/7 consegnati</b></p><div class="buttons"><button id="close">Torna in ufficio</button>'+(missionTest&&mode==='solo'?'<button id="resetTest">Reset prova</button>':'')+'</div>');
+ on('close',close);on('resetTest',()=>{done={};picked={};pressed=false;second=false;sceneSeen=false;persist();renderUI();resetPauDamage();close();});
+};
+$('help').onclick=()=>{if(cinematic)return;show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Tocca gli oggetti, oppure avvicinati e premi E o Interagisci. Le interazioni avvengono direttamente nella stanza. Apri Missioni per vedere cosa cercare.</p><p>Online ogni personaggio recupera il proprio oggetto e lo consegna a Carla. Per il pulsantone servono tutti e sette gli oggetti e tutte le DIVE nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
 let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null,joySource=null;
 const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?MOBILE_DEADZONE:.12;
@@ -1153,7 +1438,7 @@ function joyMove(e){
  joyX=dx/mag;joyY=dy/mag;
  stick.style.transform='translate(calc(-50% + '+joyX*displayRadius+'px),calc(-50% + '+joyY*displayRadius+'px))';
 }
-function beginJoy(id,source,e){if(modal||joyId!==null)return false;joyId=id;joySource=source;joyYaw=mobileRender?mobileCameraYaw:portraitView?a.rotation.y:viewYaw;if(mobileRender)mobileYawTarget=mobileCameraYaw;joyMove(e);return true;}
+function beginJoy(id,source,e){if(modal||cinematic||joyId!==null)return false;joyId=id;joySource=source;joyYaw=mobileRender?mobileCameraYaw:portraitView?a.rotation.y:viewYaw;if(mobileRender)mobileYawTarget=mobileCameraYaw;joyMove(e);return true;}
 const nativeTouchJoy=mobileRender&&typeof globalThis.TouchEvent!=='undefined';
 joy.onpointerdown=e=>{
  if(nativeTouchJoy&&e.pointerType==='touch')return;
@@ -1183,12 +1468,30 @@ if(nativeTouchJoy){
  const finish=e=>{if(joySource==='touch'&&getJoyTouch(e))resetJoy()};
  addEventListener('touchend',finish);addEventListener('touchcancel',finish);
 }
-addEventListener('keydown',e=>{if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=portraitView?a.rotation.y:viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
+addEventListener('keydown',e=>{if(cinematic)return;if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=portraitView?a.rotation.y:viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k]))keyYaw=null});
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy()});
 document.addEventListener('visibilitychange',()=>{keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true;if(!document.hidden){clock.getDelta();lastFrameDraw=-Infinity;shadowDirty=true;}});
 $('near').onclick=()=>seated?stand():use(near);
-const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();function tapWorld(e){if(modal||pendingDoor)return;ray.setFromCamera(new T.Vector2(e.clientX/r.domElement.clientWidth*2-1,-e.clientY/r.domElement.clientHeight*2+1),c);let hits=ray.intersectObjects(roomGroup.children,true);for(const hit of hits){const o=hit.object;if(!o.visible||o.userData.city||o.parent?.userData.city||(o.material?.transparent&&o.userData.target?.type!=='door'))continue;let visible=true;for(let p=o.parent;p;p=p.parent)if(!p.visible)visible=false;if(!visible)continue;if(o.userData.target&&(o.userData.plaque||o.userData.target.type==='door')){const q=o.userData.target;go(q);return}break}if(ray.ray.intersectPlane(plane,point)&&Math.abs(point.x)<bounds().x&&Math.abs(point.z)<bounds().z){let q=targets.filter(t=>Math.hypot(t.x-point.x,t.z-point.z)<.8).sort((a,b)=>Math.hypot(a.x-point.x,a.z-point.z)-Math.hypot(b.x-point.x,b.z-point.z))[0];if(q)go(q);else if(valid(point.x,point.z))go({x:point.x,z:point.z,type:'walk'})}};
+const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();
+function tapWorld(e){
+ if(modal||pendingDoor||cinematic)return;
+ ray.setFromCamera(new T.Vector2(e.clientX/r.domElement.clientWidth*2-1,-e.clientY/r.domElement.clientHeight*2+1),c);
+ let hits=ray.intersectObjects(roomGroup.children,true);
+ for(const hit of hits){
+  const o=hit.object;if(!o.visible||o.userData.city||o.parent?.userData.city||(o.material?.transparent&&o.userData.target?.type!=='door'))continue;
+  let visible=true;for(let p=o.parent;p;p=p.parent)if(!p.visible)visible=false;if(!visible)continue;
+  const q=targets.filter(t=>t.hit&&isActiveTarget(t)).map(t=>({t,d:Math.hypot(hit.point.x-t.hit.x,hit.point.y-t.hit.y,hit.point.z-t.hit.z)/t.hit.radius})).filter(t=>t.d<=1).sort((a,b)=>a.d-b.d)[0]?.t;
+  if(q){go(q);return;}
+  if(o.userData.target&&(o.userData.plaque||o.userData.target.type==='door')&&isActiveTarget(o.userData.target)){go(o.userData.target);return;}
+  break;
+ }
+ if(ray.ray.intersectPlane(plane,point)&&Math.abs(point.x)<bounds().x&&Math.abs(point.z)<bounds().z){
+  let q=targets.filter(t=>!t.hit&&isActiveTarget(t)&&Math.hypot(t.x-point.x,t.z-point.z)<.8).sort((a,b)=>Math.hypot(a.x-point.x,a.z-point.z)-Math.hypot(b.x-point.x,b.z-point.z))[0];
+  if(q)go(q);else if(valid(point.x,point.z))go({x:point.x,z:point.z,type:'walk'});
+ }
+}
+
 
 // Pinch-to-zoom on touch screens and mouse-wheel zoom on desktop. A pinch
 // never triggers tap-to-walk when either finger is lifted.
@@ -1538,6 +1841,7 @@ function loop(){
  // Rendering the unchanged scene under a lobby or mission dialog at 60 Hz
  // drains GPU and gets in the way of the UI; keep the network heartbeat alive.
  if(modal&&!seatTransfer&&now-lastFrameDraw<100){if(mode==='online'&&joined&&now-lastPoll>850){lastPoll=now;sync()}return}
+ if(cinematic){renderPauScene(now);if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync();}return;}
  const dt=movementFrameTime(rawDt),renderDt=modal?.016:rawDt;let x=0,z=0,power=0,mobileSpeed=null;adaptRenderQuality(rawDt,now);
  try{
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
@@ -1563,9 +1867,9 @@ function loop(){
  movingNow=moving||!!seatTransfer||!!(x||z);
  if(path.length&&!moving&&!modal){stuckRoute+=dt;if(stuckRoute>1.3){path=[];target=null;stuckRoute=0;toast('Passaggio bloccato. Scegli un altro punto.')}}else stuckRoute=0;
  restoreWalkingZoom(dt,!!(x||z));
- if(action!=='sit'&&now>actionUntil)action='';
+ if(action!=='sit'&&(now>actionUntil||moving))action='';
  animateActor(a,moving,dt,action);
- near=null;let bestDistance=1.28;for(const q of targets){if(q.type==='door'||q.type==='conference')continue;const d=distance(q);if(d<bestDistance){near=q;bestDistance=d}}
+ near=null;let bestDistance=1.28;for(const q of targets){if(q.type==='door'||q.type==='conference'||!isActiveTarget(q))continue;const d=distance(q);if(d<bestDistance){near=q;bestDistance=d}}
  const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?(mobileRender?'Alzati':'Alzati · E'):near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';
  if(nearButton.hidden!==nearHidden)nearButton.hidden=nearHidden;if(nearButton.textContent!==nearText)nearButton.textContent=nearText;
  let ids=new Set();
