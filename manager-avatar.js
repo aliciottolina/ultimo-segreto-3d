@@ -2,17 +2,18 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=109';
+import {loadPauStyle,pauBody,attachPauHead} from './pau-style.js?v=116';
 
 // The managers have their own geometry/colour variants. The existing
 // playable avatars, animations, textures and rig data remain unmodified.
-const variants={carla:{base:'lou',file:'lou',scale:1.15,clearance:.146},pau:{base:'michela',file:'michi',scale:1.13,clearance:.120}};
+const variants={carla:{base:'lou',file:'lou',scale:1.15,clearance:.146},pau:{base:'lou',file:'lou',scale:1.13,clearance:.129}};
 const resources=new Map();
 const boneName=b=>b.name.toLowerCase().replace(/[^a-z0-9]/g,'');
 function load(T,id){
  if(!resources.has(id)){
   const cfg=variants[id],loader=new GLTFLoader(),textureLoader=new T.TextureLoader();
   const url=path=>new URL(path,import.meta.url).href;
-  const task=Promise.all([
+  const task=id==='pau'?Promise.all([loader.loadAsync(url('./assets/crew/'+cfg.file+'-rigged.glb?v=90')),loadArmSkinPatch(cfg.base),loadPauStyle(T,textureLoader)]).then(([gltf,skin,style])=>({gltf,skin,style})):Promise.all([
    loader.loadAsync(url('./assets/crew/'+cfg.file+'-rigged.glb?v=90')),
    loadArmSkinPatch(cfg.base),
    (async()=>{const r=await fetch(url('./assets/managers/'+id+'-v111.bin'));if(!r.ok||!r.body)throw Error('Missing manager geometry');return new DataView(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());})(),
@@ -58,11 +59,11 @@ function addEyePatch(T,actor,model,head,owned){
  const material=new T.MeshStandardMaterial({color:0x151318,roughness:.88,metalness:0});
  const group=new T.Group();model.add(group);
  const patch=new T.Mesh(new T.SphereGeometry(1,28,18),material);
- patch.position.set(-.052,1.718,.177);patch.scale.set(.054,.039,.017);patch.rotation.z=.28;patch.rotation.y=-.19;group.add(patch);
+ patch.position.set(-.041,1.732,.164);patch.scale.set(.054,.039,.017);patch.rotation.z=.28;patch.rotation.y=-.19;group.add(patch);
  // The strap follows the head under the hair and climbs only slightly
  // from the patch along the temple; no floating band across the other eye.
  const points=[[-.100,1.730,.179],[-.129,1.740,.146],[-.148,1.750,.104],[-.162,1.758,.009],[-.131,1.760,-.104],[-.026,1.770,-.153],[.084,1.780,-.100],[.128,1.790,-.012],[.107,1.784,.065],[.034,1.750,.145],[-.008,1.733,.166]];
- const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));
+ const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(v[0]+.011,v[1]+.014,v[2]-.013)));
  const strap=new T.Mesh(new T.TubeGeometry(path,42,.0045,7,false),material);group.add(strap);
  group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.userData.aliceImported=true;owned.push(o);}});
  actor.updateMatrixWorld(true);head.attach(group);return group;
@@ -76,14 +77,14 @@ export async function attachManager(T,actor){
  model.scale.setScalar(cfg.scale);applyArmSkinPatch(T,model,data.skin);
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=!o.isSkinnedMesh;o.userData.aliceImported=true;meshes.push(o);}});
  const body=meshes.find(o=>o.isSkinnedMesh);if(!body)throw Error('Missing manager rig');
- variantMesh(T,body,data.patch,id,data.texture);
+ if(id==='pau')pauBody(T,body,data.style);else variantMesh(T,body,data.patch,id,data.texture);
  const bones=new Map(body.skeleton.bones.map(b=>[boneName(b),b])),head=bones.get('head');
  if(!head)throw Error('Missing manager head');
  const idle=data.gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Missing manager idle');
  const mixer=new T.AnimationMixer(model);mixer.clipAction(idle).play();
  const priorY=actor.position.y;actor.position.y=0;actor.add(model);actor.updateMatrixWorld(true);
- if(id==='pau')addEyePatch(T,actor,model,head,owned);
- const faceAnchor=head.worldToLocal(model.localToWorld(new T.Vector3(0,id==='pau'?1.72:1.71,.135)));
+ if(id==='pau'){attachPauHead(T,actor,model,head,data.style,owned);addEyePatch(T,actor,model,head,owned);}
+ const faceAnchor=head.worldToLocal(model.localToWorld(new T.Vector3(id==='pau'?.011:0,id==='pau'?1.734:1.71,id==='pau'?.122:.135)));
  mixer.update(0);actor.updateMatrixWorld(true);
  const sitting=createSeatedController(T,actor,model,body,cfg.base),basePose=createPoseCache(body);
  const arms=['l','r'].map(side=>({upper:bones.get('upperarm'+side),fore:bones.get('forearm'+side),hand:bones.get('hand'+side)}));

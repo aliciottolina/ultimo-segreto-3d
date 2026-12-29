@@ -61,7 +61,10 @@ export function dialogueShot(T,{faces,headings,aspect,fov=48,room,obstacles=[],p
   // where one character hides the other. Favor readable faces, not a crop.
   const front=faces.reduce((sum,face,i)=>{const dir=pos.clone().sub(face);const angle=Math.atan2(dir.x,dir.z);return sum+Math.cos(angle-headings[i]);},0);
   const continuity=previous?Math.cos(yaw-previous.yaw)*.55:0;
-  let score=(both?100:visible.filter(Boolean).length*21)+Math.min(.95,xGap)*10+Math.min(.18,largestFace)*35+front*.65+continuity;
+  // Match the requested dialogue orientation: local avatar on the left,
+  // colleague on the right, unless room geometry makes that side impossible.
+  const preferred=headNdc[0].x<headNdc[1].x;
+  let score=(both?100:visible.filter(Boolean).length*21)+Math.min(.95,xGap)*10+Math.min(.18,largestFace)*35+front*.65+continuity+(preferred?34:0);
   score-=Math.max(0,.37-xGap)*24+Math.max(0,.85-minDepth)*30+Math.max(0,.18-zoom)*16;
   if(horizontal*zoom>.89||vertical*zoom>.75)score-=50;
   if(!best||score>best.score)best={position:pos,look:center.clone(),zoom,yaw,pitch,score,headNdc,visible};

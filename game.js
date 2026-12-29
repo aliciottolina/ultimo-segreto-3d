@@ -10,7 +10,7 @@ import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=115';
 import {speechPlacement,speechTail} from './speech-layout.js?v=106';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
-import {dialogueShot} from './dialogue-camera.js?v=111';
+import {dialogueShot} from './dialogue-camera.js?v=116';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=115';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
@@ -959,7 +959,7 @@ function updateMissionVisuals(){
  }
 }
 
-const looks={guest1:{hair:0x49332b,skin:0xe6b28f,shirt:0xc68991,pants:0x4d565a,bob:true},guest2:{hair:0xc49b67,skin:0xf0c6a9,shirt:0x86a297,pants:0x3e4c59,long:true},guest3:{hair:0x292326,skin:0xb98466,shirt:0xb8a5c5,pants:0x43434d,curly:true},guest4:{hair:0x855a3f,skin:0xe2af8c,shirt:0xb5b8d1,pants:0x65727c,bangs:true,bob:true},guest5:{hair:0x362b26,skin:0xd19c7e,shirt:0xe1b999,pants:0x47535d,long:true},pau:{hair:0x9b7351,skin:0xe9b99a,shirt:0x889fa1,pants:0x3c4650,bob:true},carla:{hair:0x422c24,skin:0xe2ad8d,shirt:0x9a627c,pants:0x333139,bob:true},alice:{hair:0x493125,skin:0xe6b18f,shirt:0x342c3c,pants:0x26262d,long:true,glasses:true},sofia:{hair:0x211a20,skin:0xdfa77f,shirt:0x9a6b45,pants:0x342b32,bangs:true},annalisa:{hair:0xa7432d,skin:0xedbc9c,shirt:0xa12e49,pants:0x6782a8,curly:true,glasses:true},michela:{hair:0xe3b976,skin:0xf3c7a6,shirt:0xb977b8,pants:0x7a8255,long:true,skirt:true},elisabetta:{hair:0x4b2a23,skin:0xddb48e,shirt:0x8c344a,pants:0x514c4c,long:true},federica:{hair:0xd8ba87,skin:0xedbf9f,shirt:0xcc92ad,pants:0x738cae,bob:true,glasses:true},lou:{hair:0x634032,skin:0xdcb18c,shirt:0x983c48,pants:0x535052,bob:true}};
+const looks={guest1:{hair:0x49332b,skin:0xe6b28f,shirt:0xc68991,pants:0x4d565a,bob:true},guest2:{hair:0xc49b67,skin:0xf0c6a9,shirt:0x86a297,pants:0x3e4c59,long:true},guest3:{hair:0x292326,skin:0xb98466,shirt:0xb8a5c5,pants:0x43434d,curly:true},guest4:{hair:0x855a3f,skin:0xe2af8c,shirt:0xb5b8d1,pants:0x65727c,bangs:true,bob:true},guest5:{hair:0x362b26,skin:0xd19c7e,shirt:0xe1b999,pants:0x47535d,long:true},pau:{hair:0xe3c68a,skin:0xe9b99a,shirt:0xf4f3ef,pants:0x18191b,bob:true},carla:{hair:0x422c24,skin:0xe2ad8d,shirt:0x9a627c,pants:0x333139,bob:true},alice:{hair:0x493125,skin:0xe6b18f,shirt:0x342c3c,pants:0x26262d,long:true,glasses:true},sofia:{hair:0x211a20,skin:0xdfa77f,shirt:0x9a6b45,pants:0x342b32,bangs:true},annalisa:{hair:0xa7432d,skin:0xedbc9c,shirt:0xa12e49,pants:0x6782a8,curly:true,glasses:true},michela:{hair:0xe3b976,skin:0xf3c7a6,shirt:0xb977b8,pants:0x7a8255,long:true,skirt:true},elisabetta:{hair:0x4b2a23,skin:0xddb48e,shirt:0x8c344a,pants:0x514c4c,long:true},federica:{hair:0xd8ba87,skin:0xedbf9f,shirt:0xcc92ad,pants:0x738cae,bob:true,glasses:true},lou:{hair:0x634032,skin:0xdcb18c,shirt:0x983c48,pants:0x535052,bob:true}};
 // A real flat outsole gives the shoe a continuous contact patch instead of
 // the single tangent point of the old oval shoe.
 const shoeSoleGeo=new T.CylinderGeometry(1,1,.028,28);
@@ -1174,7 +1174,7 @@ function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
  const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
  ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);
- if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=115').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
+ if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=116').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
 }
 let a=makeActor(role);const remote=new Map();a.position.set(0,-.021,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
 function releaseActor(actor){
@@ -2090,18 +2090,15 @@ function beginInteractionView(q=null,sitting=false,expiresAt=performance.now()+(
  if(!sitting&&hit&&Math.hypot(hit.x-ax,hit.z-az)>.25){
   heading=Math.atan2(hit.x-ax,hit.z-az);a.rotation.y=heading;
  }
- const currentYaw=Math.atan2(c.position.x-ax,c.position.z-az);
- const relative=Math.atan2(Math.sin(currentYaw-heading),Math.cos(currentYaw-heading));
- const oneHand=!sitting&&['coffee','phone','mouse','calculator','umbrella','paper','printer','press','groom','kick'].includes(action);
- const side=oneHand?1:relative<0?-1:1;
+ const side=-1; // preferred opposite-side shot, avatar left and object right
  endPortraitView();manualLook=false;mobileOrbit=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true;
  // An open side-on (or forward three-quarter) view of the gesture, with
  // framing independent from the persistent walking-camera zoom.
  const companion=q?.type==='social'&&q.actor!==a?q.actor:null,managerShot=!!companion?.userData.manager;
  const managerHeading=managerShot?(companion.userData.ambient?.heading??companion.rotation.y):heading;
- const cameraSide=managerShot?(Math.sin(currentYaw-managerHeading)<0?-1:1):side;
+ const cameraSide=side;
  const distance=companion?(mobileRender?5.1:4.5):(mobileRender?4.55:4.30);
- portraitView={kind:'interaction',yaw:managerShot?managerHeading+cameraSide*.94:heading+side*(sitting?.92:.70),heading:managerShot?managerHeading:heading,side:cameraSide,pitch:managerShot?.10:.29,distance,companion,managerShot,hit:sitting||managerShot?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
+ portraitView={kind:'interaction',yaw:managerShot?managerHeading+cameraSide*.94:heading+side*(sitting?.92:.70),heading:managerShot?managerHeading:heading,side:cameraSide,preferredSide:cameraSide,pitch:managerShot?.10:.29,distance,companion,managerShot,hit:sitting||managerShot?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
  $('portraitView').setAttribute('aria-pressed','true');followCamera(0);
 }
 function portraitZoom(factor){if(!portraitView)return;portraitView.distance=T.MathUtils.clamp(portraitView.distance*factor,1.05,5.8);portraitView.dirty=true;followCamera(0)}
@@ -2161,7 +2158,7 @@ function portraitCamera(dt){
   if(interaction&&!p.manual){
    // Try both sides, then forward-quarter views if a cabinet or wall blocks
    // the profile. Never choose a rear angle for automatic interactions.
-   const ideal=p.managerShot?.94:p.sitting?.92:.70;const score=v=>Math.min(v.dist,p.distance)-1.05*Math.abs(ideal-Math.abs(Math.atan2(Math.sin(v.yaw-p.heading),Math.cos(v.yaw-p.heading))))+(Math.sign(Math.sin(v.yaw-p.heading))===p.side?.20:0)+(v.handsClear?2.2:0)-(v.dist<1.35?3:0);
+   const ideal=p.managerShot?.94:p.sitting?.92:.70;const score=v=>Math.min(v.dist,p.distance)-1.05*Math.abs(ideal-Math.abs(Math.atan2(Math.sin(v.yaw-p.heading),Math.cos(v.yaw-p.heading))))+(Math.sign(Math.sin(v.yaw-p.heading))===p.preferredSide?2.3:0)+(v.handsClear?2.2:0)-(v.dist<1.35?3:0);
    for(const delta of (p.managerShot?[-p.side*.94,p.side*.63,-p.side*.63,p.side*1.20,-p.side*1.20]:[-p.side*ideal,p.side*.42,-p.side*.42,p.side*1.03,-p.side*1.03])){
     const v=evaluate(p.heading+delta);if(score(v)>score(best))best=v;
    }
