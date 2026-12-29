@@ -3,7 +3,8 @@ import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.j
 import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=103';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=108';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=106';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=110';
+import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio} from './pau-blast.js?v=110';
 import {speechPlacement,speechTail} from './speech-layout.js?v=106';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=109';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=103';
@@ -558,7 +559,7 @@ function activateRoom(to){
   hideDoorwayPreviews();shadowDirty=true;
   if(cityGroup){cityGroup.visible=zone!=='room3';if(zone!=='room3')roomGroup.add(cityGroup);}
   lightRoom(zone);r.shadowMap.needsUpdate=true;
-  if(zone==='boss'&&pressed&&sceneSeen&&!cinematic){try{animatePauDamage(makePauDamage(state),4.5)}catch(e){console.warn('PAU room effect:',e)}}
+  if(zone==='boss'&&pressed&&sceneSeen&&!cinematic){try{animatePauDamage(makePauDamage(state),PAU_BLAST.settled)}catch(e){console.warn('PAU room effect:',e)}}
   for(const d of OFFICE_DOORS[zone])for(const v of doorVisuals.get(d.id)||[])v.pivot.rotation.y=v.side*doorAngle(d);
   $('zone').textContent=OFFICE_ZONES[zone];
   if(from!==to){hideSocialMenu();clearSpeech();if(to==='boss')toast('Pau: «'+npcLine('pau','enter',role)+'»');else if(from==='boss')toast('Pau: «'+npcLine('pau','exit',role)+'»');}
@@ -927,7 +928,7 @@ function isActiveTarget(q){
 }
 function updateMissionVisuals(){
  if(!pressed&&pauDamage)resetPauDamage();
- if(pressed&&sceneSeen&&!cinematic&&roomCache.has('boss')&&!pauDamage)animatePauDamage(makePauDamage(roomCache.get('boss')),4.5);
+ if(pressed&&sceneSeen&&!cinematic&&roomCache.has('boss')&&!pauDamage)animatePauDamage(makePauDamage(roomCache.get('boss')),PAU_BLAST.settled);
  for(const state of roomCache.values()){
   for(const q of state.targets)if(q.visual){
    const visible=q.type==='second'?pressed&&sceneSeen&&!cinematic:!picked[q.item.role]&&!done[q.item.role];
@@ -1567,58 +1568,44 @@ let sessionEpoch=0;
 async function leave(){sessionEpoch++;voice.stop();const wasOnline=mode==='online'&&joined;joined=false;if(wasOnline){while(busy)await new Promise(r=>setTimeout(r,60));try{await api({leave:true})}catch{}}others=[];connected=false}
 function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'"><img src="./avatars/'+q.id+'.webp" alt="" width="44" height="44"></span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. Ogni personaggio dispone del proprio avatar 3D.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;sceneSeen=pressed;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;done={};picked={};pressed=false;second=false;sceneSeen=false;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);await sync({join:true},true);sceneSeen=pressed;joined=true;hudSignature='';close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;sceneSeen=pressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
 
-// The PAU gag uses one existing room and one bounded set of lightweight
-// particles. It never relocates the player or alters network coordinates.
+// The bigger cinematic blast changes only the visual room, never the player
+// location, mission state, or original walkable collision map.
 let pauDamage=null;
+document.addEventListener('pointerdown',unlockPauAudio,{passive:true});
+document.addEventListener('keydown',unlockPauAudio,{passive:true});
 function resetPauDamage(){
  if(!pauDamage)return;
  for(const f of pauDamage.furniture){f.o.position.copy(f.pos);f.o.rotation.copy(f.rot);}
- for(const o of pauDamage.group.children)o.visible=false;
- for(const o of [...pauDamage.smoke,...pauDamage.flames,pauDamage.flash,pauDamage.wave])o.material.dispose();pauDamage.group.removeFromParent();pauDamage=null;shadowDirty=true;
+ pauDamage.effect.dispose();
+ for(const o of pauDamage.sign.children.flatMap(n=>n.children)){if(o.userData.plaque){o.material?.map?.dispose();o.material?.dispose();o.geometry?.dispose();}}
+ pauDamage.group.removeFromParent();pauDamage=null;shadowDirty=true;
 }
 function makePauDamage(state){
  if(pauDamage)return pauDamage;
- const group=new T.Group();state.group.add(group);
- const pieces=[],furniture=[];
- for(const o of state.group.children.filter(o=>['chair','coffee-table','couch','plant'].includes(o.userData.furnitureKind)).slice(0,7)){
+ const group=new T.Group();group.userData.interactionOutline=true;state.group.add(group);
+ const furniture=[],manager=state.group.userData.managerNpc;
+ for(const o of state.group.children.filter(o=>['chair','coffee-table','sofa','plant'].includes(o.userData.furnitureKind)).slice(0,9)){
+  // Pau stays safely seated; only the loose office furniture is affected.
+  if(manager&&o.userData.furnitureKind==='chair'&&Math.hypot(o.position.x-manager.position.x,o.position.z-manager.position.z)<1.15)continue;
   furniture.push({o,pos:o.position.clone(),rot:o.rotation.clone()});
  }
- // Flying paperwork, debris and a fallen sign (a stylized cartoon effect).
- for(let i=0;i<(mobileRender?44:62);i++){
-  const paper=i<38,o=box(paper?.26:.27,paper?.015:.15,paper?.38:.23,paper?0xf5eddb:[0x65706b,0x92755b,0xc0b29f][i%3],.0,1.3,-1.45,group);
-  const a=i*2.399963,reach=1.65+(i%7)*.48,up=1.0+(i%5)*.47;
-  pieces.push({o,a,reach,up,finalX:Math.sin(a)*reach,finalZ:-1.45+Math.cos(a)*reach});
- }
- const smoke=[];
- for(let i=0;i<(mobileRender?13:19);i++){
-  const m=new T.Mesh(sphere,new T.MeshBasicMaterial({color:i%2?0x777b78:0x9b9b97,transparent:true,opacity:.0,depthWrite:false}));m.scale.setScalar(.3);m.position.set(0,1.2,-1.45);group.add(m);smoke.push(m);
- }
- const flash=new T.Mesh(sphere,new T.MeshBasicMaterial({color:0xfff0a7,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));flash.position.set(0,1.2,-1.45);group.add(flash);
- const flames=[];for(let i=0;i<(mobileRender?9:14);i++){const m=new T.Mesh(sphere,new T.MeshBasicMaterial({color:[0xff3511,0xff8422,0xffcb45][i%3],transparent:true,depthWrite:false,opacity:0,blending:T.AdditiveBlending}));m.position.copy(flash.position);group.add(m);flames.push(m);}
- const wave=new T.Mesh(new T.TorusGeometry(1,.035,8,48),new T.MeshBasicMaterial({color:0xffd29a,transparent:true,opacity:0,depthWrite:false,blending:T.AdditiveBlending}));wave.rotation.x=-Math.PI/2;wave.position.set(0,.35,-1.45);group.add(wave);
- const blastLight=new T.PointLight(0xff8a30,0,13,1.8);blastLight.position.copy(flash.position);group.add(blastLight);
+ const effect=createPauBlast(T,group,mobileRender||lowGraphics);
  const sign=new T.Group();group.add(sign);sign.position.set(.9,.13,1.42);sign.rotation.x=-Math.PI*.48;plaque(sign,'PAU',0,0,0,.92,.28,1);
  group.visible=false;
- pauDamage={group,pieces,smoke,flash,flames,wave,blastLight,sign,furniture};return pauDamage;
+ pauDamage={group,effect,sign,furniture};return pauDamage;
 }
 function animatePauDamage(d,t){
- // Room retains the visual mess after the gag, but its original walkable
- // collision map is untouched and the small debris is not a new obstacle.
  d.group.visible=t>=0;
- if(t<0)return;
- const u=Math.min(1,t/2.0),out=1-Math.pow(1-u,2),fall=Math.sin(u*Math.PI);
- for(const q of d.pieces){q.o.position.set(q.finalX*out,.075+q.up*fall+(1-out)*1.3,-1.45+(q.finalZ+1.45)*out);q.o.rotation.set(q.a+u*5,q.a*.7+u*4,u*6+q.a);}
- for(let i=0;i<d.smoke.length;i++){
-  const o=d.smoke[i],phase=i*2.39996;const size=.40+Math.min(t,2.5)*.57+(i%3)*.16;
-  o.position.set(Math.sin(phase)*size*.9,.8+Math.min(t,3)*.45+(i%4)*.23,-1.45+Math.cos(phase)*size*.8);
-  o.scale.set(size,size*.85,size);o.material.opacity=Math.max(.055,.44*Math.exp(-t*.58));o.visible=t<4.2||i<3;
+ d.effect.update(t);
+ if(t<0){d.sign.visible=false;for(const f of d.furniture){f.o.position.copy(f.pos);f.o.rotation.copy(f.rot);}return;}
+ const u=Math.min(1,t/2.5),kick=1-Math.pow(1-u,3),lift=Math.sin(u*Math.PI);
+ d.sign.visible=t>.48;
+ for(let i=0;i<d.furniture.length;i++){
+  const f=d.furniture[i],kind=f.o.userData.furnitureKind,heavy=kind==='sofa';
+  const dx=f.pos.x,dz=f.pos.z+1.15,dist=Math.hypot(dx,dz)||1,amount=heavy?.23:kind==='plant'?.65:.48;
+  f.o.position.set(T.MathUtils.clamp(f.pos.x+dx/dist*kick*amount,-4.8,4.8),f.pos.y+lift*(heavy?.13:.75),T.MathUtils.clamp(f.pos.z+dz/dist*kick*amount,-4.08,4.08));
+  f.o.rotation.set(f.rot.x+lift*(heavy?.18:.65),f.rot.y+kick*(i%2?.42:-.52),f.rot.z+(i%2?.86:-.77)*(heavy?.28:1)*kick);
  }
- d.flash.visible=t<.65;d.flash.material.opacity=Math.max(0,.86*(1-t/.65));d.flash.scale.setScalar(.35+Math.min(t,.65)*7.5);
- d.blastLight.intensity=Math.max(0,95*(1-t/.72));
- d.wave.visible=t<1.1;d.wave.scale.setScalar(.1+Math.min(t,1.1)*5.5);d.wave.material.opacity=Math.max(0,.95*(1-t/1.1));
- for(let i=0;i<d.flames.length;i++){const m=d.flames[i],a=i*2.39996,u=Math.min(1,t/1.15),reach=.2+u*(1.9+(i%4)*.35);m.visible=t<1.18;m.position.set(Math.sin(a)*reach,1.1+u*(1.1+(i%3)*.42),-1.45+Math.cos(a)*reach);m.scale.setScalar(.35+u*(.65+(i%3)*.16));m.material.opacity=Math.max(0,.74*(1-u));}
- d.sign.visible=t>.8;
- for(let i=0;i<d.furniture.length;i++){const f=d.furniture[i];f.o.rotation.z=f.rot.z+out*(i%2?.82:-.65);f.o.position.x=f.pos.x+out*(i%2?.46:-.52);f.o.position.z=f.pos.z+out*.24;}
 }
 function startPauScene(){
  if(cinematic||sceneSeen)return;clearInteraction(a);for(const b of remote.values())clearInteraction(b);
@@ -1642,10 +1629,10 @@ function startPauScene(){
 function cinematicReach(actor,world,weight=1){
  if(!actor)return;const local=actor.worldToLocal(world.clone()).toArray(),right=interactionArms(actor).find(l=>l.side===1);reachArm(T,actor,right,local,weight);
 }
-function shotRender(now){c.updateMatrixWorld(true);updateSpeech(now);r.shadowMap.needsUpdate=true;r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;}
+function shotRender(now){c.updateMatrixWorld(true);updateSpeech(now);if(cinematic?.phase!=='pau'||now-(cinematic.lastBlastShadow??-Infinity)>(mobileRender?180:95)){r.shadowMap.needsUpdate=true;cinematic.lastBlastShadow=now;}r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;}
 function renderPauScene(now){
  const shot=cinematic;if(!shot)return;
- const t=(now-shot.start)/1000,boom=t-4.1,stand=shot.old.userData.salaryStand,cap=shot.old.userData.salaryCap,lid=shot.old.userData.salaryLid;
+ const t=(now-shot.start)/1000,boom=t-PAU_BLAST.impact,stand=shot.old.userData.salaryStand,cap=shot.old.userData.salaryCap,lid=shot.old.userData.salaryLid;
  if(t<3.35){
   if(stand&&cap&&lid){
    const actor=shot.actor,base=stand.position;actor.position.set(base.x+.04,0,base.z+.72);actor.rotation.y=Math.PI;
@@ -1663,11 +1650,21 @@ function renderPauScene(now){
   for(const [actor] of shot.active)actor.visible=false;shot.old.visible=false;shot.state.group.visible=true;if(shot.state.group.parent!==s)s.add(shot.state.group);
   $('zone').textContent='UFFICIO PAU';c.zoom=1;c.updateProjectionMatrix();c.position.set(0,4.0,5.25);c.lookAt(0,1.65,-1.4);
  }
- if(t<9.5){
-  if(boom>=0){animatePauDamage(shot.damage,boom);if(!shot.boom){shot.boom=true;toast('BOOM!');}
-   const shake=Math.max(0,1-boom/1.45)*.34;c.position.set(Math.sin(boom*32)*shake,4.0+Math.cos(boom*26)*shake,5.25+Math.sin(boom*19)*shake*.4);c.lookAt(0,1.65,-1.4);
-   const pauRig=shot.state.group.userData.managerNpc;if(pauRig?.userData.managerModel){pauRig.userData.aliceModel.update(false,1/30,'',0,.59,()=>0);if(boom>2.2)npcExpression(pauRig,true,true,boom);}
-   if(boom>2.2&&!shot.pauLine){shot.pauLine=true;toast('Pau: «'+npcLine('pau','explosion',role)+'»');const pau=shot.state.group.userData.managerNpc;if(pau){npcExpression(pau,true,true,boom);for(const l of pau.userData.limbs){l.arm.rotation.x=-.40;l.arm.rotation.z=l.side*.47;}}}
+ if(t<PAU_BLAST.carlaReturn){
+  if(boom>=0){
+   animatePauDamage(shot.damage,boom);
+   if(!shot.boom){shot.boom=true;clearSpeech();playPauAudio();}
+   // Pull back as the blast expands, then cut gently to Pau's reaction.
+   // Reduced-motion users get the same fire/debris with a stable camera.
+   const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+   const pull=T.MathUtils.smoothstep(boom,0,.55),reaction=T.MathUtils.smoothstep(boom,2.77,3.38),sh=(reduced?0:.64)*Math.exp(-boom*1.72)*Math.min(1,boom*22);
+   const pz=T.MathUtils.lerp(5.25+pull*2.9,-.35,reaction),py=T.MathUtils.lerp(3.65+pull*.55,2.12,reaction),px=T.MathUtils.lerp(0,1.18,reaction);
+   c.position.set(px+Math.sin(boom*29)*sh,py+Math.cos(boom*25)*sh*.47,pz+Math.sin(boom*19)*sh*.45);
+   const face=shot.state.group.userData.managerNpc?actorFaceWorld(T,shot.state.group.userData.managerNpc):new T.Vector3(0,1.6,-2.77);
+   c.lookAt(T.MathUtils.lerp(0,face.x,reaction),T.MathUtils.lerp(1.95,face.y-.06,reaction),T.MathUtils.lerp(-1.3,face.z,reaction));
+   const zoom=T.MathUtils.lerp(T.MathUtils.lerp(1,mobileRender?.73:.90,pull),mobileRender?1.12:1.08,reaction);if(Math.abs(c.zoom-zoom)>.002){c.zoom=zoom;c.updateProjectionMatrix();}
+   const pauRig=shot.state.group.userData.managerNpc;if(pauRig?.userData.managerModel){pauRig.userData.aliceModel.update(false,1/30,'',0,.59,()=>0);if(t>PAU_BLAST.pauLine)npcExpression(pauRig,true,true,boom);}
+   if(t>PAU_BLAST.pauLine&&!shot.pauLine){shot.pauLine=true;toast('Pau: «'+npcLine('pau','explosion',role)+'»');const pau=shot.state.group.userData.managerNpc;if(pau){npcExpression(pau,true,true,boom);for(const l of pau.userData.limbs){l.arm.rotation.x=-.40;l.arm.rotation.z=l.side*.47;}}}
   }
   shotRender(now);return;
  }
@@ -1675,7 +1672,7 @@ function renderPauScene(now){
   shot.phase='small';shot.state.group.visible=false;if(shot.state.group!==shot.old)s.remove(shot.state.group);shot.old.visible=true;
   $('zone').textContent='UFFICIO CARLA';toast('Carla: «Ops… scusate ragazze, ho sbagliato tasto!»');
  }
- const manager=shot.manager,small=shot.old.userData.salarySmall,u=t-9.5;
+ const manager=shot.manager,small=shot.old.userData.salarySmall,u=t-PAU_BLAST.carlaReturn;
  if(manager&&small){
   // Carla retrieves the little switch, barely larger than her fingertip.
   manager.position.set(X(10),0,Z(5.78));manager.rotation.y=0;if(manager.userData.managerModel)manager.userData.aliceModel.update(false,1/30,'',0,.59,()=>0);else poseSeated(manager,.59);
@@ -1694,8 +1691,8 @@ function renderPauScene(now){
  shotRender(now);if(t>=SALARY_SCENE_MS/1000)finishPauScene();
 }
 function finishPauScene(){
- const shot=cinematic;if(!shot)return;
- try{animatePauDamage(shot.damage,4.5)}catch(e){console.warn('PAU effect cleanup:',e)}
+ const shot=cinematic;if(!shot)return;stopPauAudio();
+ try{animatePauDamage(shot.damage,PAU_BLAST.settled)}catch(e){console.warn('PAU effect cleanup:',e)}
  for(const [o,v] of shot.cut)o.visible=v;
  for(const [o,v] of shot.portalState)o.visible=v;
  if(shot.state.group!==shot.old){shot.state.group.visible=false;s.remove(shot.state.group);}shot.old.visible=true;
