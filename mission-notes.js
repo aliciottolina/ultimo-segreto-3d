@@ -57,7 +57,7 @@ export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,ca
  boardTarget.hit.radius=.64;
  const headerCanvas=textureCanvas(1024,112),hc=headerCanvas.getContext('2d');
  hc.fillStyle='#fffbec';hc.fillRect(0,0,1024,112);hc.strokeStyle='#ad4a49';hc.lineWidth=7;hc.strokeRect(4,4,1016,104);
- hc.fillStyle='#aa353c';hc.textAlign='center';hc.textBaseline='middle';fit(hc,CARLA_NOTICE.heading,950,83,900);hc.fillText(CARLA_NOTICE.heading,512,55);
+ hc.fillStyle='#000000';hc.textAlign='center';hc.textBaseline='middle';fit(hc,CARLA_NOTICE.heading,950,83,900);hc.fillText(CARLA_NOTICE.heading,512,55);
  const header=paper(3.76,.31,headerCanvas,0xf5ebd2);header.position.set(toX(10),2.71,toZ(.288));header.userData.target=boardTarget;board.add(header);
  const generic=textureCanvas(160,115),gc=generic.getContext('2d');
  gc.fillStyle='#fffef6';gc.fillRect(0,0,160,115);gc.fillStyle='#ddd7c2';gc.fillRect(0,0,160,10);gc.strokeStyle='#827a62';gc.globalAlpha=.52;gc.lineWidth=3.5;gc.lineCap='round';

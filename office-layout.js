@@ -1,4 +1,6 @@
 import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
+// Shared placement for the Dive lounge table and its interactive objects.
+export const DIVE_RELAX_TABLE={x:17,z:14.95,w:1.2,d:.6,mug:{dx:.28,dz:.07},book:{dx:-.22,dz:0}};
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0,partition=[],partitionGlass=[],rugSurfaces=[],modelPlacements=[],propPlacements=[];
@@ -265,7 +267,7 @@ function buildRoom(roles){
  box(10,-.02,8.55,20.2,.045,17.2,'#bd9873',9);
  box(10,.012,16.0,20,.022,2.10,'#b78f6c',9);
  box(10,.014,2.0,6.0,.028,3.8,'#b7d0bc',7);
- box(10,.019,8.4,3.0,.025,9.3,'#8cc2ad',7);box(6.1,.022,14.4,3.9,.027,2.6,'#deb0c6',7);box(17,.022,13.1,3.9,.027,3.0,'#91c6c6',7);
+ box(10,.019,8.4,3.0,.025,9.3,'#8cc2ad',7);box(6.1,.022,14.4,3.9,.027,2.6,'#deb0c6',7);box(17,.022,14.0,3.9,.027,3.2,'#91c6c6',7);
  // Three exterior bays on the long wall and two on the rear wall: exactly
  // half of the original openings. Warm, solid plaster fills the intervening bays.
  exteriorWindows('x',[1.65,7.05,12.45],2.42,17.1);
@@ -319,7 +321,11 @@ function buildRoom(roles){
  box(10,2.26,.19,4.7,1.26,.07,'#b98099');box(10,2.26,.24,4.48,1.05,.03,'#f4eadf');
  // The physical project board is populated with readable mission notes in mission-notes.js.
  // Neutral call centre furnishing; no changes to mission coordinates.
- roles.forEach(desk);shelving(2.4,2.35,2.6);shelving(17.5,2.35,2.6);coffee();couch(17,13.4,'#5cb4ac');couch(6.1,14.4,'#c484b4');{const start=data.length;box(16.7,.38,12.05,1.2,.08,.6,wood,1);for(let x of [16.2,17.2])box(x,.18,12.05,.07,.36,.47,frame);modelPlacements.push({kind:'coffee-table',x:16.7,z:12.05,w:1.2,d:0.6,height:0.42,yaw:0,start,end:data.length});}for(let j=0;j<3;j++){const from=data.length;box(16.48,.438+j*.019,12.05,.32,.017,.22,['#ddd3bd','#8b9b8c','#ad7c80'][j]);if(j===2)markProp('dive-table-book',from);}let mugStart=data.length;cylinder(16.98,.49,12.12,.071,.061,.14,'#e5ded2',13);cylinder(16.98,.565,12.12,.055,.055,.006,'#684932');markProp('dive-table-mug',mugStart);
+ roles.forEach(desk);shelving(2.4,2.35,2.6);shelving(17.5,2.35,2.6);coffee();couch(17,13.4,'#5cb4ac');couch(6.1,14.4,'#c484b4');
+ const {x:tx,z:tz,w:tw,d:td,mug,book}=DIVE_RELAX_TABLE;
+ {const start=data.length;box(tx,.38,tz,tw,.08,td,wood,1);for(let x of [tx-.5,tx+.5])box(x,.18,tz,.07,.36,.47,frame);modelPlacements.push({kind:'coffee-table',x:tx,z:tz,w:tw,d:td,height:.42,yaw:0,start,end:data.length});obstacle(tx,tz,tw,td);}
+ for(let j=0;j<3;j++){const from=data.length;box(tx+book.dx,.438+j*.019,tz+book.dz,.32,.017,.22,['#ddd3bd','#8b9b8c','#ad7c80'][j]);if(j===2)markProp('dive-table-book',from);}
+ let mugStart=data.length;cylinder(tx+mug.dx,.49,tz+mug.dz,.071,.061,.14,'#e5ded2',13);cylinder(tx+mug.dx,.565,tz+mug.dz,.055,.055,.006,'#684932');markProp('dive-table-mug',mugStart);
  [[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]].forEach(q=>plant(...q));
  // A subtle New Year's garland still hints at the celebration.
  for(let i=0;i<24;i++){let x=5.73+i*.37,y=3.12-.10*Math.sin(i*.68);ellipse(x,y,.19,.037,.045,.037,['#e6a74f','#e694b7','#8acdc4','#f9df9e'][i%4],3,8,5);if(i>0)rod([x-.37,3.12-.10*Math.sin((i-1)*.68),.18],[x,y,.18],.008,'#555f55')}

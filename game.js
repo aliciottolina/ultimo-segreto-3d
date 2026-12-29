@@ -1,10 +1,10 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
-import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=113';
+import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE} from './office-layout.js?v=123';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=108';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=122';
-import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=113';
+import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=123';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice} from './pau-blast.js?v=122';
 import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
@@ -802,7 +802,7 @@ function constructRoom(){
  if(zone==='dive'){
   for(const q of R){const [x,z]=q.desk;const t=station(q.id,q.name,x,z+1.5,null,'gesture',{gesture:'type',message:'Produttività improvvisa.'});const mount=new T.Group();mount.position.set(X(x),1.88*.88,Z(z-.57*.96));roomGroup.add(mount);box(.99,.16,.09,0x666d70,0,-.045,0,mount);plaque(mount,q.name,0,.0,.054,.94,.18,1,t,'metal');plaque(mount,q.name,0,.0,-.054,.94,.18,-1,t,'metal');diveDeskPlaque(q,t);station('chair-'+q.id,'Sedia di '+q.name,x+.72,z+1.04,null,'seat',{sx:X(x),sz:Z(z+1.03),heading:Math.PI})}
   station('coffee','Macchinetta del caffè',3.15,13.8,[1.83,1.42,13.21],'coffee');seats('sofa-left','Divano relax',6.1,14.4);seats('sofa-right','Divano relax',17,13.4);
-  station('table','Tavolino relax',16.65,11.44,null,'inspect',{message:'Sul tavolino ci sono riviste e appunti della squadra.'});obs.push({x:X(16.7),z:Z(12.05),w:1.2,d:.6});
+  station('table','Tavolino relax',DIVE_RELAX_TABLE.x,DIVE_RELAX_TABLE.z+.61,[DIVE_RELAX_TABLE.x,.42,DIVE_RELAX_TABLE.z],'inspect',{message:'Sul tavolino ci sono riviste e appunti della squadra.'});
   station('shelf-1','Archivio',2.4,3.15,null,'inspect',{message:'Cartelline e documenti dell’ufficio.'});station('shelf-2','Archivio',17.5,3.15,null,'inspect',{message:'L’archivio della DIVE ROOM.'});buildMissionNotes(T,{group:roomGroup,roles:R,themes:DIVE_DESK_THEMES,station,textureCanvas,canvasMap,toX:X,toZ:Z,valid});
   greenery([[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]]);
  }else if(zone==='hall'){
@@ -853,8 +853,8 @@ function addOfficeInteractions(){
    obj('mug-'+r.id,'Tazza',x-.936,1.04,z+.29,x-.98,z+.82,'coffee','Pausa caffè!',.22);
    obj('papers-'+r.id,'Appunti',x+.819,.98,z+.27,x+1.04,z+.82,'read','Controllo importantissimo… forse.',.25);
   }
-  obj('dive-table-mug','Tazza sul tavolino',16.98,.54,12.12,16.9,10.96,'coffee','Una pausa meritata.',.25);
-  obj('dive-table-book','Riviste',16.48,.46,12.05,15.72,11.38,'read','Legge con aria molto professionale.',.30);
+  obj('dive-table-mug','Tazza sul tavolino',DIVE_RELAX_TABLE.x+DIVE_RELAX_TABLE.mug.dx,.54,DIVE_RELAX_TABLE.z+DIVE_RELAX_TABLE.mug.dz,DIVE_RELAX_TABLE.x+.28,DIVE_RELAX_TABLE.z+.70,'coffee','Una pausa meritata.',.25);
+  obj('dive-table-book','Riviste',DIVE_RELAX_TABLE.x+DIVE_RELAX_TABLE.book.dx,.46,DIVE_RELAX_TABLE.z+DIVE_RELAX_TABLE.book.dz,DIVE_RELAX_TABLE.x-1.04,DIVE_RELAX_TABLE.z,'read','Legge con aria molto professionale.',.30);
   for(const q of targets){if(q.id.startsWith('shelf-')){q.type='gesture';q.gesture='search';}}
  }else if(zone==='hall'){
   obj('hall-coat','Giacca',1.45,1.9,16.02,1.45,15.26,'jacket','Sfilata aziendale.',.65);
