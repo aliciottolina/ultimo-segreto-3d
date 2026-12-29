@@ -2,7 +2,7 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=109';
-import {loadPauStyle,pauBody,attachPauHead} from './pau-style.js?v=118';
+import {loadPauStyle,pauBody,attachPauHead,attachPauNecklace} from './pau-style.js?v=119';
 
 // The managers have their own geometry/colour variants. The existing
 // playable avatars, animations, textures and rig data remain unmodified.
@@ -83,7 +83,7 @@ export async function attachManager(T,actor){
  const idle=data.gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Missing manager idle');
  const mixer=new T.AnimationMixer(model);mixer.clipAction(idle).play();
  const priorY=actor.position.y;actor.position.y=0;actor.add(model);actor.updateMatrixWorld(true);
- const pauHead=id==='pau'?attachPauHead(T,actor,model,head,data.style,owned):null;if(pauHead)addEyePatch(T,actor,model,head,owned);
+ const pauHead=id==='pau'?attachPauHead(T,actor,model,head,data.style,owned):null;if(pauHead){addEyePatch(T,actor,model,head,owned);attachPauNecklace(T,actor,model,bones.get('chest')??bones.get('spine')??head,owned);}
  const faceAnchor=head.worldToLocal(model.localToWorld(new T.Vector3(id==='pau'?.011:0,id==='pau'?1.734:1.71,id==='pau'?.122:.135)));
  mixer.update(0);actor.updateMatrixWorld(true);
  const sitting=createSeatedController(T,actor,model,body,cfg.base),basePose=createPoseCache(body);

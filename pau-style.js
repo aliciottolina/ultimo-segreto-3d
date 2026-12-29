@@ -28,27 +28,39 @@ export async function loadPauStyle(T,textureLoader){
 }
 export function pauBody(T,body,data){
  const source=body.geometry;if(source.index?.count!==data.count*3)throw Error('Pau body topology');
- const g=source.clone(),base=[],blouse=[],cloth=new Uint8Array(g.attributes.position.count);
+ const g=source.clone(),base=[],blouse=[],neck=[],cloth=new Uint8Array(g.attributes.position.count),sourcePos=source.attributes.position;
  for(let f=0;f<data.count;f++)if(data.mask[f>>3]&(1<<(f&7))){
-  const isCloth=!!(data.garment[f>>3]&(1<<(f&7))),dest=isCloth?blouse:base;
-  for(let j=0;j<3;j++){const i=source.index.getX(f*3+j);dest.push(i);if(isCloth)cloth[i]=1;}
+  const ids=[source.index.getX(f*3),source.index.getX(f*3+1),source.index.getX(f*3+2)];
+  const x=ids.reduce((v,i)=>v+sourcePos.getX(i),0)/3,y=ids.reduce((v,i)=>v+sourcePos.getY(i),0)/3,z=ids.reduce((v,i)=>v+sourcePos.getZ(i),0)/3;
+  // Rebuild the open V-neck continuously, rather than retaining the original
+  // black lanyard silhouette in the old scanned texture.
+  const neckline=y>1.418&&y<1.531&&z>.014&&Math.abs(x-.008)<.15;
+  const bare=neckline&&Math.abs(x-.008)<.016+.64*(y-1.418);
+  const isCloth=!bare&&(neckline||!!(data.garment[f>>3]&(1<<(f&7)))),dest=bare?neck:isCloth?blouse:base;
+  for(const i of ids){dest.push(i);if(isCloth)cloth[i]=1;}
  }
- if(base.length+blouse.length<60000||blouse.length<10000)throw Error('Pau body cut');
+ if(base.length+blouse.length+neck.length<60000||blouse.length<10000)throw Error('Pau body cut');
  const pos=g.attributes.position,changes=new Float32Array(pos.count),smooth=T.MathUtils.smoothstep;
  for(let i=0;i<pos.count;i++)if(cloth[i]){
   const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),torso=(1-smooth(Math.abs(x),.16,.245))*smooth(y,1.00,1.10)*(1-smooth(y,1.40,1.49));
   if(torso<.001)continue;
   const nx=x*(1+.15*torso*Math.exp(-(((y-1.11)/.14)**2))),front=smooth(z,.060,.105)*smooth(y,1.12,1.24)*(1-smooth(y,1.39,1.48));
   const fabric=.150-.045*Math.pow(Math.min(1,Math.abs(x)/.19),2);
-  const nz=z+(fabric-z)*.64*torso*front+.008*torso;
+  let nz=z+(fabric-z)*.64*torso*front+.008*torso;
+  // The badge was part of the scanned mesh, not a removable object. Flatten
+  // the entire central relief into one smooth drape, including the border.
+  const central=(1-smooth(Math.abs(x-.008),.060,.133))*smooth(y,1.08,1.18)*(1-smooth(y,1.36,1.44))*smooth(z,.055,.10);
+  const drape=.124+.041*smooth(y,1.15,1.33)-.027*smooth(y,1.35,1.43)-.012*Math.pow(Math.min(1,Math.abs(x)/.135),2);
+  nz=T.MathUtils.lerp(nz,drape,central);
   pos.setXYZ(i,nx,y,nz);changes[i]=Math.hypot(nx-x,nz-z);
  }
- const indices=new Uint32Array(base.length+blouse.length);indices.set(base);indices.set(blouse,base.length);g.setIndex(new T.BufferAttribute(indices,1));g.clearGroups();g.addGroup(0,base.length,0);g.addGroup(base.length,blouse.length,1);g.morphAttributes={};g.morphTargetsRelative=false;
+ const indices=new Uint32Array(base.length+blouse.length+neck.length);indices.set(base);indices.set(blouse,base.length);indices.set(neck,base.length+blouse.length);g.setIndex(new T.BufferAttribute(indices,1));g.clearGroups();g.addGroup(0,base.length,0);g.addGroup(base.length,blouse.length,1);g.addGroup(base.length+blouse.length,neck.length,2);g.morphAttributes={};g.morphTargetsRelative=false;
  g.computeVertexNormals();const normals=g.attributes.normal,old=source.attributes.normal,v=new T.Vector3(),nv=new T.Vector3();
  for(let i=0;i<pos.count;i++){v.fromBufferAttribute(old,i);nv.fromBufferAttribute(normals,i).lerp(v,1-smooth(changes[i],.001,.012)).normalize();normals.setXYZ(i,nv.x,nv.y,nv.z);}
  g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();
  const original=body.material.clone();original.map=data.shirt;original.roughness=.91;original.metalness=.06;original.needsUpdate=true;
- body.material=[original,new T.MeshStandardMaterial({color:0xf2f1ed,roughness:.94,metalness:0})];
+ const neckSkin=new T.MeshStandardMaterial({color:0xe9a58b,roughness:.91,metalness:0});
+ body.material=[original,new T.MeshStandardMaterial({color:0xf2f1ed,roughness:.94,metalness:0}),neckSkin];
  body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
 }
 export function makePauBob(T){
@@ -103,13 +115,43 @@ export function attachPauHead(T,actor,model,head,data,owned){
    float forehead=exp(-pow(abs((p.y-(1.811+.05*p.x))/.0028),2.0)-pow(abs((p.x-.02)/.085),2.0));
    float maturity=clamp(.060*underEye+.045*crow+.030*smileLine+.026*forehead,0.0,.11)*front;
    diffuseColor.rgb*=1.0-maturity;
+   {
+   vec2 d=p.xy-vec2(.0837,1.754);
+   float eu=dot(d,vec2(.87,.493))/.0245;
+   float ev=dot(d,vec2(-.493,.87))/.012;
+   float top=.95*pow(max(0.0,1.0-eu*eu),.67);
+   float bot=-.76*pow(max(0.0,1.0-eu*eu),.64);
+   float aperture=smoothstep(-1.0,-.86,eu)*(1.0-smoothstep(.83,1.0,eu))*smoothstep(bot-.09,bot+.09,ev)*(1.0-smoothstep(top-.10,top+.035,ev))*smoothstep(.050,.067,p.z);
+   vec3 sclera=vec3(.90,.86,.83)-vec3(.16)*smoothstep(.28,.92,ev);
+   sclera-=vec3(.065)*smoothstep(.70,1.0,abs(eu));
+   vec2 ir=(d-vec2(.0008,.0006))/vec2(.0102,.0113);
+   float radius=length(ir),angle=atan(ir.y,ir.x);
+   float fibres=.013*sin(angle*25.0+radius*8.0)+.009*sin(angle*43.0-radius*7.0);
+   vec3 iris=(vec3(.28,.17,.12)+vec3(.11,.085,.05)*(1.0-radius)+fibres)*(1.0-.38*smoothstep(.78,1.0,radius));
+   iris=mix(iris,vec3(.055,.041,.039),1.0-smoothstep(.40,.50,radius));
+   float spark=(1.0-smoothstep(.50,1.0,length((d-vec2(-.0022,.0044))/vec2(.0018,.0018))))*.82;
+   iris=mix(iris,vec3(.95,.94,.92),spark);
+   vec3 eye=mix(sclera,iris,1.0-smoothstep(.88,1.0,radius));
+   diffuseColor.rgb=mix(diffuseColor.rgb,pow(clamp(eye,0.0,1.0),vec3(2.2)),aperture);
+   }
   `);
  };
- skin.customProgramCacheKey=()=> 'pau-mature-118';
+ skin.customProgramCacheKey=()=> 'pau-mature-119';
  const face=new T.Mesh(geo,skin);
  // No separate mouth object: only the existing lip and jaw vertices move.
  group.add(face,makePauBob(T));
  group.userData.mouth=value=>{face.morphTargetInfluences[0]=.48*T.MathUtils.clamp(value,0,1);};
  group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.userData.aliceImported=true;owned.push(o);}});
  actor.updateMatrixWorld(true);head.attach(group);return group;
+}
+
+export function attachPauNecklace(T,actor,model,chest,owned){
+ const group=new T.Group();model.add(group);
+ const gold=new T.MeshStandardMaterial({color:0xc9a15b,metalness:.64,roughness:.30});
+ const points=[[-.067,1.525,.052],[-.063,1.495,.069],[-.047,1.471,.095],[-.023,1.451,.119],[.006,1.445,.129],[.033,1.454,.119],[.060,1.476,.091],[.074,1.511,.058],[.066,1.544,.007],[.041,1.549,-.054],[-.032,1.543,-.055],[-.067,1.528,.014]];
+ const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)),true,'centripetal');
+ const chain=new T.Mesh(new T.TubeGeometry(curve,64,.0028,7,true),gold);group.add(chain);
+ const pendant=new T.Mesh(new T.SphereGeometry(1,18,12),gold.clone());pendant.scale.set(.008,.0105,.0035);pendant.position.set(.007,1.434,.133);group.add(pendant);
+ group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.userData.aliceImported=true;owned.push(o);}});
+ actor.updateMatrixWorld(true);chest.attach(group);return group;
 }
