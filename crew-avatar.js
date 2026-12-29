@@ -3,12 +3,14 @@ import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
+import {createCastHead,disposeCastHead} from './npc-faces.js?v=132';
+import {castBodyStyle,createCastTorso} from './npc-clothes.js?v=132';
 // Only the approved six models are attached here; Alice keeps her existing Rodin rig.
 const cleanerBases={cleaner1:'elisabetta',cleaner2:'lou'};
 const newCast=new Set(['marta','mike','fra','mirko','andre']);const males=new Set(['mike','fra','mirko','andre']);
-let hairMaskTask;const getHairMask=()=>hairMaskTask??=fetch(new URL('./assets/npcs/cast-hair-v131.bin',import.meta.url)).then(r=>{if(!r.ok)throw Error('Missing short hair mask');return r.arrayBuffer()}).then(b=>new Uint8Array(b));
+let trimTask;const getTrim=()=>trimTask??=fetch(new URL('./assets/npcs/cast-trim-v132.bin',import.meta.url)).then(r=>{if(!r.ok)throw Error('Missing cast trim');return r.arrayBuffer()}).then(b=>new Uint8Array(b));
 const models={marta:'lou',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'eli',cleaner2:'lou',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
-const heights={marta:1.00,mike:1.04,fra:1.09,mirko:1.04,andre:1.02,cleaner1:1.04,cleaner2:.98,sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
+const heights={marta:1.19,mike:1.24,fra:1.30,mirko:1.25,andre:1.23,cleaner1:1.04,cleaner2:.98,sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
 const cache=new Map();
 function load(id){
  if(!cache.has(id)){
@@ -68,36 +70,48 @@ export async function attachCrew(T,actor){
   p.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
   // The actual imported skeleton and hands keep the trolley motions articulated.
  }
+ let replacementHead=null,replacementTorso=null;
  if(newCast.has(id)){
-  const [tex,hair]=await Promise.all([new T.TextureLoader().loadAsync(new URL('./assets/npcs/'+id+'-v131.jpg',import.meta.url).href),males.has(id)?getHairMask():Promise.resolve(null)]);
+  const trim=await getTrim();
   if(!actor.parent||actor.userData.aliceModel)return;
-  tex.flipY=false;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;body.material.map=tex;body.material.color.setHex(0xffffff);body.material.normalMap=null;body.material.roughnessMap=null;body.material.metalnessMap=null;body.material.metalness=0;body.material.roughness=.91;body.material.needsUpdate=true;
+  body.material.dispose();body.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.90,side:T.DoubleSide});
   const g=body.geometry.clone(),p=g.attributes.position,skin=g.attributes.skinIndex,weights=g.attributes.skinWeight,ss=T.MathUtils.smoothstep;
   const headId=body.skeleton.bones.findIndex(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='head');
+  if(headId<0||trim.length!==p.count)throw Error('Invalid original cast rig');
   const armIDs=new Set(body.skeleton.bones.map((b,i)=>/^(upperarm|forearm|hand|clavicle|shoulder)[lr]$/.test(b.name.toLowerCase().replace(/[^a-z]/g,''))?i:-1).filter(i=>i>=0));
-  if(hair&&hair.length!==p.count)throw Error('Wrong cast hair vertex order');
+  const palette=castBodyStyle(T,id),colors=new Float32Array(p.count*3),armInfluence=new Float32Array(p.count),authoredY=new Float32Array(p.count);
   for(let i=0;i<p.count;i++){
    let x=p.getX(i),y=p.getY(i),z=p.getZ(i),ax=Math.abs(x);
+   let arm=0;for(let k=0;k<4;k++)if(armIDs.has(skin.getComponent(i,k)))arm+=weights.getComponent(i,k);arm=T.MathUtils.clamp(arm,0,1);
+   // Preserve the animated sleeves and hands; replace the whole lanyard-bearing torso.
+   armInfluence[i]=arm;authoredY[i]=y;
+   let c=palette.pants.clone();if(arm>.44){c.copy(palette.shirt).lerp(palette.skin,1-ss(y,.965,1.008));}
+   else if(y<.15)c.copy(palette.shoe);
+   c.multiplyScalar(.95+.035*Math.sin(x*30+y*42)+.015*Math.sin(z*65));colors.set([c.r,c.g,c.b],i*3);
    if(males.has(id)){
-    let arm=0;for(let k=0;k<4;k++)if(armIDs.has(skin.getComponent(i,k)))arm+=weights.getComponent(i,k);arm=T.MathUtils.clamp(arm,0,1);
-    // Adult masculine silhouettes: straight shirt front, broader jaw and short hair.
-    const upper=ss(y,.94,1.10)*(1-ss(y,1.34,1.49))*(1-arm),hip=ss(y,.36,.78)*(1-ss(y,.99,1.14))*(1-arm);
-    if(z>0&&ax<.255&&y>1.06&&y<1.46){const panel=ss(y,1.06,1.17)*(1-ss(y,1.34,1.46))*(1-ss(ax,.18,.255))*(1-arm);z=T.MathUtils.lerp(z,.115-.028*Math.pow(Math.min(1,ax/.245),2),panel*.91);}
-    const corp=id==='mike'?1:id==='fra'?-1:id==='mirko'?.13:.22;
-    x*=1+upper*(.09+corp*.37)+hip*(corp*.30-.04);z*=1+upper*(.04+corp*.42)+hip*corp*.28;
-    if(id==='mike'&&z>0&&ax<.23)z+=.055*ss(y,.79,.96)*(1-ss(y,1.18,1.34))*(1-arm);
-    if(y<1.08&&y>.20&&id==='fra'){const q=ss(y,.2,.62)*(1-ss(y,.89,1.08));x*=1-.09*q;z*=1-.10*q;}
-    if(hair[i]){
-      // Trim the shoulder-length locks into a compact, fully joint-weighted haircut.
-      const lower=Math.max(0,1.72-y),len=id==='fra'?.20:id==='andre'?.16:id==='mike'?.30:.23;
-      y=y<1.72?1.72-lower*len:y-(y-1.72)*(id==='andre'?.22:0);
-      x*=id==='mike'?.90:id==='fra'?.80:.84;z=z<0?z*.87:z*.94;
-      if(headId>=0){skin.setXYZW(i,headId,0,0,0);weights.setXYZW(i,1,0,0,0);}
-    }else if(y>1.43){const jaw=ss(y,1.43,1.53)*(1-ss(y,1.64,1.73)),face=ss(y,1.48,1.60)*(1-ss(y,1.78,1.88));const broad=id==='mike'?.27:id==='fra'?.035:id==='mirko'?.15:.19;x*=1+broad*jaw+.045*face;z*=1+.045*face;y-=.018*jaw;}
-   }else if(y>1.39){x*=1+.035*ss(y,1.39,1.56);}
+    const trunk=1-arm,upper=ss(y,.94,1.10)*(1-ss(y,1.34,1.49))*trunk,hip=ss(y,.36,.78)*(1-ss(y,.99,1.14))*trunk;
+    if(z>0&&ax<.255&&y>1.00&&y<1.46){const panel=ss(y,1.00,1.15)*(1-ss(y,1.34,1.46))*(1-ss(ax,.18,.255))*trunk;z=T.MathUtils.lerp(z,.105-.021*Math.pow(Math.min(1,ax/.245),2),panel);}
+    const corp=id==='mike'?1:id==='fra'?-1:id==='mirko'?.16:.26;
+    x*=1+upper*(.22+corp*.37)+hip*(corp*.27-.11);z*=1+upper*(.05+corp*.43)+hip*corp*.28;
+    if(id==='mike'&&z>0&&ax<.25)z+=.075*ss(y,.77,.95)*(1-ss(y,1.18,1.34))*trunk;
+    if(id==='fra'&&y<1.08&&y>.20){const q=ss(y,.2,.62)*(1-ss(y,.89,1.08));x*=1-.14*q;z*=1-.13*q;}
+   }
+   if(arm<.5&&y>.815&&y<1.35){const q=ss(y,.815,.875);x*=1-.15*q;z=-.023+(z+.023)*(1-.19*q);y=Math.min(y,.875);}
    p.setXYZ(i,x,y,z);
   }
-  p.needsUpdate=true;skin.needsUpdate=true;weights.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
+  // Old head and its long hair are not reshaped or shown. Remove their faces
+  // from the original mesh, retaining the existing skinned body and joints.
+  const source=g.index,indices=[];for(let i=0;i<source.count;i+=3){const a=source.getX(i),b=source.getX(i+1),c=source.getX(i+2);const ay=authoredY[a],by=authoredY[b],cy=authoredY[c],lo=Math.min(ay,by,cy),hi=Math.max(ay,by,cy),mean=(ay+by+cy)/3,arm=(armInfluence[a]+armInfluence[b]+armInfluence[c])/3;
+   // Keep complete lower-body triangles, including those crossing the hem.
+   // Cutting on a per-vertex boolean previously left a jagged gap in the pants.
+   const leg=lo<.875&&arm<.5, sleeve=arm>.45&&mean<1.400&&hi<1.45&&trim[a]+trim[b]+trim[c]<2;
+   if(leg||sleeve)indices.push(a,b,c);}
+  g.setIndex(indices);g.setAttribute('color',new T.BufferAttribute(colors,3));p.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
+  replacementTorso=createCastTorso(T,id,body);meshes.push(replacementTorso);
+  replacementHead=createCastHead(T,id);replacementHead.matrixAutoUpdate=false;
+  replacementHead.matrix.copy(body.skeleton.boneInverses[headId]).multiply(body.bindMatrix);
+  body.skeleton.bones[headId].add(replacementHead);
+  for(const mesh of replacementHead.userData.meshes){mesh.userData.aliceImported=true;meshes.push(mesh);}
  }
  if(cleanerBases[id]){
   const pos=body.geometry.attributes.position,h=body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y,hip=h*.465;
@@ -126,7 +140,7 @@ export async function attachCrew(T,actor){
  const legBones=['L','R'].map(side=>['thigh','shin'].map(n=>body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')===(n+side).toLowerCase())));
  const sitCorrection={annalisa:.31,elisabetta:.16,federica:.15,lou:.19,michela:.325,sofia:.125}[id];
  const adjust=new T.Quaternion(),localX=new T.Vector3(1,0,0);
- const contacts=[{side:-1},{side:1}];let walkWeight=0,sitWeight=0,coffee=0,lastX=actor.position.x,lastZ=actor.position.z;
+ const contacts=[{side:-1},{side:1}];let walkWeight=0,sitWeight=0,coffee=0,lastX=actor.position.x,lastZ=actor.position.z,stableY=null;
  const footPoints=samples.map(indices=>new Float32Array(indices.length*3));
  const update=(moving,dt,action,ground,seatHeight,surfaceAt,seatInfo)=>{
   const speed=dt>0?Math.hypot(actor.position.x-lastX,actor.position.z-lastZ)/dt:0;
@@ -136,6 +150,7 @@ export async function attachCrew(T,actor){
   walkWeight=T.MathUtils.lerp(walkWeight,moving&&!seated?1:0,1-Math.exp(-dt*7));
   sitWeight=sitting.advance(dt,seated);
   walk.setEffectiveTimeScale(0);walk.time=dynamics.phase*walk.getClip().duration;
+  if(newCast.has(id))idle.setEffectiveTimeScale(0);
   idle.setEffectiveWeight(1-walkWeight*(1-sitWeight));walk.setEffectiveWeight(walkWeight*(1-sitWeight));sit.setEffectiveWeight(0);
   basePose.restore();mixer.update(dt);basePose.capture();gait.apply(walkWeight,sitWeight);coffee=T.MathUtils.lerp(coffee,action==='coffee'?1:0,1-Math.exp(-dt*5.5));
   actor.updateMatrixWorld(true);
@@ -152,7 +167,11 @@ export async function attachCrew(T,actor){
    if(Number.isFinite(f.y))targetY=Math.max(targetY,f.ground-f.y);
   }
   const groundY=Number.isFinite(targetY)?targetY:ground;
-  if(!seatedPose)actor.position.y=groundY+.001;
+  if(!seatedPose){
+   if(newCast.has(id)){const desired=groundY+.001;stableY=stableY===null||dt===0?desired:T.MathUtils.lerp(stableY,desired,1-Math.exp(-dt*(moving?12:5)));actor.position.y=stableY;}
+   else actor.position.y=groundY+.001;
+  }else if(newCast.has(id))stableY=actor.position.y;
+
   if(stageBone)stageBase.copy(stageBone.quaternion);
   for(const f of contacts)f.lift=Number.isFinite(f.y)?Math.max(0,f.y+actor.position.y-f.ground):0;
  };
@@ -160,10 +179,11 @@ export async function attachCrew(T,actor){
  for(const o of originals){o.visible=false;o.removeFromParent();}
  for(const l of actor.userData.limbs??[])if(l.contact)l.contact.visible=false;
  actor.userData.detachedFallback=originals;
- body.geometry.computeBoundingBox();const height=(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
- actor.userData.aliceModel={update,stageHead,view:()=>{},height,meshes,contacts,hand:gait.hand,arms:gait.arms,dispose(){
+ body.geometry.computeBoundingBox();const height=(newCast.has(id)?1.90:(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y))*model.scale.y;
+ actor.userData.aliceModel={update,stageHead,view:()=>{},height,meshes,contacts,...(replacementHead?{faceWorld:()=>replacementHead.localToWorld(new T.Vector3(0,1.66,.08))}:{}),hand:gait.hand,arms:gait.arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
-  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if((cleanerBases[id]||newCast.has(id))&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
+  if(replacementHead)disposeCastHead(replacementHead);
+  const skeletons=new Set();for(const mesh of meshes){if(replacementHead?.userData.meshes.includes(mesh))continue;if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if((cleanerBases[id]||newCast.has(id))&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}if(mesh===replacementTorso)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
   for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();
  }};
  actor.userData.crewRigged=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;
