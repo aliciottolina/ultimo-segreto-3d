@@ -1,6 +1,13 @@
 import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
 // Shared placement for the Dive lounge table and its interactive objects.
 export const DIVE_RELAX_TABLE={x:17,z:14.95,w:1.2,d:.6,mug:{dx:.28,dz:.07},book:{dx:-.22,dz:0}};
+export const RELAX_LAYOUT={
+ sofas:[{x:7.2,z:5.55,yaw:0},{x:7.2,z:9.95,yaw:Math.PI}],
+ table:{x:7.2,z:7.75,w:1.68,d:.92},
+ dining:{x:12.65,z:8.60,w:1.96,d:.94,chairXs:[12.10,13.20],chairZs:[7.50,9.70]},
+ coffee:{x:12.2,z:5.1},microwave:{x:14.12,z:5.1},
+ guest3:{x:9.1,z:7.40}
+};
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
 let roofStart=0,roofEnd=0,partition=[],partitionGlass=[],rugSurfaces=[],modelPlacements=[],propPlacements=[];
@@ -196,7 +203,7 @@ function shelving(x,z,w){
  }
  obstacle(x,z,w,.5);
 }
-function couch(x,z,col='#596872'){
+function couch(x,z,col='#596872',yaw=0){
  const batch=data.length;
  shadowPoints.push({x,z,rx:1.45,rz:.72});
  // Low timber plinth, upholstery with individually shaped rectangular seat
@@ -215,7 +222,8 @@ function couch(x,z,col='#596872'){
  // A folded woven throw on the outer arm, with a matching fringe.
  const q=x-1.155;box(q,.882,z+.025,.25,.016,.42,'#e5d7c2',2);box(q-.129,.750,z+.025,.017,.26,.42,'#e5d7c2',2);for(let j=0;j<7;j++)box(q-.14,.61,z-.15+j*.058,.020,.025,.022,'#c9b8a0',2);
  obstacle(x,z,2.6,1.1);
- modelPlacements.push({kind:'sofa',x,z,col,yaw:0,start:batch,end:data.length});
+ if(yaw)rotateBatch(batch,x,z,yaw);
+ modelPlacements.push({kind:'sofa',x,z,col,yaw,start:batch,end:data.length});
 }
 function coffee(x=2.5,z=13){
  box(x,.49,z,2.7,.98,.75,'#c5b8a5');box(x,1.04,z,2.85,.13,.88,'#b88c57',1);
@@ -474,12 +482,49 @@ function compactRoom(zone){
   cabinet(7.10,5.48,1.18,'#d2d2c7');pot(6.82,11.30,.72);pot(13.15,11.43,.78);
   cylinder(7.04,.30,7.3,.22,.21,.6,'#a4a9a7');box(6.26,1.28,8.55,.065,.18,.60,'#a2b9b1',2);box(6.29,1.25,8.55,.055,.075,.64,'#bac4c0');
  }else if(relax){
-  box(10,.024,7.7,7.5,.04,5.55,'#c3c0b7',7);
-  couch(7.15,6.4,'#74968b');couch(12.85,6.4,'#af849b');
-  // Relax lounge central coffee table and reading materials.
-  {const start=data.length;ellipse(10,.44,8.18,.84,.075,.57,wood,1);cylinder(10,.22,8.18,.27,.39,.39,'#9b8e76');modelPlacements.push({kind:'coffee-table',x:10,z:8.18,w:1.68,d:1.14,height:0.4775,yaw:0,start,end:data.length});}obstacle(10,8.18,1.68,1.14);
-  for(let i=0;i<3;i++){const from=data.length;box(9.87,.53+i*.025,8.12,.33,.023,.22,['#d5a5aa','#e8e4d7','#9eaeb1'][i]);if(i===2)markProp('relax-book',from);}const mugStart=data.length;cylinder(10.35,.57,8.26,.07,.065,.12,'#e9dfd0');cylinder(10.35,.632,8.26,.054,.054,.006,'#684932');markProp('relax-mug',mugStart);
-  coffee(12.95,10.83);cabinet(6.35,10.85,2.1,'#c4c6b8');shelving(10,4.66,1.9);pot(5.35,5.10,.75);pot(14.65,5.05,.78);pot(5.45,12.0,.83);pot(14.60,12.05,.78);
+  // Two separate, useful zones: a facing lounge pair and a four-seat kitchenette.
+  const layout=RELAX_LAYOUT,{sofas,table,dining,coffee:coffeePos,microwave}=layout;
+  box(7.2,.024,7.75,3.8,.04,5.9,'#b7c9be',7);
+  couch(sofas[0].x,sofas[0].z,'#74968b',sofas[0].yaw);
+  couch(sofas[1].x,sofas[1].z,'#af849b',sofas[1].yaw);
+  const {x:tx,z:tz,w:tw,d:td}=table;
+  {const start=data.length;ellipse(tx,.44,tz,tw/2,.055,td/2,wood,1);cylinder(tx,.22,tz,.27,.39,.39,'#9b8e76');modelPlacements.push({kind:'coffee-table',x:tx,z:tz,w:tw,d:td,height:.495,yaw:0,start,end:data.length});}
+  obstacle(tx,tz,tw,td);
+  for(let i=0;i<3;i++){const from=data.length;box(tx-.16,.508+i*.025,tz-.06,.33,.023,.22,['#d5a5aa','#e8e4d7','#9eaeb1'][i]);if(i===2)markProp('relax-book',from);}
+  {const from=data.length;cylinder(tx+.35,.555,tz+.08,.07,.065,.12,'#e9dfd0');cylinder(tx+.35,.617,tz+.08,.054,.054,.006,'#684932');markProp('relax-mug',from);}
+  // Warm oak dining table, neutral chairs with upholstered seats and slim timber frames.
+  const {x:dx,z:dz,w:dw,d:dd,chairXs,chairZs}=dining;
+  softBox(dx,.887,dz,dw,.09,dd,'#d7b78d',1,.035);
+  for(const a of [-1,1])for(const b of [-1,1])box(dx+a*(dw/2-.14),.435,dz+b*(dd/2-.13),.082,.87,.082,'#8e775e',1);
+  obstacle(dx,dz,dw,dd);shadowPoints.push({x:dx,z:dz,rx:1.12,rz:.57});
+  for(const [row,cz] of chairZs.entries())for(const cx of chairXs){
+   const start=data.length;
+   for(const a of [-1,1])for(const b of [-1,1])rod([cx+a*.225,.015,cz+b*.24],[cx+a*.205,.55,cz+b*.19],.034,'#a18a70');
+   softBox(cx,.54,cz,.57,.10,.55,'#849b91',2,.044);
+   for(const a of [-1,1])rod([cx+a*.22,.49,cz-.22],[cx+a*.22,1.02,cz-.26],.032,'#a18a70');
+   softBox(cx,.97,cz-.24,.54,.25,.085,'#91a79b',2,.035);
+   if(row===1)rotateBatch(start,cx,cz,Math.PI);
+   obstacle(cx,cz,.60,.59);shadowPoints.push({x:cx,z:cz,rx:.34,rz:.34});
+  }
+  for(const cx of chairXs)for(const side of [-1,1]){
+   const zz=dz+side*.245;box(cx,.936,zz,.42,.009,.29,'#c4c6b5',2);
+   cylinder(cx,.949,zz,.132,.118,.020,'#f5f2e9',13);
+   cylinder(cx,.963,zz,.105,.105,.007,'#e5e3dd',13);
+   for(const shift of [-.165,.17])box(cx+shift,.954,zz,.018,.02,.19,'#9ca8a7',12);
+  }
+  // Side-by-side coffee station and microwave cabinet, with the controls facing the dining area.
+  coffee(coffeePos.x,coffeePos.z);cabinet(microwave.x,microwave.z,1.05,'#c5b8a5');
+  {const {x,z}=microwave;const start=data.length;
+   softBox(x,1.225,z,.87,.43,.55,'#b6bfc0',12,.035);
+   softBox(x-.11,1.225,z+.289,.58,.33,.036,'#303b3e',0,.024);
+   box(x-.11,1.225,z+.313,.47,.235,.010,'#526063',4);
+   box(x+.162,1.225,z+.319,.037,.27,.050,'#d1d8d5',12);
+   box(x+.305,1.34,z+.294,.13,.057,.015,'#314746',4);
+   for(let i=0;i<3;i++)box(x+.305,1.27-i*.042,z+.296,.087,.025,.014,'#e2e4de',12);
+   softBox(x+.305,1.115,z+.318,.10,.09,.038,'#3b4548',12,.018);
+
+  }
+  pot(5.35,5.10,.75);pot(5.45,12.0,.83);pot(14.60,12.05,.78);
   box(5.04,2.03,8.73,.09,.94,1.84,'#bdad96');box(5.10,2.03,8.73,.035,.79,1.69,'#d8c6b9');box(5.13,2.14,8.45,.009,.38,.57,'#879d91');
  }
  // The ceiling keeps the original height and changes only its finish.

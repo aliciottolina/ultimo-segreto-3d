@@ -1,9 +1,9 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
-import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE} from './office-layout.js?v=123';
+import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=124';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=108';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=122';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=124';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=123';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice} from './pau-blast.js?v=122';
 import {createSalaryStage} from './replay-scene.js?v=114';
@@ -812,12 +812,18 @@ function constructRoom(){
  }
  else{
   if(zone==='room4'){
-   seats('relax1','Divano relax',7.15,6.4);seats('relax2','Divano relax',12.85,6.4);
-   station('relax-coffee','Macchinetta del caffè',13.60,11.70,[12.28,1.42,11.04],'coffee');station('relax-table','Tavolino relax',10,9.12,null,'inspect',{message:'Riviste e caffè per la pausa.'});
-   // Three colleagues share the left sofa area; the other sofa stays free.
-   ambientPerson('guest1',6.40,6.40,.42,'coffee',true,0.2);
-   ambientPerson('guest2',7.94,6.40,.54,'chat',true,2.1);
-   ambientPerson('guest3',8.92,7.44,-2.14,'coffeechat',false,4.0);
+   const {sofas,table,dining,coffee:counter,microwave,guest3}=RELAX_LAYOUT;
+   for(const [i,q] of sofas.entries())station('relax'+(i+1),'Divano relax',q.x,q.z+(i===0?.86:-.86),null,'seat',{sx:X(q.x),sz:Z(q.z),heading:q.yaw});
+   for(const [row,cz] of dining.chairZs.entries())for(const [col,cx] of dining.chairXs.entries()){
+    station('mensa-seat-'+row+'-'+col,'Sedia mensa',cx+(col===0?-.64:.64),cz,[cx,.65,cz],'seat',{sx:X(cx),sz:Z(cz),heading:row===0?0:Math.PI});
+   }
+   station('relax-coffee','Macchinetta del caffè',counter.x-.67,counter.z+.95,[counter.x-.67,1.42,counter.z+.21],'coffee');
+   station('relax-table','Tavolino relax',table.x,table.z+.90,[table.x,.49,table.z],'inspect',{message:'Riviste e caffè per la pausa.'});
+   station('relax-microwave','Microonde',microwave.x,microwave.z+.95,[microwave.x,1.225,microwave.z+.30],'inspect',{message:'È ora di scaldare il pranzo!'});
+   // Retain the three original colleagues, gathered at the lounge rather than among the dining chairs.
+   ambientPerson('guest1',sofas[0].x-.73,sofas[0].z,.42,'coffee',true,0.2);
+   ambientPerson('guest2',sofas[0].x+.73,sofas[0].z,.54,'chat',true,2.1);
+   ambientPerson('guest3',guest3.x,guest3.z,-1.8,'coffeechat',false,4.0);
   }else if(zone==='carla'||zone==='boss'){
    const carla=zone==='carla',name=carla?'Carla':'Pau',q=station(carla?'carla-delivery':'bossdesk',carla?'Consegna oggetti':'Scrivania di Pau',10,8.20,[10,1.02,7.63],carla?'delivery':'gesture',{gesture:'search',message:'La scrivania di Pau. Meglio non fare domande.'});
    const mount=new T.Group();mount.position.set(X(10.03),1.14*.88,Z(7+.70*.94));roomGroup.add(mount);box(.74,.13,.08,0x8e9b9b,0,-.05,0,mount);plaque(mount,name,0,0,.05,.70,.18,1,q);
@@ -860,9 +866,10 @@ function addOfficeInteractions(){
   obj('hall-coat','Giacca',1.45,1.9,16.02,1.45,15.26,'jacket','Sfilata aziendale.',.65);
   obj('hall-umbrella','Ombrello',2.815,.85,16.255,2.85,15.61,'umbrella','L’ombrello diventa un microfono.',.48);
  }else if(zone==='room4'){
-  obj('relax-book','Riviste',9.87,.56,8.12,9.3,9.30,'read','Legge un articolo impegnatissimo.',.38);
-  obj('relax-mug','Tazza',10.35,.59,8.26,10.65,9.26,'coffee','Ancora un caffè.',.22);
-  obj('relax-archive','Armadio',6.35,1.1,10.85,7.75,10.85,'search','Cerca snack nascosti.',.55);
+  const {table,coffee:counter}=RELAX_LAYOUT;
+  obj('relax-book','Riviste',table.x-.16,.56,table.z-.06,table.x-1.17,table.z,'read','Legge un articolo impegnatissimo.',.38);
+  obj('relax-mug','Tazza',table.x+.35,.59,table.z+.08,table.x+.35,table.z+.91,'coffee','Ancora un caffè.',.22);
+  obj('relax-archive','Mobiletto',counter.x,0.62,counter.z+.4,counter.x,counter.z+.93,'search','Cerca snack nascosti.',.55);
   obj('relax-plant','Pianta',14.6,.7,12.05,13.8,11.5,'hug','Un abbraccio vegetale.',.55);
  }else if(zone==='room3'){
   obj('bath-sink','Lavabo',9.18,1.18,5.62,9.2,6.85,'wash','Lava le mani con grande entusiasmo.',.40);
