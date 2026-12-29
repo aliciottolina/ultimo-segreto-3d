@@ -594,7 +594,7 @@ function mirror(x,y,z,w,h,angle=0,wall='back'){
  const mesh=new T.Mesh(new T.PlaneGeometry(w,h),mat);mesh.position.z=.044;mesh.userData.mirrorTarget=rt;group.add(mesh);
  let last=-Infinity,lastPos=new T.Vector3(Infinity,Infinity,Infinity),lastRot=new T.Quaternion(),lastZoom=-1;
  mesh.onBeforeRender=(renderer,scene,cam)=>{
-  if(reflectionActive||cam!==c||movingNow||performanceTier===0||modal||(mobileRender?cameraZoom<=MIN_ZOOM:cameraZoom<DEFAULT_ZOOM))return;
+  if(reflectionActive||cam!==c||movingNow||portraitView?.kind==='interaction'||action&&action!=='sit'||performanceTier===0||modal||(mobileRender?cameraZoom<=MIN_ZOOM:cameraZoom<DEFAULT_ZOOM))return;
   const elapsed=performance.now()-last,moved=lastPos.distanceToSquared(cam.position)>.000025||lastRot.angleTo(cam.quaternion)>.003||Math.abs(lastZoom-cam.zoom)>.002;if(elapsed<(mobileRender?850:500)||(!moved&&elapsed<1400))return;
   const p=new T.Vector3(),n=new T.Vector3(0,0,1),q=new T.Quaternion();mesh.getWorldPosition(p);mesh.getWorldQuaternion(q);n.applyQuaternion(q);
   const from=cam.position.clone().sub(p);if(from.dot(n)<=0)return;
@@ -720,13 +720,13 @@ function updateAutomaticDoors(dt,positions=doorOccupants()){
 let ambientPeople=[];
 let roomWarmPending=false;
 function warmAdjacent(){
- if(roomWarmPending||graphicsLost||document.hidden||movingNow||!roomCache.size)return;
+ if(roomWarmPending||graphicsLost||document.hidden||movingNow||portraitView||action&&action!=='sit'||!roomCache.size)return;
  const candidates=OFFICE_DOORS[zone].filter(d=>!roomCache.has(d.to));
  if(!candidates.length)return;
  const nearest=candidates.sort((d,e)=>Math.hypot(X(d.x)-a.position.x,Z(d.z)-a.position.z)-Math.hypot(X(e.x)-a.position.x,Z(e.z)-a.position.z))[0];
  if(!modal&&Math.hypot(X(nearest.x)-a.position.x,Z(nearest.z)-a.position.z)>4.8)return;
  const from=zone;roomWarmPending=true;
- const run=()=>{roomWarmPending=false;if(zone!==from||graphicsLost||movingNow||document.hidden||roomCache.has(nearest.to))return;try{ensureRoom(nearest.to)}catch(e){console.warn('Room preload:',e)}};
+ const run=()=>{roomWarmPending=false;if(zone!==from||graphicsLost||movingNow||portraitView||action&&action!=='sit'||document.hidden||roomCache.has(nearest.to))return;try{ensureRoom(nearest.to)}catch(e){console.warn('Room preload:',e)}};
  if('requestIdleCallback' in window)requestIdleCallback(run,{timeout:850});else setTimeout(run,120);
 }
 function buildRoom(){
@@ -1194,9 +1194,9 @@ function animateActor(actor,moving,dt,action=''){
 }
 
 function valid(x,z,planning=false){const b=bounds(),inside=Math.abs(x)<b.x-.45&&Math.abs(z)<b.z-.50;return (inside||!!passAt(x,z))&&!obs.some(o=>!(planning&&o===conferenceBlock)&&Math.abs(x-o.x)<o.w/2+.24&&Math.abs(z-o.z)<o.d/2+.24)}
-function enterZone(to,x=0,z=5.95,heading=Math.PI){seatTransfer=null;pendingDoor=null;activateRoom(to);const b=bounds();a.position.set(T.MathUtils.clamp(x,-b.x+.55,b.x-.55),0,T.MathUtils.clamp(z,-b.z+.55,b.z-.55));a.rotation.y=heading;resetJoy();ready=false;seated=null;path=[];target=null;followCamera(0,true);renderUI()}
+function enterZone(to,x=0,z=5.95,heading=Math.PI){seatTransfer=null;pendingDoor=null;action='';actionUntil=0;finishInteractionView();activateRoom(to);const b=bounds();a.position.set(T.MathUtils.clamp(x,-b.x+.55,b.x-.55),0,T.MathUtils.clamp(z,-b.z+.55,b.z-.55));a.rotation.y=heading;resetJoy();ready=false;seated=null;path=[];target=null;followCamera(0,true);renderUI()}
 function crossDoor(d){
- seatTransfer=null;if(portraitView?.kind==='interaction')endPortraitView();
+ seatTransfer=null;action='';actionUntil=0;finishInteractionView();
  const from=zone,tr=doorTransform(from,d),pos=tr.map(a.position),heading=a.rotation.y+tr.angle;
  // Same world-space position and orientation expressed in the new room's local
  // coordinates. Preserve a held joystick gesture, rather than respawning.
@@ -1213,8 +1213,8 @@ function crossDoor(d){
 }
 function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
 function go(q){
- if(!q||pendingDoor||cinematic||!isActiveTarget(q))return;if(seated){stand();if(seatTransfer)seatTransfer.after=q;return;}if(seatTransfer){seatTransfer.after=q;return;}
- ready=false;action='';path=[];target=null;stuckRoute=0;if(distance(q)<1.15&&q.type!=='walk'){use(q);return}
+ if(!q||modal||pendingDoor||cinematic||!isActiveTarget(q))return;if(portraitView?.kind==='interaction'&&portraitView.target===q&&performance.now()<portraitView.expiresAt)return;if(seated){stand();if(seatTransfer)seatTransfer.after=q;return;}if(seatTransfer){seatTransfer.after=q;return;}
+ ready=false;action='';actionUntil=0;finishInteractionView();path=[];target=null;stuckRoute=0;if(distance(q)<1.15&&q.type!=='walk'){use(q);return}
  const direct=(u,v)=>{const n=Math.max(1,Math.ceil(Math.hypot(v.x-u.x,v.z-u.z)/.12));for(let i=1;i<=n;i++){const f=i/n;if(!valid(u.x+(v.x-u.x)*f,u.z+(v.z-u.z)*f,true))return false}return true};
  if(direct(a.position,q)){path=[{x:q.x,z:q.z}];target=q;return;}
  const step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5});
@@ -1242,27 +1242,27 @@ function advanceSeatTransfer(dt){
  a.rotation.y=m.fromYaw+Math.atan2(Math.sin(m.yaw-m.fromYaw),Math.cos(m.yaw-m.fromYaw))*w;
  if(m.u===1){const next=m.after;seatTransfer=null;if(next)go(next);}
 }
-function stand(){if(!seated)return;const old=seated;seated=null;action='';beginSeatTransfer(old.x,old.z,a.rotation.y,.66,'stand');endPortraitView()}
+function stand(){if(!seated)return;const old=seated;seated=null;action='';actionUntil=0;beginSeatTransfer(old.x,old.z,a.rotation.y,.66,'stand');if(portraitView?.kind==='interaction')finishInteractionView();else endPortraitView()}
 let action='',actionUntil=0;
 function playGesture(name,message,duration=3200,q=null){
  if(seated||cinematic)return;path=[];target=null;ready=false;action=name;actionUntil=performance.now()+duration;
- beginInteractionView(q);
+ beginInteractionView(q,false,actionUntil);
  if(message)toast(message);shadowDirty=true;
 }
 function use(q){
- if(!q||cinematic||pendingDoor||!isActiveTarget(q)||seatTransfer&&seatTransfer.kind==='stand')return;
- if(q.type==='door'||q.type==='conference')return;
+ if(!q||modal||cinematic||pendingDoor||!isActiveTarget(q)||seatTransfer&&seatTransfer.kind==='stand')return;
+ if(q.type==='door'||q.type==='conference'||portraitView?.kind==='interaction'&&portraitView.target===q&&performance.now()<portraitView.expiresAt)return;
  if(q.type==='collect'){collectObject(q.item,q);return;}
  if(q.type==='salary'){carla(q);return;}
  if(q.type==='second'){pressSecond(q);return;}
- if(q.type==='seat'){if(seatTransfer)return;path=[];target=null;seated={x:q.x,z:q.z,seat:q};beginSeatTransfer(q.sx,q.sz,q.heading??Math.PI,.78,'sit');action='sit';beginInteractionView(q,true);toast('Ti sei seduta. Muoviti per alzarti.');return;}
+ if(q.type==='seat'){if(seatTransfer)return;path=[];target=null;seated={x:q.x,z:q.z,seat:q};beginSeatTransfer(q.sx,q.sz,q.heading??Math.PI,.78,'sit');action='sit';actionUntil=0;beginInteractionView(q,true);toast('Ti sei seduta. Muoviti per alzarti.');return;}
  if(q.type==='coffee'){playGesture('coffee','Pausa caffè!',3500,q);return;}
  if(q.type==='gesture'){playGesture(q.gesture,q.message,3200,q);return;}
- beginInteractionView(q);toast(q.message||q.name);
+ action='';actionUntil=0;beginInteractionView(q);toast(q.message||q.name);
 }
 
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
-let modal=false;function show(html,wide=false){modal=true;keys={};keyYaw=null;resetJoy();$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
+let modal=false;function show(html,wide=false){modal=true;keys={};keyYaw=null;resetJoy();path=[];target=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
 function persist(){if(mode==='solo'){soloDone={...done};soloPicked={...picked};soloPressed=pressed;soloSecond=second;localStorage.setItem('diva3d-objects-v1',JSON.stringify({done:soloDone,picked:soloPicked,pressed,second}));}}
 function count(){return R.filter(q=>done[q.id]).length}
 const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,joined,online:mode==='online'&&joined}),notify:toast});
@@ -1283,10 +1283,11 @@ async function api(extra={}){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
  try{const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({room,player:playerId,token,role,zone,x:a.position.x+10,y:a.position.z+8.55,heading:a.rotation.y,action:ready?'ready':action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}finally{clearTimeout(timeout)}
 }
-async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;if(busy){if(!force)return;while(busy)await new Promise(r=>setTimeout(r,60))}busy=true;const syncingRoom=room,syncingRole=role;try{let data=await api(extra);if(syncingRoom!==room||syncingRole!==role||mode!=='online')return;connected=true;const received=performance.now();others=data.players.filter(o=>o.player_id!==playerId).map(o=>{const old=others.find(p=>p.player_id===o.player_id);return {...o,received,travelMs:old&&old.zone===o.zone?Math.max(350,Math.min(1300,received-(old.received??received-800))):0}});picked=Object.fromEntries(data.done.filter(q=>q.task.startsWith('obj:')).map(q=>[q.task.slice(4),true]));done=Object.fromEntries(data.done.filter(q=>q.task.startsWith('delivery:')).map(q=>[q.task.slice(9),true]));
+async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;const syncingRoom=room,syncingRole=role,syncingSession=sessionEpoch;const current=()=>syncingSession===sessionEpoch&&syncingRoom===room&&syncingRole===role&&mode==='online';if(busy){if(!force)return;while(busy){await new Promise(r=>setTimeout(r,60));if(!current())return;}}if(!current())return;busy=true;try{let data=await api(extra);if(!current())return;connected=true;const received=performance.now();others=data.players.filter(o=>o.player_id!==playerId).map(o=>{const old=others.find(p=>p.player_id===o.player_id);return {...o,received,travelMs:old&&old.zone===o.zone?Math.max(350,Math.min(1300,received-(old.received??received-800))):0}});picked=Object.fromEntries(data.done.filter(q=>q.task.startsWith('obj:')).map(q=>[q.task.slice(4),true]));done=Object.fromEntries(data.done.filter(q=>q.task.startsWith('delivery:')).map(q=>[q.task.slice(9),true]));
  const was=pressed,wasSecond=second;pressed=data.done.some(q=>q.task==='salary:button');second=data.done.some(q=>q.task==='salary:second');
- renderUI();if(pressed&&!was&&joined&&!sceneSeen)startPauScene();if(second&&!wasSecond&&joined)toast('Carla: «Venite ragazze, tutte di qua.»');return data}catch(e){connected=false;renderUI();if(force)throw e}finally{busy=false}}
-async function leave(){voice.stop();const wasOnline=mode==='online'&&joined;joined=false;if(wasOnline){while(busy)await new Promise(r=>setTimeout(r,60));try{await api({leave:true})}catch{}}others=[];connected=false}
+ renderUI();if(pressed&&!was&&joined&&!sceneSeen)startPauScene();if(second&&!wasSecond&&joined)toast('Carla: «Venite ragazze, tutte di qua.»');return data}catch(e){if(current()){connected=false;renderUI();if(force)throw e}}finally{busy=false}}
+let sessionEpoch=0;
+async function leave(){sessionEpoch++;voice.stop();const wasOnline=mode==='online'&&joined;joined=false;if(wasOnline){while(busy)await new Promise(r=>setTimeout(r,60));try{await api({leave:true})}catch{}}others=[];connected=false}
 function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'"><img src="./avatars/'+q.id+'.webp" alt="" width="44" height="44"></span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. Ogni personaggio dispone del proprio avatar 3D.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;sceneSeen=pressed;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;done={};picked={};pressed=false;second=false;sceneSeen=false;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);await sync({join:true},true);sceneSeen=pressed;joined=true;hudSignature='';close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;sceneSeen=pressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
 
 // The PAU gag uses one existing room and one bounded set of lightweight
@@ -1338,11 +1339,11 @@ function animatePauDamage(d,t){
 }
 function startPauScene(){
  if(cinematic||sceneSeen)return;
- sceneSeen=true;close();resetJoy();keys={};keyYaw=null;path=[];target=null;action='';ready=false;
+ sceneSeen=true;close();resetJoy();keys={};keyYaw=null;path=[];target=null;action=seated?'sit':'';actionUntil=0;ready=false;worldPointers.clear();pinch=null;skipTap=true;finishInteractionView();followCamera(0);
  const old=roomGroup,state=ensureRoom('boss'),damage=makePauDamage(state);
  // Store the actual camera and room. Only the shot changes, not the player.
  const oldCamera={pos:c.position.clone(),quat:c.quaternion.clone(),zoom:c.zoom};
- const active=[a,...remote.values()],portalState=[];
+ const active=[a,...remote.values()].map(actor=>[actor,actor.visible]),portalState=[];
  for(const p of visiblePortals){if(p.preview){portalState.push([p.preview,p.preview.visible]);p.preview.visible=false;}if(p.returns){portalState.push([p.returns,p.returns.visible]);p.returns.visible=false;}}
  
  // Keep the ceiling/wall cutaway independent of the player's normal camera.
@@ -1363,7 +1364,7 @@ function renderPauScene(now){
   r.shadowMap.needsUpdate=true;r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;return;
  }
  if(!shot.changed){
-  shot.changed=true;for(const actor of shot.active)actor.visible=false;shot.old.visible=false;shot.state.group.visible=true;if(shot.state.group.parent!==s)s.add(shot.state.group);
+  shot.changed=true;for(const [actor] of shot.active)actor.visible=false;shot.old.visible=false;shot.state.group.visible=true;if(shot.state.group.parent!==s)s.add(shot.state.group);
   $('zone').textContent='UFFICIO PAU';c.zoom=1;c.updateProjectionMatrix();c.position.set(0,3.8,4.35);c.lookAt(0,1.1,-1.5);c.updateMatrixWorld(true);
  }
  if(boom>=0){animatePauDamage(shot.damage,boom);if(!shot.boom){shot.boom=true;toast('BOOM!');}
@@ -1371,35 +1372,44 @@ function renderPauScene(now){
  }
  r.shadowMap.needsUpdate=!!shot.boom&&boom<1.6;r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;
  if(t<6.3)return;
- animatePauDamage(shot.damage,4.5);
+ finishPauScene();
+}
+function finishPauScene(){
+ const shot=cinematic;if(!shot)return;
+ try{animatePauDamage(shot.damage,4.5)}catch(e){console.warn('PAU effect cleanup:',e)}
  for(const [o,v] of shot.cut)o.visible=v;
  for(const [o,v] of shot.portalState)o.visible=v;
- shot.state.group.visible=false;s.remove(shot.state.group);shot.old.visible=true;
- for(const actor of shot.active)actor.visible=true;
+ if(shot.state.group!==shot.old){shot.state.group.visible=false;s.remove(shot.state.group);}shot.old.visible=true;
+ for(const [actor,visible] of shot.active)actor.visible=visible;
  c.position.copy(shot.oldCamera.pos);c.quaternion.copy(shot.oldCamera.quat);c.zoom=shot.oldCamera.zoom;c.updateProjectionMatrix();
  const cap=shot.old.userData.salaryCap,npc=shot.old.userData.managerNpc;if(cap)cap.position.y=1.214;if(npc)for(const l of npc.userData.limbs)l.arm.rotation.x=-.96;
- cinematic=null;shadowDirty=true;$('zone').textContent=OFFICE_ZONES[zone];
+ cinematic=null;shadowDirty=true;$('zone').textContent=OFFICE_ZONES[zone];followCamera(0,true);
  const secondTarget=targets.find(q=>q.type==='second');if(secondTarget?.visual)secondTarget.visual.visible=true;
  toast('Carla: «Ops… scusate ragazze, ho sbagliato tasto!»');
  setTimeout(()=>{if(pressed&&!second&&!cinematic&&zone==='carla')toast('Carla: «Eccolo. Era questo!»');},2800);
 }
 
+function missionGesture(q,epoch,gesture,message,duration){
+ if(epoch!==sessionEpoch)return;
+ if(targets.includes(q)&&distance(q)<1.65&&Math.hypot(joyX,joyY)<=JOY_DEADZONE&&!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k])&&!path.length&&!modal&&!seated&&!cinematic)playGesture(gesture,message,duration,q);else if(!cinematic)toast(message);
+ renderUI();
+}
 async function collectObject(o,q){
  if(missionBusy||picked[o.role]||done[o.role]||zone!==o.zone||Math.hypot(a.position.x-X(o.ax),a.position.z-Z(o.az))>1.7)return;
  if(mode==='online'&&role!==o.role){playGesture(o.gesture,'Una piccola pausa dalla missione.',3200,q);return;}
- missionBusy=true;try{
+ const epoch=sessionEpoch;missionBusy=true;try{
   if(mode==='solo'){picked[o.role]=true;persist();}
   else{const d=await sync({collect:o.id},true);if(d?.result!=='collected')return;}
-  playGesture('pickup','Oggetto recuperato! Portalo da Carla.',1400,q);renderUI();
+  missionGesture(q,epoch,'pickup','Oggetto recuperato! Portalo da Carla.',1400);
  }catch(e){toast(e.message)}finally{missionBusy=false;}
 }
 async function carla(q){
  if(missionBusy)return;const deliveries=MISSION_OBJECTS.filter(o=>picked[o.role]&&!done[o.role]&&(mode==='solo'||role===o.role));
  if(deliveries.length){
-  missionBusy=true;try{
+  const epoch=sessionEpoch;missionBusy=true;try{
    if(mode==='solo'){for(const o of deliveries)done[o.role]=true;persist();}
    else {const d=await sync({deliver:true},true);if(d?.result!=='delivered')return;}
-   playGesture('deliver','Oggetto consegnato a Carla! '+count()+'/7',1800,q);renderUI();
+   missionGesture(q,epoch,'deliver','Oggetto consegnato a Carla! '+count()+'/7',1800);
   }catch(e){toast(e.message)}finally{missionBusy=false;}return;
  }
  if(count()<7&&!(mode==='solo'&&missionTest)){
@@ -1414,10 +1424,10 @@ async function carla(q){
 }
 async function pressSecond(q){
  if(missionBusy||!pressed||second)return;
- missionBusy=true;try{
+ const epoch=sessionEpoch;missionBusy=true;try{
   if(mode==='solo'){second=true;persist();}
   else{const d=await sync({second:true},true);if(d?.result!=='second')return;}
-  playGesture('deliver','Carla: «Eccolo! Venite ragazze, tutte di qua.»',2200,q);renderUI();
+  missionGesture(q,epoch,'deliver','Carla: «Eccolo! Venite ragazze, tutte di qua.»',2200);
  }catch(e){toast(e.message)}finally{missionBusy=false;}
 }
 $('lobby').onclick=()=>{if(!cinematic)lobby()};
@@ -1427,7 +1437,7 @@ $('tasks').onclick=()=>{
  show('<div class="eyebrow">Missione</div><h2>Operazione stipendi</h2><p>'+ (second?'Raggiungete la sala convegni.':pressed?'Raggiungi Carla e il piccolo pulsante.': 'Trovate gli oggetti e portateli da Carla. Solo quando sarete tutte presenti si potrà premere il pulsante.')+'</p>'+list+'<p><b>'+count()+'/7 consegnati</b></p><div class="buttons"><button id="close">Torna in ufficio</button>'+(missionTest&&mode==='solo'?'<button id="resetTest">Reset prova</button>':'')+'</div>');
  on('close',close);on('resetTest',()=>{done={};picked={};pressed=false;second=false;sceneSeen=false;persist();renderUI();resetPauDamage();close();});
 };
-$('help').onclick=()=>{if(cinematic)return;show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Tocca gli oggetti, oppure avvicinati e premi E o Interagisci. Durante le interazioni la telecamera si sposta di lato; muovendoti torna alla visuale normale. Apri Missioni per vedere cosa cercare.</p><p>Online ogni personaggio recupera il proprio oggetto e lo consegna a Carla. Per il pulsantone servono tutti e sette gli oggetti e tutte le DIVE nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
+$('help').onclick=()=>{if(cinematic)return;show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Tocca gli oggetti, oppure avvicinati e premi E o Interagisci. Durante le interazioni la telecamera si sposta di lato e torna automaticamente alla visuale normale quando termina il gesto, anche se resti ferma. Apri Missioni per vedere cosa cercare.</p><p>Online ogni personaggio recupera il proprio oggetto e lo consegna a Carla. Per il pulsantone servono tutti e sette gli oggetti e tutte le DIVE nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
 let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null,joySource=null;
 const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?MOBILE_DEADZONE:.12;
@@ -1435,7 +1445,7 @@ function resetJoy(){joyId=null;joySource=null;joyX=joyY=0;joyYaw=null;stick.styl
 function joyMove(e){
  const b=joy.getBoundingClientRect(),displayRadius=b.width/2*.57,inputRadius=b.width/2*(mobileRender?.47:.62);
  const dx=(e.clientX-b.left-b.width/2)/inputRadius,dy=(e.clientY-b.top-b.height/2)/inputRadius,mag=Math.max(1,Math.hypot(dx,dy));
- if(mobileRender&&Math.hypot(joyX,joyY)<=MOBILE_DEADZONE&&Math.hypot(dx,dy)>MOBILE_DEADZONE)joyYaw=mobileCameraYaw;
+ if(mobileRender&&Math.hypot(joyX,joyY)<=MOBILE_DEADZONE&&Math.hypot(dx,dy)>MOBILE_DEADZONE)joyYaw=portraitView?a.rotation.y:mobileCameraYaw;
  joyX=dx/mag;joyY=dy/mag;
  stick.style.transform='translate(calc(-50% + '+joyX*displayRadius+'px),calc(-50% + '+joyY*displayRadius+'px))';
 }
@@ -1471,7 +1481,7 @@ if(nativeTouchJoy){
 }
 addEventListener('keydown',e=>{if(cinematic)return;if(modal){if(e.key==='Escape')close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(key)){e.preventDefault();if(keyYaw===null)keyYaw=portraitView?a.rotation.y:viewYaw}keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else use(near)}if(key==='m'&&!e.repeat)voice.toggleMute()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k]))keyYaw=null});
-addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy()});
+addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true});
 document.addEventListener('visibilitychange',()=>{keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true;if(!document.hidden){clock.getDelta();lastFrameDraw=-Infinity;shadowDirty=true;}});
 $('near').onclick=()=>seated?stand():use(near);
 const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();
@@ -1506,6 +1516,21 @@ function endPortraitView(){
  if(!portraitView)return;
  portraitView=null;$('portraitView').setAttribute('aria-pressed','false');refreshZoomControls();
 }
+// End only the temporary interaction camera. Manual photo mode is independent.
+function finishInteractionView(){
+ if(portraitView?.kind!=='interaction')return false;
+ endPortraitView();cameraTransition=null;chaseAssist=null;mobileChasePose=null;
+ manualLook=false;mobileOrbit=false;mobileCameraYaw=mobileYawTarget=a.rotation.y;
+ lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true;
+ // A finger held on the canvas when the gesture ends must not become a
+ // tap-to-walk or continue an orbit in the normal chase camera.
+ worldPointers.clear();pinch=null;skipTap=true;
+ return true;
+}
+function updateActionLifecycle(now,moving=false){
+ if(action!=='sit'&&(now>=actionUntil||moving)){action='';actionUntil=0;}
+ if(portraitView?.kind==='interaction'&&(moving||now>=portraitView.expiresAt))finishInteractionView();
+}
 function nearbyCompanion(){
  let best=null,dist=2.65;
  for(const [id,b] of remote){const exists=others.some(o=>o.player_id===id&&o.zone===zone);if(!exists)continue;const d=Math.hypot(b.position.x-a.position.x,b.position.z-a.position.z);if(d>.45&&d<dist){best=b;dist=d}}
@@ -1519,7 +1544,7 @@ function beginPortraitView(kind='free'){
  portraitView={kind,yaw,pitch:kind==='seat'?.22:.14,distance:kind==='social'?4.4:kind==='sofa'?3.25:kind==='seat'?2.65:3.1,companion,dirty:true,lastCheck:0,position:null,look:null};
  $('portraitView').setAttribute('aria-pressed','true');followCamera(0);
 }
-function beginInteractionView(q=null,sitting=false){
+function beginInteractionView(q=null,sitting=false,expiresAt=performance.now()+(sitting?1750:1900)){
  if(modal||pendingDoor||cinematic)return;
  const hit=q?.hit||null,ax=a.position.x,az=a.position.z;
  let heading=sitting?(q?.heading??a.rotation.y):a.rotation.y;
@@ -1532,7 +1557,7 @@ function beginInteractionView(q=null,sitting=false){
  endPortraitView();manualLook=false;mobileOrbit=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true;
  // An open side-on (or forward three-quarter) view of the gesture, with
  // framing independent from the persistent walking-camera zoom.
- portraitView={kind:'interaction',yaw:heading+side*Math.PI/2,heading,side,pitch:.23,distance:mobileRender?3.65:3.35,companion:null,hit:sitting?null:hit,sitting,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
+ portraitView={kind:'interaction',yaw:heading+side*Math.PI/2,heading,side,pitch:.23,distance:mobileRender?4.25:3.90,companion:null,hit:sitting?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
  $('portraitView').setAttribute('aria-pressed','true');followCamera(0);
 }
 function portraitZoom(factor){if(!portraitView)return;portraitView.distance=T.MathUtils.clamp(portraitView.distance*factor,1.05,5.8);portraitView.dirty=true;followCamera(0)}
@@ -1548,7 +1573,7 @@ function portraitCamera(dt){
  // Only recalculate collision rays on changes or at a modest rate in a
  // multiplayer two-shot. Static scenes do not add a per-frame ray cast.
  const now=performance.now();
- if(p.dirty||!p.position||action==='sit'&&p.look&&Math.abs(focus.y-p.look.y)>.025||interaction&&p.sitting&&p.look&&now-p.lastCheck>110&&focus.distanceTo(p.look)>.045||partner&&now-p.lastCheck>220){
+ if(p.dirty||!p.position||action==='sit'&&p.look&&now-p.lastCheck>95&&focus.distanceTo(p.look)>.035||partner&&now-p.lastCheck>220){
   roomGroup.updateMatrixWorld(true);
   const evaluate=(yaw,pitch=p.pitch)=>{
    const dx=Math.sin(yaw),dz=Math.cos(yaw),sy=Math.sin(pitch),cp=Math.cos(pitch);
@@ -1590,15 +1615,15 @@ function portraitCamera(dt){
   p.position=best.pos;p.look=focus.clone();p.dirty=false;p.lastCheck=now;
   // A retracting camera also widens the lens, rather than enlarging the
   // character to a face-filling close-up when furniture is nearby.
-  p.renderZoom=interaction?T.MathUtils.clamp(best.dist/Math.min(p.distance,mobileRender?3.35:3.05),.30,1):1;
+  p.renderZoom=interaction?T.MathUtils.clamp(best.dist/Math.min(p.distance,mobileRender?3.95:3.65),.23,1):1;
  }
- c.position.copy(p.position);c.lookAt(p.look);c.zoom=p.renderZoom??1;c.updateProjectionMatrix();c.updateMatrixWorld(true);
+ c.position.copy(p.position);c.lookAt(p.look);const zoom=p.renderZoom??1;if(c.zoom!==zoom){c.zoom=zoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
  // Leave world geometry solid; no new cutaway from this mode.
  const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);
  avatarViewOpacity(1);updateWallCutaway(dt,false);
  return true;
 }
-$('portraitView').onclick=()=>{if(portraitView){endPortraitView();followCamera(0)}else if(Math.hypot(joyX,joyY)<=JOY_DEADZONE&&!path.length&&!Object.values(keys).some(Boolean))beginPortraitView()};
+$('portraitView').onclick=()=>{if(cinematic||modal)return;if(portraitView){if(!finishInteractionView())endPortraitView();followCamera(0)}else if(Math.hypot(joyX,joyY)<=JOY_DEADZONE&&!path.length&&!Object.values(keys).some(Boolean))beginPortraitView()};
 function resetView(){endPortraitView();manualLook=false;mobileOrbit=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
 function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
 let walkZoomReturn=null;
@@ -1618,9 +1643,9 @@ function restoreWalkingZoom(dt,walking){
  refreshZoomControls();
 }
 function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
-r.domElement.onpointerdown=e=>{if(modal||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom,portraitDistance:portraitView?.distance,midX:(Array.from(worldPointers.values())[0].x+e.clientX)/2,midY:(Array.from(worldPointers.values())[0].y+e.clientY)/2,panX,panZ,panY}}};
+r.domElement.onpointerdown=e=>{if(modal||cinematic||e.button>0)return;if(worldPointers.size===0)skipTap=false;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom,portraitDistance:portraitView?.distance,midX:(Array.from(worldPointers.values())[0].x+e.clientX)/2,midY:(Array.from(worldPointers.values())[0].y+e.clientY)/2,panX,panZ,panY}}};
 r.domElement.onpointermove=e=>{
- const p=worldPointers.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+ if(modal||cinematic)return;const p=worldPointers.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
  if(Math.hypot(p.x-p.sx,p.y-p.sy)>(mobileRender?12:8))skipTap=true;
  if(pinch&&worldPointers.size===2){
   const [a,b]=worldPointers.values(),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dist=pinchDistance(),change=Math.abs(dist-pinch.distance);
@@ -1631,13 +1656,13 @@ r.domElement.onpointermove=e=>{
  }else if(skipTap&&portraitView&&worldPointers.size===1){portraitView.yaw-=dx*.009;portraitView.pitch=T.MathUtils.clamp(portraitView.pitch+dy*.006,-.22,.67);portraitView.manual=true;portraitView.dirty=true;followCamera(0);
  }else if(skipTap&&mobileRender&&worldPointers.size===1&&cameraZoom>MIN_ZOOM){if(joyId===null&&!path.length){if(manualLook)resetView();if(!mobileOrbit){mobileOrbit=true;mobileYawTarget=mobileCameraYaw;}mobileYawTarget-=dx*.0045;$('cameraReset').hidden=false;}}else if(skipTap&&cameraZoom>DEFAULT_ZOOM&&worldPointers.size===1){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50);followCamera(0)}
 };
-$('cameraReset').onclick=()=>{if(mobileRender)mobileYawTarget=mobileCameraYaw=a.rotation.y;resetView();followCamera(0)};
+$('cameraReset').onclick=()=>{if(cinematic||modal)return;if(mobileRender)mobileYawTarget=mobileCameraYaw=a.rotation.y;resetView();followCamera(0)};
 
 function endPointer(e,cancel=false){if(!worldPointers.has(e.pointerId))return;const tap=!cancel&&!skipTap&&worldPointers.size===1;worldPointers.delete(e.pointerId);if(worldPointers.size<2)pinch=null;if(tap&&(!portraitView||portraitView.kind==='interaction'))tapWorld(e)}
 r.domElement.onpointerup=e=>endPointer(e);
 r.domElement.onpointercancel=r.domElement.onlostpointercapture=e=>endPointer(e,true);
-r.domElement.addEventListener('wheel',e=>{if(modal)return;e.preventDefault();if(portraitView)portraitZoom(Math.exp(e.deltaY*.0015));else setZoom(cameraZoom*Math.exp(-e.deltaY*.0015))},{passive:false});
-$('zoomIn').onclick=()=>portraitView?portraitZoom(1/1.3):setZoom(cameraZoom*1.3);$('zoomOut').onclick=()=>portraitView?portraitZoom(1.3):setZoom(cameraZoom/1.3);$('zoomFit').onclick=()=>{if(portraitView)endPortraitView();if(cameraZoom<=MIN_ZOOM)setZoom(previousZoom);else{previousZoom=cameraZoom;setZoom(MIN_ZOOM,true)}};setZoom(cameraZoom);
+r.domElement.addEventListener('wheel',e=>{if(modal||cinematic)return;e.preventDefault();if(portraitView)portraitZoom(Math.exp(e.deltaY*.0015));else setZoom(cameraZoom*Math.exp(-e.deltaY*.0015))},{passive:false});
+$('zoomIn').onclick=()=>{if(!cinematic&&!modal){if(portraitView)portraitZoom(1/1.3);else setZoom(cameraZoom*1.3);}};$('zoomOut').onclick=()=>{if(!cinematic&&!modal){if(portraitView)portraitZoom(1.3);else setZoom(cameraZoom/1.3);}};$('zoomFit').onclick=()=>{if(cinematic||modal)return;if(portraitView)endPortraitView();if(cameraZoom<=MIN_ZOOM)setZoom(previousZoom);else{previousZoom=cameraZoom;setZoom(MIN_ZOOM,true)}};setZoom(cameraZoom);
 
 // Camera-relative movement uses a fixed reference per gesture, so a held
 // direction never spins endlessly as the camera follows the avatar.
@@ -1694,6 +1719,7 @@ function avatarViewOpacity(opacity){
  a.visible=opacity>.015;
  // Only the local avatar is affected; other characters share normal materials.
  if(!a.userData.cameraMaterials){a.userData.cameraMaterials=[];a.userData.cameraMeshes=[];a.traverse(o=>{if(o.isMesh&&!o.userData.footContact){if(!o.userData.aliceImported)o.material=o.material.clone();a.userData.cameraMaterials.push(o.material);a.userData.cameraMeshes.push([o,o.castShadow]);}})}
+ if(a.userData.cameraOpacity===opacity)return;a.userData.cameraOpacity=opacity;
  for(const [mesh,casts] of a.userData.cameraMeshes)mesh.castShadow=casts&&opacity>.15;
  for(const m of a.userData.cameraMaterials){const transparent=opacity<.995;if(m.transparent!==transparent){m.transparent=transparent;m.needsUpdate=true}m.opacity=opacity;m.depthWrite=!transparent}
 }
@@ -1877,9 +1903,9 @@ function loop(){
  // Rendering the unchanged scene under a lobby or mission dialog at 60 Hz
  // drains GPU and gets in the way of the UI; keep the network heartbeat alive.
  if(modal&&!seatTransfer&&now-lastFrameDraw<100){if(mode==='online'&&joined&&now-lastPoll>850){lastPoll=now;sync()}return}
- if(cinematic){renderPauScene(now);if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync();}return;}
- const dt=movementFrameTime(rawDt),renderDt=modal?.016:rawDt;let x=0,z=0,power=0,mobileSpeed=null;adaptRenderQuality(rawDt,now);
- try{
+ if(cinematic){try{renderPauScene(now)}catch(e){console.warn('PAU scene recovery:',e);finishPauScene();}if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync();}return;}
+ const dt=movementFrameTime(rawDt),renderDt=modal?.016:rawDt;let x=0,z=0,power=0,mobileSpeed=null;
+ try{adaptRenderQuality(rawDt,now);
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
  let j=Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>JOY_DEADZONE?joyX:kx,dy=j>JOY_DEADZONE?-joyY:ky;if(j<=JOY_DEADZONE)yaw=keyYaw??a.rotation.y;
  if(!modal&&!pendingDoor&&seated&&Math.hypot(dx,dy)>JOY_DEADZONE)stand();advanceSeatTransfer(dt);
@@ -1889,7 +1915,7 @@ function loop(){
 
  $('portraitView').disabled=!!(x||z)||modal;
  let moving=false;
- if(x||z){if(portraitView||manualLook||(mobileRender&&mobileOrbit))resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*(mobileRender?12:8))),(mobileRender?8.5:4.8)*dt);
+ if(x||z){finishInteractionView();if(portraitView||manualLook||(mobileRender&&mobileOrbit))resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*(mobileRender?12:8))),(mobileRender?8.5:4.8)*dt);
   const speed=mobileSpeed??(keys.shift?4.0:mobileRender?MOBILE_TOP_SPEED:2.75)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12)));
   const steps=movementSubsteps(dt),step=dt/steps;
   for(let i=0;i<steps;i++){
@@ -1903,7 +1929,7 @@ function loop(){
  movingNow=moving||!!seatTransfer||!!(x||z);
  if(path.length&&!moving&&!modal){stuckRoute+=dt;if(stuckRoute>1.3){path=[];target=null;stuckRoute=0;toast('Passaggio bloccato. Scegli un altro punto.')}}else stuckRoute=0;
  restoreWalkingZoom(dt,!!(x||z));
- if(action!=='sit'&&(now>actionUntil||moving))action='';
+ updateActionLifecycle(now,moving);
  animateActor(a,moving,dt,action);
  near=null;let bestDistance=1.28;for(const q of targets){if(q.type==='door'||q.type==='conference'||!isActiveTarget(q))continue;const d=distance(q);if(d<bestDistance){near=q;bestDistance=d}}
  const nearButton=$('near'),nearHidden=!seated&&!near||modal,nearText=seated?(mobileRender?'Alzati':'Alzati · E'):near?(near.type==='seat'?'Siediti · ':'Interagisci · ')+near.name:'';
@@ -1926,12 +1952,12 @@ function loop(){
  followCamera(dt);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);
  // Static contact shadows remain in every frame, while the expensive sun
  // map is refreshed at a bounded interval rather than a full second render.
- if(movingNow||ambientPeople.length||[...doorMotions.values()].some(m=>m.progress>0&&m.progress<1)||conferenceMotion.progress>0&&conferenceMotion.progress<1)shadowDirty=true;
+ if(movingNow||action&&action!=='sit'||ambientPeople.length||[...doorMotions.values()].some(m=>m.progress>0&&m.progress<1)||conferenceMotion.progress>0&&conferenceMotion.progress<1)shadowDirty=true;
  const shadowInterval=performanceTier===0?300:mobileRender?170:105;
  if(shadowDirty&&now-lastShadow>=shadowInterval){r.shadowMap.needsUpdate=true;lastShadow=now;shadowDirty=false}
  // Restore the detailed desktop lighting whenever a fast PC is stationary.
  // Movement uses the existing physically lit materials, sky and contacts.
- if(performanceTier===2&&!mobileRender&&!movingNow&&!modal)depthLighting.render(s,c,renderDt);else{r.setRenderTarget(null);r.render(s,c)}
+ if(performanceTier===2&&!mobileRender&&!movingNow&&!modal&&!portraitView&&(!action||action==='sit'))depthLighting.render(s,c,renderDt);else{r.setRenderTarget(null);r.render(s,c)}
  lastFrameDraw=now;renderFailures=0;
  if(now-lastWarm>1600){lastWarm=now;warmAdjacent()}
  if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync()}
@@ -1942,5 +1968,5 @@ function loop(){
  }
 }
 
-if(!lowGraphics)availableFurniture=await loadFurniture(mobileRender?8000:6000);buildRoom();renderUI();$('startup').hidden=true;loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();renderRatio=Math.max(pixelFloor(),Math.min(pixelCap(),renderRatio));r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);shadowDirty=true;lastFrameDraw=-Infinity;followCamera(0)});addEventListener('pagehide',event=>{if(!event.persisted){try{depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
+if(!lowGraphics)availableFurniture=await loadFurniture(mobileRender?8000:6000);buildRoom();renderUI();$('startup').hidden=true;loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();renderRatio=Math.max(pixelFloor(),Math.min(pixelCap(),renderRatio));r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);shadowDirty=true;lastFrameDraw=-Infinity;if(!cinematic)followCamera(0)});addEventListener('pagehide',event=>{if(!event.persisted){try{depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
 
