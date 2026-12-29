@@ -317,7 +317,7 @@ function buildRoom(roles){
  // A shared storage and project-board wall instead of Carla's console.
  box(10,.42,1.52,3.8,.82,1.03,'#d2d3c7');box(10,.88,1.52,3.95,.10,1.12,'#ddbd98',1);for(let dx of [-1.25,0,1.25]){box(10+dx,.43,2.053,1.16,.65,.025,'#e8e3d8');box(10+dx,.60,2.078,.24,.028,.018,'#677175')}obstacle(10,1.52,3.8,1.03);
  box(10,2.26,.19,4.7,1.26,.07,'#b98099');box(10,2.26,.24,4.48,1.05,.03,'#f4eadf');
- for(let i=0;i<5;i++){box(8.15+i*.45,2.43-(i%2)*.24,.265,.29,.20,.01,['#e7d89e','#c5d6d5','#e6c8b3'][i%3]);}
+ // The physical project board is populated with readable mission notes in mission-notes.js.
  // Neutral call centre furnishing; no changes to mission coordinates.
  roles.forEach(desk);shelving(2.4,2.35,2.6);shelving(17.5,2.35,2.6);coffee();couch(17,13.4,'#5cb4ac');couch(6.1,14.4,'#c484b4');{const start=data.length;box(16.7,.38,12.05,1.2,.08,.6,wood,1);for(let x of [16.2,17.2])box(x,.18,12.05,.07,.36,.47,frame);modelPlacements.push({kind:'coffee-table',x:16.7,z:12.05,w:1.2,d:0.6,height:0.42,yaw:0,start,end:data.length});}for(let j=0;j<3;j++){const from=data.length;box(16.48,.438+j*.019,12.05,.32,.017,.22,['#ddd3bd','#8b9b8c','#ad7c80'][j]);if(j===2)markProp('dive-table-book',from);}let mugStart=data.length;cylinder(16.98,.49,12.12,.071,.061,.14,'#e5ded2',13);cylinder(16.98,.565,12.12,.055,.055,.006,'#684932');markProp('dive-table-mug',mugStart);
  [[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]].forEach(q=>plant(...q));

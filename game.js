@@ -1,9 +1,10 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
-import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=103';
+import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=113';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=108';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=110';
+import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=113';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio} from './pau-blast.js?v=110';
 import {speechPlacement,speechTail} from './speech-layout.js?v=106';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
@@ -127,6 +128,22 @@ let playerId=sessionStorage.getItem('diva-player')||crypto.randomUUID(),token=se
 let saved;try{saved=JSON.parse(localStorage.getItem('diva3d-objects-v1')||'{}')}catch{saved={}}
 let soloDone=saved.done||{},soloPicked=saved.picked||{},soloPressed=!!saved.pressed,soloSecond=!!saved.second;
 let picked={...soloPicked},second=soloSecond,sceneSeen=soloPressed,cinematic=null,missionBusy=false;
+let notesRead={};
+try{const v=JSON.parse(localStorage.getItem('diva3d-notes-v1')||'{}');if(v&&typeof v==='object'&&!Array.isArray(v))notesRead=v;}catch{}
+const noteKey=()=>mode==='online'?'room:'+room+':'+role:'solo';
+function missionNoteProgress(){const p=notesRead[noteKey()];return {board:!!p?.board,clues:p?.clues&&typeof p.clues==='object'?p.clues:{}};}
+function recordNoteRead(owner=null){
+ const p=missionNoteProgress();if(owner)p.clues={...p.clues,[owner]:true};else p.board=true;
+ notesRead[noteKey()]=p;try{localStorage.setItem('diva3d-notes-v1',JSON.stringify(notesRead));}catch{}
+ hudSignature='';renderUI();
+}
+function resetNoteReading(){delete notesRead[noteKey()];try{localStorage.setItem('diva3d-notes-v1',JSON.stringify(notesRead));}catch{}}
+function storyStage(){return noteStage({progress:missionNoteProgress(),mode,role,roles:R,picked,done,pressed,second});}
+const htmlText=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+function missionDirection(stage=storyStage()){
+ return ({meeting:'Raggiungete la sala convegni.',pressed:'Carla sta cercando il pulsante giusto.',button:'Riunitevi da Carla.',delivery:'Porta a Carla l’oggetto che hai trovato.',board:'Leggi il messaggio di Carla sulla bacheca dell’Ufficio Dive.',desk:mode==='solo'?'Cerca gli indizi sulle scrivanie delle Dive.':'Sulla tua scrivania c’è un indizio lasciato da Carla.',wait:'Aspetta che le altre Dive consegnino i loro oggetti.',search:'Segui l’indizio, trova il tuo oggetto e portalo da Carla.'})[stage];
+}
+
 const missionTest=new URLSearchParams(location.search).get('missiontest')==='1';
 done={...soloDone};pressed=soloPressed;if(pressed&&!second){second=soloSecond=true;}
 const norm=v=>String(v??'').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -784,7 +801,7 @@ function constructRoom(){
   for(const q of R){const [x,z]=q.desk;const t=station(q.id,q.name,x,z+1.5,null,'gesture',{gesture:'type',message:'Produttività improvvisa.'});const mount=new T.Group();mount.position.set(X(x),1.88*.88,Z(z-.57*.96));roomGroup.add(mount);box(.99,.16,.09,0x666d70,0,-.045,0,mount);plaque(mount,q.name,0,.0,.054,.94,.18,1,t,'metal');plaque(mount,q.name,0,.0,-.054,.94,.18,-1,t,'metal');diveDeskPlaque(q,t);station('chair-'+q.id,'Sedia di '+q.name,x+.72,z+1.04,null,'seat',{sx:X(x),sz:Z(z+1.03),heading:Math.PI})}
   station('coffee','Macchinetta del caffè',3.15,13.8,[1.83,1.42,13.21],'coffee');seats('sofa-left','Divano relax',6.1,14.4);seats('sofa-right','Divano relax',17,13.4);
   station('table','Tavolino relax',16.65,11.44,null,'inspect',{message:'Sul tavolino ci sono riviste e appunti della squadra.'});obs.push({x:X(16.7),z:Z(12.05),w:1.2,d:.6});
-  station('shelf-1','Archivio',2.4,3.15,null,'inspect',{message:'Cartelline e documenti dell’ufficio.'});station('shelf-2','Archivio',17.5,3.15,null,'inspect',{message:'L’archivio della DIVE ROOM.'});station('board','Bacheca DIVE',10,2.55,[10,3.25,.24],'inspect',{message:'Tutti gli oggetti dovranno essere consegnati a Carla.'});
+  station('shelf-1','Archivio',2.4,3.15,null,'inspect',{message:'Cartelline e documenti dell’ufficio.'});station('shelf-2','Archivio',17.5,3.15,null,'inspect',{message:'L’archivio della DIVE ROOM.'});buildMissionNotes(T,{group:roomGroup,roles:R,themes:DIVE_DESK_THEMES,station,textureCanvas,canvasMap,toX:X,toZ:Z,valid});
   greenery([[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]]);
  }else if(zone==='hall'){
   greenery([[2.6,1.05],[18.9,1.1],[18.9,16.0]]);
@@ -1458,6 +1475,7 @@ function use(q){
  if(q.type==='door'){if(q.d){path=[];target=null;autoDoor={from:zone,d:q.d,started:performance.now()};}return;}
  if(q.type==='conference'||portraitView?.kind==='interaction'&&portraitView.target===q&&performance.now()<portraitView.expiresAt)return;
  if(q.precise&&distance(q)>.38){go(q);return;}
+ if(q.type==='mission-notice'||q.type==='mission-clue'){readMissionNote(q);return;}
  if(q.type==='collect'){collectObject(q.item,q);return;}
  if(q.type==='salary'||q.type==='delivery'){carla(q);return;}
  if(q.type==='social'){performSocial(q);return;}
@@ -1542,17 +1560,31 @@ function toast(t){
    speak(actor,name==='Pau'?'Pau':name,line);return;}}
  $('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),Math.min(5200,Math.max(2800,t.length*46)))}
 let modal=false;function show(html,wide=false){hideSocialMenu();hideObjectChoices();clearSpeech();$('selfActions').hidden=true;modal=true;keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
+function readMissionNote(q){
+ if(q.type==='mission-notice'){
+  recordNoteRead();
+  show('<section class="mission-paper board-letter"><div class="paper-kicker">Messaggio sulla bacheca</div><h2>'+htmlText(CARLA_NOTICE.title)+'</h2>'+CARLA_NOTICE.paragraphs.map(p=>'<p>'+htmlText(p)+'</p>').join('')+'<p class="paper-signature">'+htmlText(CARLA_NOTICE.signature)+'</p><div class="buttons"><button id="noteClose">Ho letto</button></div></section>');
+  $('dialog').classList.add('note-dialog');on('noteClose',close);return;
+ }
+ const owner=q.owner,r=roles[owner];if(!r)return;
+ const allowed=noteCanRead(mode,role,owner);
+ if(allowed)recordNoteRead(owner);
+ const body=allowed?DESK_CLUES[owner]:'Questo foglio è per '+r.name+'. Il tuo indizio ti aspetta sulla tua scrivania.';
+ show('<section class="mission-paper desk-letter" style="--note-accent:'+DIVE_DESK_THEMES[owner].accent+'"><div class="paper-kicker">Indizio personale</div><h2>Per '+htmlText(r.name)+'</h2><p>'+htmlText(body)+'</p>'+(allowed?'<p class="paper-signature">Carla</p>':'')+'<div class="buttons"><button id="noteClose">'+(allowed?'Ho letto':'Chiudi')+'</button></div></section>');
+ $('dialog').classList.add('note-dialog');on('noteClose',close);
+}
+
 function persist(){if(mode==='solo'){soloDone={...done};soloPicked={...picked};soloPressed=pressed;soloSecond=second;localStorage.setItem('diva3d-objects-v1',JSON.stringify({done:soloDone,picked:soloPicked,pressed,second}));}}
 function count(){return R.filter(q=>done[q.id]).length}
 const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,joined,online:mode==='online'&&joined}),notify:toast});
 let listen=true;$('listen').onclick=()=>{listen=!listen;$('listen').textContent=listen?'Disattiva ascolto':'Riattiva ascolto';voice.setListening(listen);document.querySelectorAll('audio').forEach(el=>el.muted=!listen)};
 let hudSignature='';
 function renderUI(){
- const signature=JSON.stringify([mode,room,joined,connected,role,pressed,second,R.map(q=>[!!picked[q.id],!!done[q.id]]),others.map(o=>o.role).sort()]);
+ const signature=JSON.stringify([mode,room,joined,connected,role,pressed,second,R.map(q=>[!!picked[q.id],!!done[q.id]]),others.map(o=>o.role).sort(),missionNoteProgress()]);
  if(signature===hudSignature)return;hudSignature=signature;voice.refresh();updateMissionVisuals();$('listen').hidden=!voice.active;
  $('progress').style.width=count()/7*100+'%';$('mini-progress').textContent=count()+'/7';
  $('objective').textContent=second?'Riunitevi':pressed?'Carla: un piccolo errore':count()===7?'Il pulsante è pronto':'Operazione stipendi';
- $('mission').textContent=second?'Raggiungete la sala convegni.':pressed?'Carla sta cercando il pulsante giusto.':picked[role]&&!done[role]?'Porta il tuo oggetto a Carla.':count()===7?'Riunitevi da Carla.':'Trova il tuo oggetto in ufficio.';
+ $('mission').textContent=missionDirection();
  $('connection').textContent=(mode==='online'?(connected?'Online · ':'Connessione… · ')+room:'Prova individuale · LIBERA')+' · '+count()+'/7';
  const online=new Set([role,...others.map(o=>o.role)]);
  $('team').innerHTML=R.map(q=>'<span class="'+(done[q.id]?'done':online.has(q.id)?'online':'')+'">'+q.name+(q.id===role?' (tu)':'')+'</span>').join('');
@@ -1752,11 +1784,17 @@ async function pressSecond(q){
 $('lobby').onclick=()=>{if(!cinematic)lobby()};
 $('tasks').onclick=()=>{
  if(cinematic)return;
- const list=(mode==='solo'?MISSION_OBJECTS:[OBJECT_BY_ROLE[role]]).map(o=>'<p><b>'+roles[o.role].name+'</b> · '+(done[o.role]?'Consegnato':picked[o.role]?'Da portare a Carla':o.name+' · '+OFFICE_ZONES[o.zone])+'</p>').join('');
- show('<div class="eyebrow">Missione</div><h2>Operazione stipendi</h2><p>'+ (second?'Raggiungete la sala convegni.':pressed?'Carla sta cercando il pulsante giusto.': 'Trovate gli oggetti e portateli da Carla. Solo quando sarete tutte presenti si potrà premere il pulsante.')+'</p>'+list+'<p><b>'+count()+'/7 consegnati</b></p><div class="buttons"><button id="close">Torna in ufficio</button>'+(missionTest&&mode==='solo'?'<button id="resetTest">Reset prova</button>':'')+'</div>');
- on('close',close);on('resetTest',()=>{done={};picked={};pressed=false;second=false;sceneSeen=false;persist();renderUI();resetPauDamage();close();});
+ const progress=missionNoteProgress(),current=storyStage();
+ const active=mode==='solo'?MISSION_OBJECTS:[OBJECT_BY_ROLE[role]];
+ const list=active.map(o=>{
+  const name=roles[o.role].name,read=!!progress.clues[o.role];
+  const status=done[o.role]?'Consegnato':picked[o.role]?'Da portare a Carla':read?DESK_CLUES[o.role]:progress.board?'Indizio sulla scrivania':'Leggi prima il messaggio di Carla';
+  return '<li class="mission-journal-row"><b>'+htmlText(name)+'</b><span>'+htmlText(status)+'</span></li>';
+ }).join('');
+ show('<div class="eyebrow">Missione</div><h2>Operazione stipendi</h2><p>'+htmlText(missionDirection(current))+'</p>'+(!progress.board&&!pressed&&!second?'<p class="mission-journal-hint">Trova la bacheca nell’Ufficio Dive, vicino al mobile dell’archivio. Cerca il foglietto più grande.</p>':'')+'<ul class="mission-journal">'+list+'</ul><p><b>'+count()+'/7 consegnati</b></p><div class="buttons"><button id="close">Torna in ufficio</button>'+(missionTest&&mode==='solo'?'<button id="resetTest">Reset prova</button>':'')+'</div>');
+ on('close',close);on('resetTest',()=>{done={};picked={};pressed=false;second=false;sceneSeen=false;resetNoteReading();persist();hudSignature='';renderUI();resetPauDamage();close();});
 };
-$('help').onclick=()=>{if(cinematic)return;show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Tocca direttamente gli oggetti o scegli il loro nome nel menu quando sei vicina. Tocca te stessa o un’altra persona per aprire il menu delle azioni. Durante le interazioni la telecamera si sposta di lato e torna automaticamente alla visuale normale quando termina il gesto, anche se resti ferma. Apri Missioni per vedere cosa cercare.</p><p>Online ogni personaggio recupera il proprio oggetto e lo consegna a Carla. Per il pulsantone servono tutti e sette gli oggetti e tutte le DIVE nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
+$('help').onclick=()=>{if(cinematic)return;show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Tocca direttamente gli oggetti o scegli il loro nome nel menu quando sei vicina. Tocca te stessa o un’altra persona per aprire il menu delle azioni. Durante le interazioni la telecamera si sposta di lato e torna automaticamente alla visuale normale quando termina il gesto, anche se resti ferma. Leggi il foglietto di Carla sulla bacheca dell’Ufficio Dive, poi quello sulla tua scrivania. Il menu Missioni riepiloga gli indizi già letti.</p><p>Online ogni personaggio recupera il proprio oggetto e lo consegna a Carla. Per il pulsantone servono tutti e sette gli oggetti e tutte le DIVE nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
 let keys={},joyId=null,joyX=0,joyY=0,joyYaw=null,keyYaw=null,joySource=null;
 const joy=$('joystick'),stick=$('stick'),JOY_DEADZONE=mobileRender?MOBILE_DEADZONE:.12;
@@ -1827,7 +1865,7 @@ function showTargetHighlight(q,on){
 }
 function nearbyObjects(){
  const eligible=targets.filter(q=>!q.interactionAlias&&!['door','conference','social','second'].includes(q.type)&&isActiveTarget(q));
- const ownerOf=q=>zone==='dive'?/^(keyboard|mouse|mug|papers|chair)-(.+)$/.exec(q.id)?.[2]:null;
+ const ownerOf=q=>zone==='dive'?/^(keyboard|mouse|mug|papers|chair|clue)-(.+)$/.exec(q.id)?.[2]:null;
  const location=q=>q.hit??(q.type==='seat'&&Number.isFinite(q.sx)?{x:q.sx,z:q.sz}:q);
  const forwardX=Math.sin(a.rotation.y),forwardZ=Math.cos(a.rotation.y);
  function proximity(q){
@@ -1835,8 +1873,9 @@ function nearbyObjects(){
   const alignment=d<.28?1:(dx*forwardX+dz*forwardZ)/d;
   return {q,d,approach,alignment,score:Math.min(d,approach+.28)+(1-alignment)*.28};
  }
- const ranked=eligible.map(proximity).filter(v=>v.alignment>=.22&&v.d<=2.10&&(v.approach<=1.28||v.d<=1.45)).sort((v,w)=>v.score-w.score);
+ const ranked=eligible.map(proximity).filter(v=>v.alignment>=.22&&(v.q.boardReach?v.approach<=1.35&&v.d<=3.35:v.d<=2.10&&(v.approach<=1.28||v.d<=1.45))).sort((v,w)=>v.score-w.score);
  if(!ranked.length)return [];
+ const notice=ranked.find(v=>v.q.boardReach&&v.approach<=1.04);if(notice)return [notice.q];
  const first=ranked[0],owner=ownerOf(first.q),spot=location(first.q);
  // Focus just one nearby station, not the entire room. Small objects on
  // the same desktop remain selectable without moving the avatar sideways.
