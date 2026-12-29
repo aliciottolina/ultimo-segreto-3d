@@ -2,7 +2,7 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=109';
-import {loadPauStyle,pauBody,attachPauHead,attachPauNecklace} from './pau-style.js?v=119';
+import {loadPauStyle,pauBody,attachPauHead,attachPauNecklace} from './pau-style.js?v=120';
 
 // The managers have their own geometry/colour variants. The existing
 // playable avatars, animations, textures and rig data remain unmodified.

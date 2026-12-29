@@ -29,30 +29,69 @@ export async function loadPauStyle(T,textureLoader){
 export function pauBody(T,body,data){
  const source=body.geometry;if(source.index?.count!==data.count*3)throw Error('Pau body topology');
  const g=source.clone(),base=[],blouse=[],neck=[],cloth=new Uint8Array(g.attributes.position.count),sourcePos=source.attributes.position;
+ const joints=source.attributes.skinIndex,weights=source.attributes.skinWeight;
+ const coreIds=body.skeleton?.bones?.map((b,i)=>/^(root|pelvis|spine|chest)$/i.test(b.name)?i:-1).filter(i=>i>=0)??[0,1,2,3];
+ const torsoWeights=new Float32Array(sourcePos.count);
+ for(let i=0;i<sourcePos.count;i++){
+  let core=0,total=0;
+  for(let j=0;j<4;j++){const w=weights?.getComponent(i,j)??(j===0?1:0);total+=w;if(coreIds.includes(joints?.getComponent(i,j)??1))core+=w;}
+  torsoWeights[i]=total>0?core/total:0;
+ }
  for(let f=0;f<data.count;f++)if(data.mask[f>>3]&(1<<(f&7))){
   const ids=[source.index.getX(f*3),source.index.getX(f*3+1),source.index.getX(f*3+2)];
   const x=ids.reduce((v,i)=>v+sourcePos.getX(i),0)/3,y=ids.reduce((v,i)=>v+sourcePos.getY(i),0)/3,z=ids.reduce((v,i)=>v+sourcePos.getZ(i),0)/3;
-  // Rebuild the open V-neck continuously, rather than retaining the original
-  // black lanyard silhouette in the old scanned texture.
+  const tw=ids.reduce((v,i)=>v+torsoWeights[i],0)/3;
   const neckline=y>1.418&&y<1.531&&z>.014&&Math.abs(x-.008)<.15;
   const bare=neckline&&Math.abs(x-.008)<.016+.64*(y-1.418);
-  const isCloth=!bare&&(neckline||!!(data.garment[f>>3]&(1<<(f&7)))),dest=bare?neck:isCloth?blouse:base;
+  // A continuous long untucked hem, independent of the old tight shirt's
+  // coloured UV islands and belt. Clothing below the new hem stays black.
+  const bodyBand=y>1.015&&y<1.475&&Math.abs(x-.01)<.24&&(tw>.30||y<1.22);
+  const oldCloth=!!(data.garment[f>>3]&(1<<(f&7)));
+  const isCloth=!bare&&(neckline||bodyBand||oldCloth),dest=bare?neck:isCloth?blouse:base;
   for(const i of ids){dest.push(i);if(isCloth)cloth[i]=1;}
  }
  if(base.length+blouse.length+neck.length<60000||blouse.length<10000)throw Error('Pau body cut');
  const pos=g.attributes.position,changes=new Float32Array(pos.count),smooth=T.MathUtils.smoothstep;
  for(let i=0;i<pos.count;i++)if(cloth[i]){
-  const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),torso=(1-smooth(Math.abs(x),.16,.245))*smooth(y,1.00,1.10)*(1-smooth(y,1.40,1.49));
-  if(torso<.001)continue;
-  const nx=x*(1+.15*torso*Math.exp(-(((y-1.11)/.14)**2))),front=smooth(z,.060,.105)*smooth(y,1.12,1.24)*(1-smooth(y,1.39,1.48));
-  const fabric=.150-.045*Math.pow(Math.min(1,Math.abs(x)/.19),2);
-  let nz=z+(fabric-z)*.64*torso*front+.008*torso;
-  // The badge was part of the scanned mesh, not a removable object. Flatten
-  // the entire central relief into one smooth drape, including the border.
-  const central=(1-smooth(Math.abs(x-.008),.060,.133))*smooth(y,1.08,1.18)*(1-smooth(y,1.36,1.44))*smooth(z,.055,.10);
-  const drape=.124+.041*smooth(y,1.15,1.33)-.027*smooth(y,1.35,1.43)-.012*Math.pow(Math.min(1,Math.abs(x)/.135),2);
-  nz=T.MathUtils.lerp(nz,drape,central);
-  pos.setXYZ(i,nx,y,nz);changes[i]=Math.hypot(nx-x,nz-z);
+  const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),cx=.012,cz=-.002;
+  // Loose rectangular-oval shirt cage: a generous straight side seam from
+  // bust to hip and a single smooth chest fabric plane. This changes cloth
+  // rather than scaling the character's waist, chest or skeleton.
+  const sideLimit=1-smooth(Math.abs(x-cx),.205,.265);
+  const lowerCore=(1-smooth(Math.abs(x-cx),.205,.255))*(1-smooth(y,1.19,1.29));
+  const core=Math.max(lowerCore,smooth(torsoWeights[i],.22,.68));
+  const torso=sideLimit*core*smooth(y,1.008,1.063)*(1-smooth(y,1.365,1.475));
+  let nx=x,ny=y,nz=z;
+  if(torso>.001){
+   // The hem is over the hips, with almost no waist taper. The slightly
+   // flattened oval drapes across both breasts instead of tracing them.
+   const rx=.210+.012*(1-smooth(y,1.07,1.23));
+   const rz=(z>=cz?.171:.152)+.009*(1-smooth(y,1.12,1.33));
+   const dx=x-cx,dz=z-cz,angle=Math.atan2(dz,dx),power=2.65;
+   const radial=Math.pow(Math.pow(Math.abs(dx/rx),power)+Math.pow(Math.abs(dz/rz),power),1/power);
+   if(radial>.10){
+    const folds=1+(.011*Math.sin(angle*7+.7)+.006*Math.sin(angle*11+1.4))*smooth(y,1.015,1.09)*(1-smooth(y,1.28,1.42));
+    const fit=Math.min(.99,torso*.99);
+    nx=T.MathUtils.lerp(x,cx+dx/radial*folds,fit);
+    nz=T.MathUtils.lerp(z,cz+dz/radial*folds,fit);
+   }
+   // The original badge relief is already part of the shell. Its
+   // central front is constrained to the drape, leaving no rectangle.
+   const badge=(1-smooth(Math.abs(x-.008),.062,.120))*smooth(y,1.13,1.18)*(1-smooth(y,1.36,1.43))*smooth(z,.09,.13);
+   if(badge>0){
+    const mid=.168+.012*(1-smooth(y,1.11,1.30))-.025*smooth(y,1.34,1.43);
+    nz=T.MathUtils.lerp(nz,mid-.023*Math.pow(Math.min(1,Math.abs(nx-cx)/.22),2),badge*.88);
+   }
+  }
+  // Release the sleeve circumference a little, following the original
+  // arm centreline and leaving the cuffs and hands undisturbed.
+  const sleeve=(1-core)*smooth(Math.abs(x-cx),.17,.23)*smooth(y,1.005,1.09)*(1-smooth(y,1.40,1.50));
+  if(sleeve>.001){
+   const side=Math.sign(x-cx)||1,a=T.MathUtils.clamp((1.44-y)/.29,0,1),b=T.MathUtils.clamp((1.15-y)/.175,0,1);
+   const centerX=side*(.183+.080*a+.072*b),centerZ=-.010+.010*a+.019*b;
+   nx+=(x-centerX)*.20*sleeve;nz+=(z-centerZ)*.20*sleeve;
+  }
+  pos.setXYZ(i,nx,ny,nz);changes[i]=Math.hypot(nx-x,ny-y,nz-z);
  }
  const indices=new Uint32Array(base.length+blouse.length+neck.length);indices.set(base);indices.set(blouse,base.length);indices.set(neck,base.length+blouse.length);g.setIndex(new T.BufferAttribute(indices,1));g.clearGroups();g.addGroup(0,base.length,0);g.addGroup(base.length,blouse.length,1);g.addGroup(base.length+blouse.length,neck.length,2);g.morphAttributes={};g.morphTargetsRelative=false;
  g.computeVertexNormals();const normals=g.attributes.normal,old=source.attributes.normal,v=new T.Vector3(),nv=new T.Vector3();
@@ -60,7 +99,20 @@ export function pauBody(T,body,data){
  g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();
  const original=body.material.clone();original.map=data.shirt;original.roughness=.91;original.metalness=.06;original.needsUpdate=true;
  const neckSkin=new T.MeshStandardMaterial({color:0xe9a58b,roughness:.91,metalness:0});
- body.material=[original,new T.MeshStandardMaterial({color:0xf2f1ed,roughness:.94,metalness:0}),neckSkin];
+ const fabricMaterial=new T.MeshStandardMaterial({color:0xf2f1ed,roughness:.94,metalness:0});
+ fabricMaterial.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vBlouseRest;').replace('#include <begin_vertex>','#include <begin_vertex>\nvBlouseRest=position;');
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vBlouseRest;').replace('#include <color_fragment>',`#include <color_fragment>
+   float centerTorso=1.0-smoothstep(.22,.255,abs(vBlouseRest.x-.012));
+   float hem=1.0+ .010*cos((vBlouseRest.x-.012)*10.0);
+   float dark=(1.0-smoothstep(hem-.002,hem+.004,vBlouseRest.y))*centerTorso;
+   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.019,.019,.022),dark);
+   float seam=exp(-pow(abs((vBlouseRest.y-hem-.009)/.0025),2.0))*centerTorso;
+   diffuseColor.rgb*=1.0-.045*seam;
+  `);
+ };
+ fabricMaterial.customProgramCacheKey=()=> 'pau-oversize-120';
+ body.material=[original,fabricMaterial,neckSkin];
  body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
 }
 export function makePauBob(T){

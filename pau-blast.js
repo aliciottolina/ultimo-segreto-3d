@@ -135,7 +135,7 @@ export function createPauBlast(T,group,mobile=false){
 let ctx=null,noise=null,active=null,voiceBuffer=null,voiceLoad=null,voiceActive=null,voiceTicket=0;
 function loadPauVoice(){
  if(!ctx||voiceBuffer||voiceLoad)return;
- voiceLoad=fetch(new URL('./assets/managers/pau-urlo-v118.mp3',import.meta.url)).then(r=>{if(!r.ok)throw Error('Pau voice');return r.arrayBuffer();}).then(b=>ctx.decodeAudioData(b)).then(b=>{voiceBuffer=b;}).catch(e=>{console.warn('Pau voice:',e);voiceLoad=null;});
+ voiceLoad=fetch(new URL('./assets/managers/pau-urlo-v120.mp3',import.meta.url)).then(r=>{if(!r.ok)throw Error('Pau voice');return r.arrayBuffer();}).then(b=>ctx.decodeAudioData(b)).then(b=>{voiceBuffer=b;}).catch(e=>{console.warn('Pau voice:',e);voiceLoad=null;});
 }
 export function stopPauVoice(){
  voiceTicket++;if(voiceActive){try{voiceActive.stop();}catch{}voiceActive=null;}
