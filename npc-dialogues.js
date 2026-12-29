@@ -1,6 +1,6 @@
 // Original, fictional office caricatures. Generic guests are placeholders
 // until their individual names, photos and personalities arrive.
-export const NPC_NAMES={carla:'Carla',pau:'Francesca Pau',guest1:'Collega relax 1',guest2:'Collega relax 2',guest3:'Collega relax 3',guest4:'Collega bagno 1',guest5:'Collega bagno 2'};
+export const NPC_NAMES={carla:'Carla',pau:'Francesca Pau',guest1:'Collega relax 1',guest2:'Collega relax 2',guest3:'Collega relax 3',guest4:'Collega bagno 1',guest5:'Collega bagno 2',cleaner1:'Inserviente bionda',cleaner2:'Inserviente castana'};
 export const SOCIAL_ACTIONS=[['talk','Parla'],['insult','Insulta'],['socialhug','Abbraccia']];
 export const SELF_ACTIONS=[['dance','Balla'],['cry','Piangi'],['cheer','Esulta']];
 export const NPC_LINES={
@@ -20,15 +20,20 @@ export const NPC_LINES={
  }
 };
 const generic={talk:['Ciao! Come va?','Finalmente una pausa!'],insult:['Ehi! Ma che modi sono?','Oh, calma!'],socialhug:['Che carina!','Grazie!']};
+const cleanerSpeech={
+ cleaner1:{talk:['Zrék talúm, vrak-shé… SOLDI! Krr-véla.','Naxú kri-vrax, soldi? Zhrum talék!','Shkélu bráx, zrévi trak-soldi.'],insult:['Zrakka! Vréki, Soldi! Xalúm zrek!','Krash-velé, soldi! Zhrak takru!'],socialhug:['Mrravék! Zli-vásh… soldi?','Vrélu trásk, shzha, soldi!']},
+ cleaner2:{talk:['Tzí-tzá, vlek-shuu! SOLDI! Nixára!','Krik-telé, zhum-vrí… soldi?','Zélix, prrá-vra, soldi! Tzík!'],insult:['Tzá-shk! Vríx, soldi! Krék!','Zzrék! Tzalú, soldi, tzú!'],socialhug:['Zzli-vrí! Tralék, soldi!','Kri-kri, zhum! Soldi?']},
+};
+const cleanerPaid={talk:['Sì, adesso vi capisco!','Eccomi, adesso possiamo parlare.'],insult:['Adesso ho capito!','Aspetta un momento.'],socialhug:['Grazie!','Che gentile!']};
 const last=new Map();
-export function npcLine(id,kind,role){
+export function npcLine(id,kind,role,paid=false){
  const special=id==='pau'&&role==='sofia'&&['talk','insult','socialhug','enter'].includes(kind),key=id+':'+(special?'sofia':kind);
- const lines=NPC_LINES[id]?.[special?'sofia':kind]??generic[kind]??['Ciao!'];
+ const lines=(cleanerSpeech[id]?(paid?cleanerPaid[kind]:cleanerSpeech[id][kind]):NPC_LINES[id]?.[special?'sofia':kind])??generic[kind]??['Ciao!'];
  let n=Math.floor(Math.random()*lines.length);if(lines.length>1&&n===last.get(key))n=(n+1)%lines.length;
  last.set(key,n);return lines[n];
 }
 export function encodeSocial(gesture,target){return target?'social:'+gesture+':'+target:gesture;}
 export function decodeSocial(value){
- const match=/^social:(talk|insult|socialhug):(carla|pau|guest[1-5]|alice|sofia|annalisa|michela|elisabetta|federica|lou)$/.exec(value||'');
+ const match=/^social:(talk|insult|socialhug):(carla|pau|guest[1-5]|cleaner[12]|alice|sofia|annalisa|michela|elisabetta|federica|lou)$/.exec(value||'');
  return match?{gesture:match[1],target:match[2]}:null;
 }

@@ -137,7 +137,8 @@ const voicePaths={
  pau:'./assets/managers/pau-urlo-v120.mp3',
  intro:'./assets/managers/carla-intro-v122.mp3',
  apology:'./assets/managers/carla-scusa-v122.mp3',
- tiny:'./assets/managers/carla-pulsantino-v122.mp3'
+ tiny:'./assets/managers/carla-pulsantino-v122.mp3',
+ yuppi:'./assets/npcs/cleaner-yuppi-v128.mp3'
 };
 const voiceBuffers=new Map(),voiceLoads=new Map();
 function loadSceneVoice(key){
@@ -160,6 +161,17 @@ function playSceneVoice(key){
 }
 export function playPauVoice(){playSceneVoice('pau');}
 export function playCarlaVoice(key){if(key!=='pau')playSceneVoice(key);}
+// Independent office-wide one-shot. It does not interrupt Carla or Pau.
+export function playCleanerYuppi(distant=false){
+ if(!ctx||ctx.state!=='running')return;
+ const at=ctx.currentTime;
+ const start=()=>{try{const buffer=voiceBuffers.get('yuppi');if(!buffer||ctx.state!=='running')return;const offset=Math.max(0,ctx.currentTime-at);if(offset>=buffer.duration)return;
+  const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=distant?.44:.68;source.connect(gain);gain.connect(ctx.destination);
+  source.onended=()=>{source.disconnect();gain.disconnect();};source.start(0,offset);
+ }catch(e){console.warn('Cleaner voice:',e);}};
+ if(voiceBuffers.has('yuppi'))start();else loadSceneVoice('yuppi')?.then(start);
+}
+
 export function unlockPauAudio(){
  try{
   const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AC)return;
