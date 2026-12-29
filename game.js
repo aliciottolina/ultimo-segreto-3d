@@ -1,6 +1,7 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
 import {officeLayout} from './office-layout.js?v=99';
+import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=100';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,GESTURES} from './mission-objects.js?v=99';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
@@ -420,8 +421,8 @@ function cityExterior(){
 }
 // Hinged, panelled doors. Only the five listed connections get an
 // interaction target; the main entrance is decorative and never opens.
-let doorVisuals=new Map(),doorPortals=new Map();let pendingDoor=null,conferenceDoor=null,conferenceOpen=false,conferenceAngle=0,conferenceBlock=null;
-const roomCache=new Map(),openConnections=new Set(),doorMotions=new Map();let conferenceMotion={progress:0,requested:false,hold:0};
+let doorVisuals=new Map(),doorPortals=new Map();let pendingDoor=null,autoDoor=null,doorCrossedAt=-Infinity,conferenceDoor=null,conferenceOpen=false,conferenceAngle=0,conferenceBlock=null;
+const roomCache=new Map(),roomRetryAt=new Map(),openConnections=new Set(),doorMotions=new Map();let conferenceMotion={progress:0,requested:false,hold:0};
 const connectionKey=(from,to)=>[from,to].sort().join(':');
 const motionFor=(d,from=zone)=>doorMotions.get(connectionKey(from,d.to));
 const motionEase=m=>T.MathUtils.smoothstep(m?.progress??0,0,1);
@@ -442,7 +443,7 @@ function doorCoordinates(d,x,z){
  return {depth:dx*n.x+dz*n.z,lateral:dx*n.z-dz*n.x};
 }
 function passAt(x,z){
- for(const d of OFFICE_DOORS[zone]){const k=doorCoordinates(d,x,z),v=doorVisuals.get(d.id);if(isDoorOpen(d)&&v?.[0]?.pivot.rotation.y<-1.28&&Math.abs(k.lateral)<apertureWidth(zone,d)/2-.32&&k.depth>=-.68&&k.depth<.26)return d}
+ for(const d of OFFICE_DOORS[zone]){const k=doorCoordinates(d,x,z);if(doorAngle(d)>1.28&&Math.abs(k.lateral)<STANDARD_DOOR.openingHalf-.27&&k.depth>=-.73&&k.depth<.30)return d}
  return null;
 }
 // A doorway is an actual 3D opening. Its adjoining room is drawn in the
@@ -451,53 +452,35 @@ const doorwayPreviews=new Set(),doorY=new T.Vector3(0,1,0);const visiblePortals=
 function makePortal(d,g){
  doorPortals.set(d.id,{d,frame:g,preview:null,planes:Array.from({length:5},()=>new T.Plane()),pairs:[]});
 }
+function buildPortalGlances(layout){
+ const glances=new Map();
+ for(const d of OFFICE_DOORS[zone]){
+  try{const a=portalGeometryData(layout,d),g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(a.position,3));g.setAttribute('normal',new T.BufferAttribute(a.normal,3));g.setAttribute('color',new T.BufferAttribute(a.color,3));g.computeBoundingSphere();glances.set(d.id,g);}
+  catch(e){console.warn('Doorway glimpse:',d.id,e);}
+ }
+ roomGroup.userData.portalGlances=glances;
+}
+function releaseDoorwayPreview(p){
+ if(p.preview){p.preview.removeFromParent();p.preview.traverse(o=>{if(o.isMesh){o.material.dispose();if(o.userData.ownedPortalGeometry)o.geometry.dispose();}});}
+ p.preview=null;p.previewGeometry=null;
+}
 function buildDoorwayPreview(p,from){
- const tr=doorTransform(from,p.d),dest=ensureRoom(p.d.to),root=new T.Group(),mats=new Map();
- root.rotation.y=-tr.angle;
+ const tr=doorTransform(from,p.d),dest=roomCache.get(p.d.to),g=dest?.group.userData.portalGlances?.get(tr.back.id)??null;
+ if(p.preview&&p.previewGeometry===g)return p.preview;
+ releaseDoorwayPreview(p);
+ const root=new T.Group();root.rotation.y=-tr.angle;
  root.position.copy(doorCenter(p.d)).sub(doorCenter(tr.back).applyAxisAngle(doorY,-tr.angle));
- root.visible=false;p.preview=root;p.destination=dest;p.returnSide=tr.back.side;doorwayPreviews.add(p);
- const n=doorOut(p.d),right=new T.Vector3(n.z,0,-n.x),center=doorCenter(p.d);
- const activeHalf=ROOM_SIZES[from][Math.abs(n.x)>.5?1:0]/2;
- const backNormal=doorOut(tr.back),priorHalf=ROOM_SIZES[p.d.to][Math.abs(backNormal.x)>.5?1:0]/2;
- const activeMid=-center.dot(right),priorMid=root.position.clone().sub(center).dot(right);
- const activeMin=activeMid-activeHalf,activeMax=activeMid+activeHalf,priorMin=priorMid-priorHalf,priorMax=priorMid+priorHalf;
- const returns=new T.Group();returns.position.copy(center);returns.rotation.y=doorYaw(p.d);returns.visible=false;p.returns=returns;
- const wallH=ROOM_SIZES[from][2];
- // The cutaway is limited to the overlap between the real rooms. Outside
- // that footprint the shared wall remains solid, closing lateral voids.
- for(const [lo,hi] of [[priorMin,Math.min(priorMax,activeMin)],[Math.max(priorMin,activeMax),priorMax]]){
-  if(hi-lo<.005)continue;
-  const wall=box(hi-lo+.025,wallH,.16,(from==='dive'?0xdedbd4:0xe5e2dc),(lo+hi)/2,wallH/2,.055,returns);
-  wall.castShadow=false;wall.receiveShadow=false;
+ root.visible=false;p.preview=root;p.previewGeometry=g;doorwayPreviews.add(p);
+ const mat=(color,vertexColors=false)=>new T.MeshStandardMaterial({color,vertexColors,roughness:.91,clippingPlanes:p.planes,clipIntersection:false,side:T.DoubleSide});
+ if(g&&g.attributes.position.count){
+  const mesh=new T.Mesh(g,mat(0xffffff,true));mesh.castShadow=false;mesh.receiveShadow=false;root.add(mesh);
+ }else{
+  // If the destination is still loading, keep a small architectural preview
+  // behind the opening. The real room is constructed only outside the draw loop.
+  const entry=new T.Group();entry.position.copy(doorCenter(tr.back));entry.rotation.y=doorYaw(tr.back);root.add(entry);
+  const piece=(w,h,d,x,y,z,color)=>{const mesh=new T.Mesh(new T.BoxGeometry(w,h,d),mat(color));mesh.position.set(x,y,z);mesh.userData.ownedPortalGeometry=true;entry.add(mesh);};
+  piece(5.8,.08,6.8,0,-.04,-3.4,0xb99872);piece(5.8,4.0,.13,0,2,-6.8,0xe3ded3);piece(.13,4,6.8,-2.9,2,-3.4,0xdedbd4);piece(.13,4,6.8,2.9,2,-3.4,0xdedbd4);
  }
- const returnFrame=dest.doorVisuals.get(tr.back.id)?.[0]?.pivot.parent;
- function clipped(mat){
-  if(!mats.has(mat)){
-   // The bathroom's live reflection belongs to its own camera. Use a
-   // softly reflective neutral surface in the doorway, not a stale image.
-   const copy=mat.isShaderMaterial?new T.MeshStandardMaterial({color:0x9ca9aa,metalness:.55,roughness:.22}):mat.clone();
-   copy.clippingPlanes=p.planes;copy.clipIntersection=false;copy.clipShadows=false;mats.set(mat,copy);
-  }
-  return mats.get(mat);
- }
- function cloneNode(src,parent,force=false){
-  if(src===returnFrame||src.userData.city||src.userData.portal)return;
-  let o;
-  if(src.isInstancedMesh){o=new T.InstancedMesh(src.geometry,clipped(src.material),src.count);o.instanceMatrix=src.instanceMatrix;o.instanceColor=src.instanceColor;o.boundingSphere=src.boundingSphere;o.boundingBox=src.boundingBox;}
-  else if(src.isMesh)o=new T.Mesh(src.geometry,Array.isArray(src.material)?src.material.map(clipped):clipped(src.material));
-  else if(src.isSprite)o=new T.Sprite(clipped(src.material));
-  else if(src.isGroup||src.type==='Object3D')o=new T.Group();
-  else return;
-  o.position.copy(src.position);o.quaternion.copy(src.quaternion);o.scale.copy(src.scale);
-  if(src.userData.partition&&o.isMesh){o.material.opacity=src.userData.baseOpacity;o.material.transparent=src.userData.baseTransparent;o.material.depthWrite=src.userData.baseDepthWrite;}
-  o.renderOrder=src.renderOrder;o.castShadow=false;o.receiveShadow=false;o.visible=src.visible||!!src.userData.wall||!!src.userData.roof;
-  parent.add(o);p.pairs.push({src,o,force:force||!!src.userData.wall||!!src.userData.roof});
-  for(const child of src.children)cloneNode(child,o);
- }
- for(const child of dest.group.children)cloneNode(child,root);
- // The city is shared between rooms; clone only its geometry, never move
- // the active skyline or switch the visibility of the active room.
- if(!mobileRender&&p.d.to!=='room3'&&cityGroup){const skyline=new T.Group();root.add(skyline);for(const child of cityGroup.children)cloneNode(child,skyline,true);}
  return root;
 }
 function captureRoom(){return {group:roomGroup,targets,obs,doorVisuals,doorPortals,conferenceDoor,conferenceOpen,conferenceAngle,conferenceBlock,ambientPeople}}
@@ -506,65 +489,69 @@ function restoreRoom(state){
 }
 function ensureRoom(to){
  if(roomCache.has(to))return roomCache.get(to);
- const from=zone,old=captureRoom();zone=to;constructRoom();const state=captureRoom();roomCache.set(to,state);
- state.group.visible=false;s.remove(state.group);zone=from;restoreRoom(old);if(from!=='room3'&&cityGroup)roomGroup.add(cityGroup);$('zone').textContent=OFFICE_ZONES[from];return state;
+ const from=zone,old=captureRoom();let state=null,building=null;
+ try{
+  zone=to;constructRoom();building=roomGroup;state=captureRoom();state.group.visible=false;state.group.removeFromParent();roomCache.set(to,state);roomRetryAt.delete(to);return state;
+ }catch(e){
+  building=building??roomGroup;if(building&&building!==old.group){building.visible=false;building.removeFromParent();}roomRetryAt.set(to,performance.now()+2200);throw e;
+ }finally{
+  // Even an exception during room construction must never replace the
+  // current collision map, door list, lighting context or active room.
+  zone=from;restoreRoom(old);old.group.visible=true;if(old.group.parent!==s)s.add(old.group);
+  if(cityGroup){cityGroup.visible=from!=='room3';if(from!=='room3')old.group.add(cityGroup);}
+  $('zone').textContent=OFFICE_ZONES[from];
+ }
+}
+function hideDoorwayPreviews(){
+ for(const p of doorwayPreviews){if(p.preview){p.preview.visible=false;p.preview.removeFromParent();}if(p.returns)p.returns.removeFromParent();p.external=false;}
+ visiblePortals.clear();
 }
 function activateRoom(to){
- const old=captureRoom();if(roomCache.has(zone))roomCache.set(zone,old);
+ const from=zone,old=captureRoom();if(roomCache.has(zone))roomCache.set(zone,old);
  const state=ensureRoom(to);
- if(old.group!==state.group){old.group.visible=false;s.remove(old.group);}
- zone=to;restoreRoom(state);state.group.visible=true;if(state.group.parent!==s)s.add(state.group);
- for(const p of doorwayPreviews){if(p.preview?.parent===s)s.remove(p.preview);if(p.returns?.parent===s)s.remove(p.returns);p.preview.visible=false;p.external=false;}
- shadowDirty=true;
- if(zone!=='room3'&&cityGroup)roomGroup.add(cityGroup);
- lightRoom(zone);r.shadowMap.needsUpdate=true;
- if(zone==='boss'&&pressed&&sceneSeen&&!cinematic)animatePauDamage(makePauDamage(state),4.5);
- if(cityGroup)cityGroup.visible=zone!=='room3';
- for(const d of OFFICE_DOORS[zone])for(const v of doorVisuals.get(d.id)||[])v.pivot.rotation.y=v.side*doorAngle(d);
- $('zone').textContent=OFFICE_ZONES[zone];
+ try{
+  if(old.group!==state.group){old.group.visible=false;old.group.removeFromParent();}
+  zone=to;restoreRoom(state);state.group.visible=true;if(state.group.parent!==s)s.add(state.group);
+  hideDoorwayPreviews();shadowDirty=true;
+  if(cityGroup){cityGroup.visible=zone!=='room3';if(zone!=='room3')roomGroup.add(cityGroup);}
+  lightRoom(zone);r.shadowMap.needsUpdate=true;
+  if(zone==='boss'&&pressed&&sceneSeen&&!cinematic){try{animatePauDamage(makePauDamage(state),4.5)}catch(e){console.warn('PAU room effect:',e)}}
+  for(const d of OFFICE_DOORS[zone])for(const v of doorVisuals.get(d.id)||[])v.pivot.rotation.y=v.side*doorAngle(d);
+  $('zone').textContent=OFFICE_ZONES[zone];
+ }catch(e){
+  if(state.group!==old.group){state.group.visible=false;state.group.removeFromParent();}
+  zone=from;restoreRoom(old);old.group.visible=true;if(old.group.parent!==s)s.add(old.group);
+  if(cityGroup){cityGroup.visible=from!=='room3';if(from!=='room3')old.group.add(cityGroup);}
+  hideDoorwayPreviews();lightRoom(from);$('zone').textContent=OFFICE_ZONES[from];throw e;
+ }
 }
 // The camera never uses the previous room as its viewpoint in normal play.
 function cameraDoorway(){return null;}
 function renderPortals(dt=0){
- const view=new T.Vector3();c.getWorldDirection(view);
+ const view=new T.Vector3();c.getWorldDirection(view);const visibleNow=new Set(),candidates=[];
  const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
- const visibleNow=new Set();
- const outside=cameraDoorway();
  for(const p of doorPortals.values()){
-  if(!isDoorOpen(p.d)||rearCutaway&&cutawayState[p.d.side])continue;
-  const n=doorOut(p.d),center=doorCenter(p.d),cameraDepth=doorCoordinates(p.d,c.position.x,c.position.z).depth;
-  const delta=center.clone().add(new T.Vector3(0,1.3,0)).sub(c.position);
-  const external=false;
+  if(!isDoorOpen(p.d)||rearCutaway&&cutawayState[p.d.side]||p.previewFailed)continue;
+  const n=doorOut(p.d),center=doorCenter(p.d),cameraDepth=doorCoordinates(p.d,c.position.x,c.position.z).depth,delta=center.clone().add(new T.Vector3(0,1.3,0)).sub(c.position);
   const opening=new T.Box3().setFromCenterAndSize(center.clone().addScaledVector(doorY,STANDARD_DOOR.openingTop/2),new T.Vector3(Math.abs(n.x)>.5?.40:STANDARD_DOOR.width+.30,STANDARD_DOOR.openingTop+.35,Math.abs(n.z)>.5?.40:STANDARD_DOOR.width+.30));
-  if(!external&&(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>(mobileRender?13:28)||!frustum.intersectsBox(opening)))continue;
-  if(!p.preview)buildDoorwayPreview(p,zone);
-  if(p.preview.parent!==s)s.add(p.preview);visibleNow.add(p);p.external=external;p.returns.visible=external;
-  if(external&&p.returns.parent!==s)s.add(p.returns);else if(!external&&p.returns.parent===s)s.remove(p.returns);
-  const boundary=center.clone().addScaledVector(n,-.002);
-  p.planes[0].setFromNormalAndCoplanarPoint(n,boundary);
-  if(external){
-   // The camera is still on the previous side. Keep its actual flooring,
-   // ceiling and lateral walls, clipped at the shared threshold. Only the
-   // reciprocal wall itself is cut away, never the entire previous room.
-   for(let i=1;i<5;i++)p.planes[i].setComponents(0,1,0,1000);
-  }else{
+  if(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>(mobileRender?13:28)||!frustum.intersectsBox(opening))continue;
+  candidates.push({p,n,center,distance:delta.lengthSq()});
+ }
+ candidates.sort((a,b)=>a.distance-b.distance);
+ // Rendering an open doorway must be a cheap cosmetic operation, never a
+ // synchronous room build, a duplicate skyline or a second animated scene.
+ for(const {p,n,center} of candidates.slice(0,mobileRender?1:2)){
+  try{
+   const root=buildDoorwayPreview(p,zone);if(root.parent!==s)s.add(root);
+   const boundary=center.clone().addScaledVector(n,-.002);p.planes[0].setFromNormalAndCoplanarPoint(n,boundary);
    const right=new T.Vector3(n.z,0,-n.x),half=STANDARD_DOOR.openingHalf+.025,top=STANDARD_DOOR.openingTop+.025;
    const corners=[center.clone().addScaledVector(right,-half).addScaledVector(doorY,-.025),center.clone().addScaledVector(right,half).addScaledVector(doorY,-.025),center.clone().addScaledVector(right,half).addScaledVector(doorY,top),center.clone().addScaledVector(right,-half).addScaledVector(doorY,top)];
    const mid=center.clone().addScaledVector(doorY,top/2);
    for(let i=0;i<4;i++){const plane=p.planes[i+1];plane.setFromCoplanarPoints(c.position,corners[i],corners[(i+1)%4]);if(plane.distanceToPoint(mid)<0)plane.negate();}
-  }
-  // Update animation and transforms, with no secondary renderer or texture.
-  p.elapsed=(p.elapsed||0)+dt;
-  if(p.elapsed>=(performanceTier===0?.12:.065)||!visiblePortals.has(p)){
-   for(const npc of p.destination.ambientPeople)updateAmbientPerson(npc,Math.min(p.elapsed,.15));p.elapsed=0;
-   for(const {src,o,force} of p.pairs){
-   o.position.copy(src.position);o.quaternion.copy(src.quaternion);o.scale.copy(src.scale);
-   o.visible=(force||src.visible)&&!(external&&src.userData.wall===p.returnSide);
-  }}
-  // Keep the reciprocal door a single leaf, not two overlapping doors.
-  p.preview.visible=true;
+   root.visible=true;visibleNow.add(p);
+  }catch(e){p.previewFailed=true;releaseDoorwayPreview(p);console.warn('Doorway preview unavailable:',p.d.id,e);}
  }
- for(const p of visiblePortals)if(!visibleNow.has(p)){p.preview.visible=false;p.external=false;s.remove(p.preview);if(p.returns)s.remove(p.returns);}
+ for(const p of visiblePortals)if(!visibleNow.has(p)&&p.preview){p.preview.visible=false;p.preview.removeFromParent();}
  visiblePortals.clear();for(const p of visibleNow)visiblePortals.add(p);
 }
 
@@ -726,13 +713,13 @@ function updateAutomaticDoors(dt,positions=doorOccupants()){
 let ambientPeople=[];
 let roomWarmPending=false;
 function warmAdjacent(){
- if(roomWarmPending||graphicsLost||document.hidden||movingNow||portraitView||action&&action!=='sit'||!roomCache.size)return;
- const candidates=OFFICE_DOORS[zone].filter(d=>!roomCache.has(d.to));
+ if(roomWarmPending||pendingDoor||graphicsLost||document.hidden||movingNow||portraitView||action&&action!=='sit'||!roomCache.size)return;
+ const candidates=OFFICE_DOORS[zone].filter(d=>!roomCache.has(d.to)&&performance.now()>=(roomRetryAt.get(d.to)||0));
  if(!candidates.length)return;
  const nearest=candidates.sort((d,e)=>Math.hypot(X(d.x)-a.position.x,Z(d.z)-a.position.z)-Math.hypot(X(e.x)-a.position.x,Z(e.z)-a.position.z))[0];
- if(!modal&&Math.hypot(X(nearest.x)-a.position.x,Z(nearest.z)-a.position.z)>4.8)return;
+ if(!modal&&Math.hypot(X(nearest.x)-a.position.x,Z(nearest.z)-a.position.z)>7.1)return;
  const from=zone;roomWarmPending=true;
- const run=()=>{roomWarmPending=false;if(zone!==from||graphicsLost||movingNow||portraitView||action&&action!=='sit'||document.hidden||roomCache.has(nearest.to))return;try{ensureRoom(nearest.to)}catch(e){console.warn('Room preload:',e)}};
+ const run=()=>{roomWarmPending=false;if(zone!==from||pendingDoor||graphicsLost||movingNow||portraitView||action&&action!=='sit'||document.hidden||roomCache.has(nearest.to))return;try{ensureRoom(nearest.to)}catch(e){console.warn('Room preload:',e)}};
  if('requestIdleCallback' in window)requestIdleCallback(run,{timeout:850});else setTimeout(run,120);
 }
 function buildRoom(){
@@ -742,7 +729,7 @@ function buildRoom(){
 let availableFurniture=new Set();
 function constructRoom(){
  ambientPeople=[];roomGroup=new T.Group();s.add(roomGroup);targets=[];doorVisuals=new Map();doorPortals=new Map();conferenceDoor=null;conferenceOpen=false;conferenceAngle=0;conferenceBlock=null;floor();
- const layout=officeLayout(zone,R,availableFurniture);roomGroup.userData.rugs=layout.rugSurfaces.map(q=>({...q,x:X(q.x),z:Z(q.z)}));obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);buildObjectProps(layout.props||[]);for(const placement of layout.models){let model=null;try{model=makeFurniture(placement);}catch(e){console.warn('Furniture fallback',placement.kind,e);}if(model){model.userData.furnitureKind=placement.kind;roomGroup.add(model);}else makeOfficeMesh(placement.fallback);}makeOfficeMesh(layout.roof,false,false,true);makeOfficeMesh(layout.glass,true);if(layout.partition?.length)makeOfficeMesh(layout.partition,false,false,false,true);if(layout.partitionGlass?.length)makeOfficeMesh(layout.partitionGlass,true,false,false,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);wallDecor(zone);windowShades(zone);if(zone==='dive')for(const q of R)deskDisplays(q);if(zone!=='room3')cityExterior();
+ const layout=officeLayout(zone,R,availableFurniture);buildPortalGlances(layout);roomGroup.userData.rugs=layout.rugSurfaces.map(q=>({...q,x:X(q.x),z:Z(q.z)}));obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);buildObjectProps(layout.props||[]);for(const placement of layout.models){let model=null;try{model=makeFurniture(placement);}catch(e){console.warn('Furniture fallback',placement.kind,e);}if(model){model.userData.furnitureKind=placement.kind;roomGroup.add(model);}else makeOfficeMesh(placement.fallback);}makeOfficeMesh(layout.roof,false,false,true);makeOfficeMesh(layout.glass,true);if(layout.partition?.length)makeOfficeMesh(layout.partition,false,false,false,true);if(layout.partitionGlass?.length)makeOfficeMesh(layout.partitionGlass,true,false,false,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);wallDecor(zone);windowShades(zone);if(zone==='dive')for(const q of R)deskDisplays(q);if(zone!=='room3')cityExterior();
  for(const d of OFFICE_DOORS[zone])makeDoorVisual(d);
  if(zone==='hall'){mainEntrance();buildConferenceDoor()}if(zone==='room3'){mirror(10,2.02,4.89,3.28,1.32,0,'back');const lamp=box(3.21,.055,.10,0xfff1de,X(10),2.77,Z(4.96));lamp.userData.wall='back';}
  const seats=(id,name,x,z)=>station(id,name,x,z+.86,null,'seat',{sx:X(x),sz:Z(z),heading:0});
@@ -1309,27 +1296,59 @@ function animateActor(actor,moving,dt,action=''){
 }
 
 function valid(x,z,planning=false){const b=bounds(),inside=Math.abs(x)<b.x-.45&&Math.abs(z)<b.z-.50;return (inside||!!passAt(x,z))&&!obs.some(o=>!(planning&&o===conferenceBlock)&&Math.abs(x-o.x)<o.w/2+.24&&Math.abs(z-o.z)<o.d/2+.24)}
-function enterZone(to,x=0,z=5.95,heading=Math.PI){clearInteraction(a);seatTransfer=null;pendingDoor=null;action='';actionUntil=0;finishInteractionView();activateRoom(to);const b=bounds();a.position.set(T.MathUtils.clamp(x,-b.x+.55,b.x-.55),0,T.MathUtils.clamp(z,-b.z+.55,b.z-.55));a.rotation.y=heading;resetJoy();ready=false;seated=null;path=[];target=null;followCamera(0,true);renderUI()}
+function enterZone(to,x=0,z=5.95,heading=Math.PI){clearInteraction(a);seatTransfer=null;pendingDoor=null;autoDoor=null;doorCrossedAt=-Infinity;action='';actionUntil=0;finishInteractionView();activateRoom(to);const b=bounds();a.position.set(T.MathUtils.clamp(x,-b.x+.55,b.x-.55),0,T.MathUtils.clamp(z,-b.z+.55,b.z-.55));a.rotation.y=heading;resetJoy();ready=false;seated=null;path=[];target=null;followCamera(0,true);renderUI()}
+function recoverDoor(d,error){
+ pendingDoor=null;autoDoor=null;path=[];target=null;doorCrossedAt=performance.now();
+ const safe=doorwaySpawn(d,a.position.x,a.position.z,(x,z)=>valid(x,z));
+ if(safe){a.position.x=safe.x;a.position.z=safe.z;}
+ if(error)console.warn('Door passage recovered:',d.id,error);
+ resetJoy();keys={};keyYaw=null;followCamera(0,true);toast('Passaggio non disponibile. Riprova.');
+}
 function crossDoor(d){
+ if(pendingDoor||cinematic||modal||performance.now()-doorCrossedAt<220)return false;
+ const from=zone;
+ if(!roomCache.has(d.to)){
+  const pending={from,d};pendingDoor=pending;autoDoor=null;path=[];target=null;
+  const safe=doorwaySpawn(d,a.position.x,a.position.z,(x,z)=>valid(x,z));
+  if(safe){a.position.x=safe.x;a.position.z=safe.z;}
+  toast('Caricamento stanza…');
+  // Paint the loading feedback first, then build at most one room. Always
+  // release the movement lock even if an asset or room fails to load.
+  setTimeout(()=>{
+   if(pendingDoor!==pending)return;
+   try{if(zone!==from||modal||cinematic)return;ensureRoom(d.to);pendingDoor=null;crossDoor(d);}
+   catch(e){recoverDoor(d,e);}
+   finally{if(pendingDoor===pending)pendingDoor=null;}
+  },55);
+  return false;
+ }
+ const tr=doorTransform(from,d),pos=tr.map(a.position),heading=wrapAngle(a.rotation.y+tr.angle);
+ const dst=roomCache.get(d.to),[w,depth]=ROOM_SIZES[d.to];
+ const safe=doorwaySpawn(tr.back,pos.x,pos.z,(x,z)=>Math.abs(x)<w/2-.45&&Math.abs(z)<depth/2-.50&&!dst.obs.some(o=>Math.abs(x-o.x)<o.w/2+.24&&Math.abs(z-o.z)<o.d/2+.24));
+ if(!safe){recoverDoor(d,new Error('No safe floor at destination'));return false;}
  clearInteraction(a);seatTransfer=null;action='';actionUntil=0;finishInteractionView();
- const from=zone,tr=doorTransform(from,d),pos=tr.map(a.position),heading=a.rotation.y+tr.angle;
- // Same world-space position and orientation expressed in the new room's local
- // coordinates. Preserve a held joystick gesture, rather than respawning.
- const anchor=tr.map(new T.Vector3(cameraAnchorX,0,cameraAnchorZ));
- // Carry the held travel direction across rooms without a delayed camera turn.
- cameraTransition=null;
- cameraEntry=tr.back;chaseAssist=null;mobileChasePose=null;
-
- activateRoom(d.to);a.position.copy(pos);a.rotation.y=heading;
- cameraAnchorX=anchor.x;cameraAnchorZ=anchor.z;cameraYaw+=tr.angle;viewYaw+=tr.angle;if(mobileRender){mobileCameraYaw+=tr.angle;mobileYawTarget+=tr.angle;}
- if(joyYaw!==null)joyYaw+=tr.angle;if(keyYaw!==null)keyYaw+=tr.angle;
- if(manualLook)resetView();ready=false;seated=null;path=[];target=null;
- renderUI();sync();
+ try{activateRoom(d.to);}catch(e){recoverDoor(d,e);return false;}
+ a.position.set(safe.x,0,safe.z);a.rotation.y=heading;doorCrossedAt=performance.now();pendingDoor=null;autoDoor=null;
+ cameraTransition=null;cameraEntry=null;chaseAssist=null;mobileChasePose=null;
+ cameraAnchorX=safe.x;cameraAnchorZ=safe.z;cameraYaw=wrapAngle(cameraYaw+tr.angle);viewYaw=wrapAngle(viewYaw+tr.angle);
+ if(mobileRender){mobileCameraYaw=wrapAngle(mobileCameraYaw+tr.angle);mobileYawTarget=wrapAngle(mobileYawTarget+tr.angle);}
+ if(joyYaw!==null)joyYaw=wrapAngle(joyYaw+tr.angle);if(keyYaw!==null)keyYaw=wrapAngle(keyYaw+tr.angle);
+ ready=false;seated=null;path=[];target=null;followCamera(0,true);
+ renderUI();sync();return true;
+}
+function assistDoorDirection(x,z){
+ for(const d of OFFICE_DOORS[zone]){
+  const n=doorOut(d),k=doorCoordinates(d,a.position.x,a.position.z);
+  if(k.depth< -1.15||k.depth>.10||Math.abs(k.lateral)>.88||x*n.x+z*n.z<.45)continue;
+  const shift=T.MathUtils.clamp(-k.lateral*.85,-.55,.55),nx=x+n.z*shift,nz=z-n.x*shift,l=Math.hypot(nx,nz);
+  if(l>0)return {x:nx/l,z:nz/l};
+ }
+ return {x,z};
 }
 function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
 function go(q){
  if(!q||modal||pendingDoor||cinematic||!isActiveTarget(q))return;if(portraitView?.kind==='interaction'&&portraitView.target===q&&performance.now()<portraitView.expiresAt)return;if(seated){stand();if(seatTransfer)seatTransfer.after=q;return;}if(seatTransfer){seatTransfer.after=q;return;}
- ready=false;action='';actionUntil=0;finishInteractionView();path=[];target=null;stuckRoute=0;if(distance(q)<(q.precise?.28:1.15)&&q.type!=='walk'){use(q);return}
+ ready=false;action='';actionUntil=0;finishInteractionView();path=[];target=null;autoDoor=null;stuckRoute=0;if(distance(q)<(q.type==='door'?.55:q.precise?.28:1.15)&&q.type!=='walk'){use(q);return}
  const direct=(u,v)=>{const n=Math.max(1,Math.ceil(Math.hypot(v.x-u.x,v.z-u.z)/.12));for(let i=1;i<=n;i++){const f=i/n;if(!valid(u.x+(v.x-u.x)*f,u.z+(v.z-u.z)*f,true))return false}return true};
  if(direct(a.position,q)){path=[{x:q.x,z:q.z}];target=q;return;}
  const step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5});
@@ -1366,7 +1385,8 @@ function playGesture(name,message,duration=3200,q=null){
 }
 function use(q){
  if(!q||modal||cinematic||pendingDoor||!isActiveTarget(q)||seatTransfer&&seatTransfer.kind==='stand')return;
- if(q.type==='door'||q.type==='conference'||portraitView?.kind==='interaction'&&portraitView.target===q&&performance.now()<portraitView.expiresAt)return;
+ if(q.type==='door'){if(q.d){path=[];target=null;autoDoor={from:zone,d:q.d,started:performance.now()};}return;}
+ if(q.type==='conference'||portraitView?.kind==='interaction'&&portraitView.target===q&&performance.now()<portraitView.expiresAt)return;
  if(q.precise&&distance(q)>.38){go(q);return;}
  if(q.type==='collect'){collectObject(q.item,q);return;}
  if(q.type==='salary'){carla(q);return;}
@@ -1378,7 +1398,7 @@ function use(q){
 }
 
 function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2800)}
-let modal=false;function show(html,wide=false){modal=true;keys={};keyYaw=null;resetJoy();path=[];target=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
+let modal=false;function show(html,wide=false){modal=true;keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
 function persist(){if(mode==='solo'){soloDone={...done};soloPicked={...picked};soloPressed=pressed;soloSecond=second;localStorage.setItem('diva3d-objects-v1',JSON.stringify({done:soloDone,picked:soloPicked,pressed,second}));}}
 function count(){return R.filter(q=>done[q.id]).length}
 const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,joined,online:mode==='online'&&joined}),notify:toast});
@@ -1455,7 +1475,7 @@ function animatePauDamage(d,t){
 }
 function startPauScene(){
  if(cinematic||sceneSeen)return;clearInteraction(a);for(const b of remote.values())clearInteraction(b);
- sceneSeen=true;close();resetJoy();keys={};keyYaw=null;path=[];target=null;action=seated?'sit':'';actionUntil=0;ready=false;worldPointers.clear();pinch=null;skipTap=true;finishInteractionView();followCamera(0);
+ sceneSeen=true;close();resetJoy();keys={};keyYaw=null;path=[];target=null;autoDoor=null;pendingDoor=null;action=seated?'sit':'';actionUntil=0;ready=false;worldPointers.clear();pinch=null;skipTap=true;finishInteractionView();followCamera(0);
  const old=roomGroup,state=ensureRoom('boss'),damage=makePauDamage(state);
  // Store the actual camera and room. Only the shot changes, not the player.
  const oldCamera={pos:c.position.clone(),quat:c.quaternion.clone(),zoom:c.zoom};
@@ -2034,13 +2054,17 @@ function loop(){
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
  let j=Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>JOY_DEADZONE?joyX:kx,dy=j>JOY_DEADZONE?-joyY:ky;if(j<=JOY_DEADZONE)yaw=keyYaw??a.rotation.y;
  if(!modal&&!pendingDoor&&seated&&Math.hypot(dx,dy)>JOY_DEADZONE)stand();advanceSeatTransfer(dt);
- if(!seatTransfer&&!modal&&!pendingDoor&&Math.hypot(dx,dy)>JOY_DEADZONE){path=[];target=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));if(mobileRender&&j>JOY_DEADZONE){const command=mobileMotion(joyX,joyY,yaw);x=command.x;z=command.z;mobileSpeed=command.speed;}else{x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}}
+ if(!seatTransfer&&!modal&&!pendingDoor&&Math.hypot(dx,dy)>JOY_DEADZONE){path=[];target=null;autoDoor=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));if(mobileRender&&j>JOY_DEADZONE){const command=mobileMotion(joyX,joyY,yaw);x=command.x;z=command.z;mobileSpeed=command.speed;}else{x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}}
  else if(!seatTransfer&&!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.12){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<(dest.precise?.38:1.5))use(dest);x=z=0}else{x=path[0].x-a.position.x;z=path[0].z-a.position.z}}}
+ else if(!seatTransfer&&!modal&&!pendingDoor&&autoDoor){
+  if(autoDoor.from!==zone||now-autoDoor.started>5500){autoDoor=null;toast('Passaggio bloccato. Riprova.');}
+  else{const d=autoDoor.d,n=doorOut(d);x=X(d.x)+n.x*.35-a.position.x;z=Z(d.z)+n.z*.35-a.position.z;power=1;}
+ }
  updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
 
  $('portraitView').disabled=!!(x||z)||modal;
  let moving=false;
- if(x||z){finishInteractionView();if(portraitView||manualLook||(mobileRender&&mobileOrbit))resetView();let len=Math.hypot(x,z);x/=len;z/=len;let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*(mobileRender?12:8))),(mobileRender?8.5:4.8)*dt);
+ if(x||z){finishInteractionView();if(portraitView||manualLook||(mobileRender&&mobileOrbit))resetView();let len=Math.hypot(x,z);x/=len;z/=len;if(!path.length)({x,z}=assistDoorDirection(x,z));let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*(mobileRender?12:8))),(mobileRender?8.5:4.8)*dt);
   const speed=mobileSpeed??(keys.shift?4.0:mobileRender?MOBILE_TOP_SPEED:2.75)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12)));
   const steps=movementSubsteps(dt),step=dt/steps;
   for(let i=0;i<steps;i++){
@@ -2093,5 +2117,9 @@ function loop(){
  }
 }
 
-if(!lowGraphics)availableFurniture=await loadFurniture(mobileRender?8000:6000);buildRoom();renderUI();$('startup').hidden=true;loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();renderRatio=Math.max(pixelFloor(),Math.min(pixelCap(),renderRatio));r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);shadowDirty=true;lastFrameDraw=-Infinity;if(!cinematic)followCamera(0)});addEventListener('pagehide',event=>{if(!event.persisted){try{depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
+if(!lowGraphics)availableFurniture=await loadFurniture(mobileRender?8000:6000);$('startup').querySelector('small').textContent='Preparazione delle stanze e dei passaggi';buildRoom();
+ // Preload the busiest entrance while the startup screen is still visible.
+ // All other rooms are loaded lazily, never as part of a doorway render.
+ try{const hall=ensureRoom('hall');if(r.compileAsync)await Promise.race([r.compileAsync(hall.group,c,s),new Promise(resolve=>setTimeout(resolve,2400))]);}catch(e){console.warn('Entrance preload:',e);}
+ renderUI();$('startup').hidden=true;loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();renderRatio=Math.max(pixelFloor(),Math.min(pixelCap(),renderRatio));r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);shadowDirty=true;lastFrameDraw=-Infinity;if(!cinematic)followCamera(0)});addEventListener('pagehide',event=>{if(!event.persisted){try{depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
 
