@@ -71,19 +71,34 @@ export function reachArm(T,actor,chain,localTarget,weight=1){
  const base=A.clone().addScaledVector(dir,along);
  // Pick the bend plane that keeps the elbow on the same lateral side,
  // below/outside the shoulder, and avoids the impossible inside-torso bend.
- const ideal=new T.Vector3(side*.85,-.78,.10).applyQuaternion(q);
+ const ideal=new T.Vector3(side*.98,-.84,.19).applyQuaternion(q).normalize();
+ // Prefer the same outward anatomical pole throughout the gesture.
  let elbow=null,best=-Infinity;
  for(const vector of [[side*.85,-.78,.10],[side, -.35,.25],[side*.65,-1,.30],[side,0,.40],[0,-1,.25],[side*.8,-.25,-.30]]){
   const pole=new T.Vector3(...vector).applyQuaternion(q);pole.addScaledVector(dir,-pole.dot(dir));if(pole.lengthSq()<1e-7)continue;pole.normalize();
   const candidate=base.clone().addScaledVector(pole,bend),e=actor.worldToLocal(candidate.clone());
-  const minSide=Math.abs(shoulder.x)*.78,penetration=Math.max(0,minSide-e.x*side);
+  const minSide=Math.abs(shoulder.x)*.90,penetration=Math.max(0,minSide-e.x*side);
   const back=Math.max(0,shoulder.z-.09-e.z),raised=Math.max(0,e.y-shoulder.y-.18);
-  const score=-15*penetration-8*back-3*raised+.32*pole.dot(ideal);
+  const score=-22*penetration-12*back-3*raised+.45*pole.dot(ideal);
   if(score>best){best=score;elbow=candidate;}
-  if(penetration<.004&&back<.004&&raised<.008)break; // normal poses need only one plane
+  if(penetration<.004&&back<.004&&raised<.008&&pole.dot(ideal)>.75)break;
  }
  if(!elbow)return;
- const rotate=(bone,from,to)=>{if(from.lengthSq()<1e-9||to.lengthSq()<1e-9)return;const delta=new T.Quaternion().setFromUnitVectors(from.normalize(),to.normalize()),world=bone.getWorldQuaternion(new T.Quaternion()),parent=bone.parent.getWorldQuaternion(new T.Quaternion());bone.quaternion.copy(parent.invert().multiply(delta).multiply(world)).normalize();bone.updateWorldMatrix(false,true)};
+ const bendNormal=elbow.clone().sub(A).cross(goal.clone().sub(elbow)).normalize();
+ const rotate=(bone,from,to)=>{
+  if(from.lengthSq()<1e-9||to.lengthSq()<1e-9)return;
+  from.normalize();to.normalize();
+  const delta=new T.Quaternion();
+  if(from.dot(to)<-.9995){
+   // The default shortest-arc fallback chooses different arbitrary axes
+   // near 180 degrees. A common anatomical plane stops that wrist flip.
+   const axis=bendNormal.clone().addScaledVector(from,-bendNormal.dot(from));
+   if(axis.lengthSq()>1e-7)delta.setFromAxisAngle(axis.normalize(),Math.PI);
+   else delta.setFromUnitVectors(from,to);
+  }else delta.setFromUnitVectors(from,to);
+  const world=bone.getWorldQuaternion(new T.Quaternion()),parent=bone.parent.getWorldQuaternion(new T.Quaternion());
+  bone.quaternion.copy(parent.invert().multiply(delta).multiply(world)).normalize();bone.updateWorldMatrix(false,true);
+ };
  rotate(upper,B.clone().sub(A),elbow.clone().sub(A));fore.getWorldPosition(B);hand.getWorldPosition(C);rotate(fore,C.clone().sub(B),goal.clone().sub(B));
 }
 

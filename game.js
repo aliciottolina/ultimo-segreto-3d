@@ -2,7 +2,7 @@ import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.modul
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
 import {officeLayout,DIVE_DESK_THEMES} from './office-layout.js?v=103';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
-import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=103';
+import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=105';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=103';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=103';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
@@ -559,7 +559,7 @@ function activateRoom(to){
   if(zone==='boss'&&pressed&&sceneSeen&&!cinematic){try{animatePauDamage(makePauDamage(state),4.5)}catch(e){console.warn('PAU room effect:',e)}}
   for(const d of OFFICE_DOORS[zone])for(const v of doorVisuals.get(d.id)||[])v.pivot.rotation.y=v.side*doorAngle(d);
   $('zone').textContent=OFFICE_ZONES[zone];
-  if(from!==to){hideSocialMenu();if(to==='boss')toast('Pau: «'+npcLine('pau','enter',role)+'»');else if(from==='boss')toast('Pau: «'+npcLine('pau','exit',role)+'»');}
+  if(from!==to){hideSocialMenu();clearSpeech();if(to==='boss')toast('Pau: «'+npcLine('pau','enter',role)+'»');else if(from==='boss')toast('Pau: «'+npcLine('pau','exit',role)+'»');}
  }catch(e){
   if(state.group!==old.group){state.group.visible=false;state.group.removeFromParent();}
   zone=from;restoreRoom(old);old.group.visible=true;if(old.group.parent!==s)s.add(old.group);
@@ -798,7 +798,7 @@ function constructRoom(){
   }else if(zone==='carla'||zone==='boss'){
    const carla=zone==='carla',name=carla?'Carla':'Pau',q=station(carla?'carla-delivery':'bossdesk',carla?'Consegna oggetti':'Scrivania di Pau',10,8.20,[10,1.02,7.63],carla?'delivery':'gesture',{gesture:'search',message:'La scrivania di Pau. Meglio non fare domande.'});
    const mount=new T.Group();mount.position.set(X(10.03),1.14*.88,Z(7+.70*.94));roomGroup.add(mount);box(.74,.13,.08,0x8e9b9b,0,-.05,0,mount);plaque(mount,name,0,0,.05,.70,.18,1,q);
-   roomGroup.userData.managerNpc=addManager(carla?'carla':'pau',12.46,6.20);
+   roomGroup.userData.managerNpc=addManager(carla?'carla':'pau',10,5.78);
    station(zone+'-sofa1','Divano',8.05,10.25,null,'seat',{sx:X(6.43),sz:Z(10.25),heading:0});
    station(zone+'-files','Archivio',6.32,5.0,null,'inspect',{message:'Documenti e cartelline.'});
    station(zone+'-sideboard','Mobile porta documenti',13.6,8.85,null,'inspect',{message:carla?'Registri, raccoglitori e appunti per il lavoro di Carla.':'Agenda, raccoglitori e appunti di Pau.'});
@@ -907,7 +907,7 @@ function addMissionProps(){
   plaque(g,'NON PREMERE',0,.78,.443,.72,.19,1,button,'paper');
   obs.push({x:X(x),z:Z(z),w:1.04,d:1.0});
   // The actual correct switch is a comically tiny, hidden tabletop prop.
-  const small=new T.Group();small.position.set(X(11.25),1.024,Z(7.37));roomGroup.add(small);
+  const small=new T.Group();small.position.set(X(10.24),.954,Z(6.43));roomGroup.add(small);
   box(.095,.035,.085,0x33363c,0,0,0,small);cyl(.020,.025,0xe82e3d,0,.026,0,small);
   small.visible=false;roomGroup.userData.salarySmall=small;
   // Delivered objects are shown on the desk as small colored weights.
@@ -1115,8 +1115,8 @@ function updateAmbientPerson(npc,dt){
  k.head.rotation.x=.045*Math.sin(t*1.85)+(talking?.025*Math.sin(t*4.4):0);
  k.head.rotation.y=type==='groom'?.22*Math.sin(t*.9):.10*Math.sin(t*1.1);
  k.head.rotation.z=.035*Math.sin(t*1.3);
- npc.rotation.y=k.heading+(type==='groom'?.15*Math.sin(t*.69):.05*Math.sin(t*.8));
- if(k.seated)poseSeated(npc,.62);else groundActor(npc,0);
+ npc.rotation.y=k.heading+(type==='manager'?0:type==='groom'?.15*Math.sin(t*.69):.05*Math.sin(t*.8));
+ if(k.seated)poseSeated(npc,k.seatHeight??.62);else groundActor(npc,0);
  for(const l of npc.userData.limbs){
   const arm=l.arm,elbow=l.elbow,side=l.side;let pitch=-.09,bend=-.14,roll=side*.09;
   if(type==='wash'){
@@ -1132,13 +1132,13 @@ function updateAmbientPerson(npc,dt){
   }else if(talking){
    pitch=-.30-.26*(.5+.5*gesture);bend=-.38-.46*(.5+.5*Math.sin(t*2.7+side));roll=side*.17;
   }else if(k.seated){pitch=-.64;bend=-.42;roll=side*.12}
-  arm.rotation.set(pitch,0,roll);elbow.rotation.x=bend;
+  arm.rotation.set(pitch,0,roll);elbow.rotation.set(bend,0,0);
  }
 }
 function updateAmbient(dt){for(const npc of ambientPeople){
  const d=npc.userData;if(d.socialUntil>performance.now()){animateActor(npc,false,dt,d.socialGesture);npcExpression(npc,d.socialAngry,d.socialGesture==='talk'||d.socialGesture==='insult',performance.now()/1000);}
  else{if(d.socialUntil){d.socialUntil=0;npc.position.copy(d.ambient.home);npc.rotation.y=d.ambient.heading;for(const limb of d.limbs)if(limb.cup)limb.cup.visible=true;clearInteraction(npc);}
- updateAmbientPerson(npc,dt);if(d.npc==='pau')npcExpression(npc,role==='sofia'&&Math.hypot(npc.position.x-a.position.x,npc.position.z-a.position.z)<2.8);}
+ updateAmbientPerson(npc,dt);if(d.npc==='pau')npcExpression(npc,!!d.speechAngry||role==='sofia'&&Math.hypot(npc.position.x-a.position.x,npc.position.z-a.position.z)<2.8,speech?.actor===npc,performance.now()/1000);else if(speech?.actor===npc)npcExpression(npc,false,true,performance.now()/1000);}
 }}
 function npcExpression(npc,angry=false,talking=false,t=0){
  const f=npc.userData.faceRig;if(!f)return;
@@ -1148,7 +1148,7 @@ function npcExpression(npc,angry=false,talking=false,t=0){
 }
 function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
- const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:false,heading:0,phase:0,head,mouth,home:npc.position.clone()};
+ const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
  ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);return npc;
 }
 let a=makeActor(role);const remote=new Map();a.position.set(0,-.021,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
@@ -1349,11 +1349,11 @@ function animateActor(actor,moving,dt,action=''){
 
  if(d.aliceModel){const profile=seat?seatProfile(seat):undefined;d.aliceModel.update(moving,dt,action,groundAt(actor.position.x,actor.position.z),profile?.height??.59,groundAt,profile);for(const l of d.limbs){const f=d.aliceModel.contacts.find(f=>f.side===l.side);if(f)footContact(actor,l,f.forward,f.ground??footGround(actor,l.side,f.forward+.06),f.lift,f.x);}actorGroundShadow(actor);updateHeldProp(actor,action,moving,dt);return;}const k=1-Math.exp(-dt*12);d.stride=T.MathUtils.lerp(d.stride,moving&&action!=='sit'?1:0,k);
  if(moving)d.phase+=dt*11.5;else if(d.stride<.015)d.stride=0;
- for(const l of d.limbs){l.foot.scale.y=1;const swing=-l.side*Math.cos(d.phase)*.24*d.stride;l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,-.025+swing,k);l.arm.rotation.z=T.MathUtils.lerp(l.arm.rotation.z,l.side*.055,k);l.arm.rotation.y=T.MathUtils.lerp(l.arm.rotation.y,0,k);if(l.elbow){l.elbow.rotation.x=T.MathUtils.lerp(l.elbow.rotation.x,-.12-.10*d.stride*(.5+.5*Math.cos(d.phase+l.side*.2)),k);l.elbow.rotation.y=T.MathUtils.lerp(l.elbow.rotation.y,0,k);l.elbow.rotation.z=T.MathUtils.lerp(l.elbow.rotation.z,0,k);}}
+ for(const l of d.limbs){l.foot.scale.y=1;if(!moving&&GESTURES.includes(action)){l.arm.rotation.set(-.08,0,l.side*.095);l.elbow?.rotation.set(-.18,0,0);l.hand?.rotation.set(0,0,0);continue;}const swing=-l.side*Math.cos(d.phase)*.24*d.stride;l.arm.rotation.x=T.MathUtils.lerp(l.arm.rotation.x,-.025+swing,k);l.arm.rotation.z=T.MathUtils.lerp(l.arm.rotation.z,l.side*.055,k);l.arm.rotation.y=T.MathUtils.lerp(l.arm.rotation.y,0,k);if(l.elbow){l.elbow.rotation.x=T.MathUtils.lerp(l.elbow.rotation.x,-.12-.10*d.stride*(.5+.5*Math.cos(d.phase+l.side*.2)),k);l.elbow.rotation.y=T.MathUtils.lerp(l.elbow.rotation.y,0,k);l.elbow.rotation.z=T.MathUtils.lerp(l.elbow.rotation.z,0,k);}}
  if(action==='sit'){
   const seat=targets.find(q=>q.type==='seat'&&Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z)<.22);
   poseSeated(actor,seatProfile(seat).height);
- }else if(!moving&&action==='dance'){d.phase+=dt*8;groundActor(actor,.3);}else groundActor(actor,d.stride);
+ }else if(d.manager){poseSeated(actor,d.ambient.seatHeight);}else if(!moving&&action==='dance'){d.phase+=dt*8;groundActor(actor,.3);}else groundActor(actor,d.stride);
  updateHeldProp(actor,action,moving,dt);
 }
 
@@ -1461,8 +1461,42 @@ function use(q){
  action='';actionUntil=0;beginInteractionView(q);toast(q.message||q.name);
 }
 
-function toast(t){$('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),Math.min(5200,Math.max(2800,t.length*46)))}
-let modal=false;function show(html,wide=false){hideSocialMenu();hideObjectChoices();modal=true;keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
+let speech=null;
+function speak(actor,name,line){
+ if(speech?.actor)delete speech.actor.userData.speechAngry;
+ if(actor?.userData.npc==='pau'&&line.includes('Sofia'))actor.userData.speechAngry=true;
+ const bubble=$('speechBubble');speech={actor,name,until:performance.now()+Math.min(7000,Math.max(3000,line.length*57))};
+ $('speechName').textContent=name;$('speechText').textContent=line;bubble.hidden=false;
+ $('toast').classList.remove('show');updateSpeech(performance.now());
+}
+function clearSpeech(){if(speech?.actor)delete speech.actor.userData.speechAngry;speech=null;$('speechBubble').hidden=true;$('speechTail').style.display='none';}
+function updateSpeech(now){
+ if(!speech)return;if(now>=speech.until||modal){clearSpeech();return;}
+ const bubble=$('speechBubble'),tail=$('speechTail'),actor=speech.actor;
+ const w=bubble.offsetWidth,h=bubble.offsetHeight,W=innerWidth,H=innerHeight;
+ let pt=null;
+ if(actor?.parent){let visible=true;for(let p=actor;p;p=p.parent)if(!p.visible)visible=false;
+  if(visible){const pos=actor.localToWorld(new T.Vector3(0,1.68,.17));const head=pos.clone().project(c);
+   if(head.z>-1&&head.z<1&&Math.abs(head.x)<1.02&&Math.abs(head.y)<1.02)pt={x:(head.x+1)*W/2,y:(1-head.y)*H/2};}
+ }
+ const x=T.MathUtils.clamp(pt?pt.x+w*.20:W*.5,w/2+12,W-w/2-12);
+ let y=pt?pt.y-h-27:Math.min(95,H*.20);
+ if(pt&&y<62)y=pt.y+34;
+ y=T.MathUtils.clamp(y,58,Math.max(58,H-h-18));
+ bubble.style.left=x+'px';bubble.style.top=y+'px';
+ if(pt){const startX=T.MathUtils.clamp(pt.x,x-w/2+18,x+w/2-18),startY=pt.y>=y+h/2?y+h-2:y+2;
+  tail.setAttribute('d','M '+(startX-10)+' '+startY+' L '+pt.x+' '+pt.y+' L '+(startX+10)+' '+startY+' Z');tail.style.display='';
+ }else tail.style.display='none';
+}
+function toast(t){
+ const match=/^([^:]+): «([^»]+)»(?:.*)$/.exec(t);
+ if(match){const [,name,line]=match,id=name==='Pau'?'pau':Object.keys(NPC_NAMES).find(k=>NPC_NAMES[k]===name);
+  if(id){const active=cinematic?.phase==='pau'?cinematic.state.group:cinematic?.old??roomGroup;
+   const actor=active?.userData.managerNpc?.userData.npc===id?active.userData.managerNpc:ambientPeople.find(n=>n.userData.npc===id);
+   if(actor?.parent&&active?.visible&&id==='pau'&&line.includes('Sofia'))npcExpression(actor,true,true,performance.now()/1000);
+   speak(actor,name==='Pau'?'Pau':name,line);return;}}
+ $('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),Math.min(5200,Math.max(2800,t.length*46)))}
+let modal=false;function show(html,wide=false){hideSocialMenu();hideObjectChoices();clearSpeech();$('selfActions').hidden=true;modal=true;keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
 function persist(){if(mode==='solo'){soloDone={...done};soloPicked={...picked};soloPressed=pressed;soloSecond=second;localStorage.setItem('diva3d-objects-v1',JSON.stringify({done:soloDone,picked:soloPicked,pressed,second}));}}
 function count(){return R.filter(q=>done[q.id]).length}
 const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,joined,online:mode==='online'&&joined}),notify:toast});
@@ -1557,7 +1591,7 @@ function startPauScene(){
  const actor=[a,...remote.values()].filter(o=>o.visible).sort((u,v)=>Math.hypot(u.position.x-X(SALARY_BUTTON_POSITION.x),u.position.z-Z(SALARY_BUTTON_POSITION.z))-Math.hypot(v.position.x-X(SALARY_BUTTON_POSITION.x),v.position.z-Z(SALARY_BUTTON_POSITION.z)))[0]||a;
  const manager=old.userData.managerNpc;
  cinematic={start:performance.now(),old,state,damage,oldCamera,active,portalState,cut,changed:false,actor,actorPos:actor.position.clone(),actorYaw:actor.rotation.y,manager,managerPos:manager?.position.clone(),managerYaw:manager?.rotation.y,localPos:a.position.clone(),localYaw:a.rotation.y,phase:'button'};
- hideSocialMenu();hideObjectChoices();$('near').hidden=true;$('toast').classList.remove('show');
+ hideSocialMenu();hideObjectChoices();$('near').hidden=true;$('selfActions').hidden=true;clearSpeech();$('toast').classList.remove('show');
  // The effect is a stylized office gag; all characters are unharmed.
  animatePauDamage(damage,-1);
  toast('Carla: «Finalmente! Il mio unico compito del mese!»');
@@ -1565,7 +1599,7 @@ function startPauScene(){
 function cinematicReach(actor,world,weight=1){
  if(!actor)return;const local=actor.worldToLocal(world.clone()).toArray(),right=interactionArms(actor).find(l=>l.side===1);reachArm(T,actor,right,local,weight);
 }
-function shotRender(now){r.shadowMap.needsUpdate=true;r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;}
+function shotRender(now){c.updateMatrixWorld(true);updateSpeech(now);r.shadowMap.needsUpdate=true;r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;}
 function renderPauScene(now){
  const shot=cinematic;if(!shot)return;
  const t=(now-shot.start)/1000,boom=t-4.1,stand=shot.old.userData.salaryStand,cap=shot.old.userData.salaryCap,lid=shot.old.userData.salaryLid;
@@ -1600,14 +1634,17 @@ function renderPauScene(now){
  const manager=shot.manager,small=shot.old.userData.salarySmall,u=t-9.5;
  if(manager&&small){
   // Carla retrieves the little switch, barely larger than her fingertip.
-  manager.position.set(X(11.25)+.06,0,Z(7.37)-.60);manager.rotation.y=0;animateActor(manager,false,1/30,'');
+  manager.position.set(X(10),0,Z(5.78));manager.rotation.y=0;poseSeated(manager,.59);
+  // Fixed chair, camera and baseline joint pose: no frame-to-frame shake.
+  for(const l of manager.userData.limbs){l.arm.rotation.set(-.56,0,l.side*.11);l.elbow.rotation.set(-.44,0,0);l.hand?.rotation.set(0,0,0);}
+  manager.userData.faceRig.head.rotation.set(0,0,0);npcExpression(manager,false,speech?.actor===manager,now/1000);
   small.visible=u>.9;
-  const pocket=new T.Vector3(small.position.x,.82,small.position.z-.32),desk=new T.Vector3(X(11.25),1.024,Z(7.37));
+  const pocket=new T.Vector3(X(10.24),.73,Z(6.14)),desk=new T.Vector3(X(10.24),.954,Z(6.43));
   small.position.lerpVectors(pocket,desk,T.MathUtils.smoothstep(u,.9,1.98));
-  if(u<2.1)cinematicReach(manager,small.getWorldPosition(new T.Vector3()),.96);
+  if(u<2.1)cinematicReach(manager,small.getWorldPosition(new T.Vector3()),T.MathUtils.smoothstep(u,.40,.96));
   if(u>=2.0){if(!shot.tinyLine){shot.tinyLine=true;toast('Carla: «Era questo. È talmente piccolo che riesco a premerlo anche da sola!»');}
-   const button=small.getWorldPosition(new T.Vector3());button.y+=.04;cinematicReach(manager,button,1);small.children[1].position.y=.026-.012*T.MathUtils.smoothstep(u,3.8,4.2);}
-  c.zoom=1;c.updateProjectionMatrix();c.position.set(desk.x+1.12,1.54,desk.z+.85);c.lookAt(desk.x,1.20,desk.z-.20);
+   const button=small.getWorldPosition(new T.Vector3());button.y+=.04;button.y+=.075*(1-T.MathUtils.smoothstep(u,3.25,4.00));cinematicReach(manager,button,1);small.children[1].position.y=.026-.012*T.MathUtils.smoothstep(u,3.8,4.2);}
+  c.zoom=1;c.updateProjectionMatrix();c.position.set(desk.x+1.38,1.60,desk.z+.74);c.lookAt(desk.x-.10,1.16,desk.z-.24);
   if(u>4.1&&!shot.tinyClick){shot.tinyClick=true;toast('clic.');}
  }
  shotRender(now);if(t>=SALARY_SCENE_MS/1000)finishPauScene();
@@ -1771,33 +1808,46 @@ function hideSocialMenu(){socialSelection=null;const m=$('socialMenu');if(m){m.h
 function hideObjectChoices(){choiceStillAt=null;for(const q of highlighted)showTargetHighlight(q,false);highlighted.clear();$('objectChoices').hidden=true;choiceSignature='';}
 function updateInteractionChoices(now,moving){
  const blocked=modal||cinematic||pendingDoor||action&&action!=='sit'||portraitView?.kind==='interaction';
- const standBtn=$('near');standBtn.hidden=!seated||blocked;
- if(blocked||seated||socialSelection||moving||path.length||autoDoor){hideObjectChoices();if(blocked)hideSocialMenu();return;}
+ const standBtn=$('near');standBtn.hidden=!seated||blocked;const selfBtn=$('selfActions');selfBtn.hidden=!!(cinematic||modal);selfBtn.disabled=!!(blocked||moving||path.length||autoDoor||seatTransfer);
+ if(blocked||seated||socialSelection||moving||path.length||autoDoor){hideObjectChoices();if(blocked||moving||path.length||autoDoor)hideSocialMenu();return;}
  // A brief dwell prevents flickering on a passing stop. Movement is checked
  // every frame, before the throttled proximity scan.
  if(choiceStillAt===null){choiceStillAt=now;return;}
  if(now-choiceStillAt<OBJECT_DWELL_MS||now-choiceTick<100)return;choiceTick=now;
  const list=nearbyObjects(),set=new Set(list);for(const q of highlighted)if(!set.has(q))showTargetHighlight(q,false);
  for(const q of list)if(!highlighted.has(q))showTargetHighlight(q,true);highlighted=set;
- const panel=$('objectChoices'),signature=zone+':'+list.map(q=>q.id).join('|');
+ const people=nearbyPeople(),panel=$('objectChoices'),signature=zone+':'+list.map(q=>q.id).join('|')+':'+people.map(o=>o.uuid).join('|');
  if(choiceSignature!==signature){choiceSignature=signature;panel.replaceChildren();
   for(const q of list){const b=document.createElement('button');const duplicate=list.filter(v=>v.name===q.name).length>1,owner=R.find(r=>q.id.endsWith('-'+r.id));b.textContent=q.name+(duplicate&&owner?' · '+owner.name:'');b.onclick=()=>{hideObjectChoices();go(q);};panel.append(b);}
+  for(const person of people){const b=document.createElement('button');b.className='personChoice';b.textContent='👤 '+actorName(person);b.setAttribute('aria-label','Interagisci con '+actorName(person));b.onclick=e=>openSocialMenu(person,e);panel.append(b);}
  }
- panel.hidden=!list.length;
+ panel.hidden=!list.length&&!people.length;
 }
+function actorName(actor){return actor===a?'Il tuo avatar':actor.userData.npc==='pau'?'Pau':NPC_NAMES[actor.userData.npc]||roles[actor.userData.role]?.name||'Personaggio';}
+function nearbyPeople(){
+ const fx=Math.sin(a.rotation.y),fz=Math.cos(a.rotation.y);
+ return [...ambientPeople,...remote.values()].filter(o=>o.visible&&o.parent).map(o=>{
+ const dx=o.position.x-a.position.x,dz=o.position.z-a.position.z,d=Math.hypot(dx,dz),f=d<.25?1:(dx*fx+dz*fz)/d;
+ return {o,d,f};
+ }).filter(v=>v.d<=(v.o.userData.manager?3.9:2.55)&&(v.f>=-.1||v.d<1.10)).sort((v,w)=>v.d-w.d).slice(0,3).map(v=>v.o);
+}
+$('selfActions').onclick=e=>{if(socialSelection===a){hideSocialMenu();return;}const b=e.currentTarget.getBoundingClientRect();openSocialMenu(a,{clientX:b.left+b.width/2,clientY:b.top-125});};
 function openSocialMenu(actor,e){
  if(!actor||cinematic||modal||action&&action!=='sit')return;
  if(actor!==a&&Math.hypot(actor.position.x-a.position.x,actor.position.z-a.position.z)>4.4){toast('Avvicinati al personaggio.');return;}
  hideObjectChoices();hideSocialMenu();socialSelection=actor;const menu=$('socialMenu'),label=document.createElement('strong');
- label.textContent=actor===a?'Il tuo avatar':NPC_NAMES[actor.userData.role]||roles[actor.userData.role]?.name||'Personaggio';menu.append(label);
+ label.textContent=actorName(actor);menu.append(label);
  for(const [key,name] of actor===a?SELF_ACTIONS:SOCIAL_ACTIONS){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{hideSocialMenu();startSocial(actor,key);};menu.append(b)}
  const dismiss=document.createElement('button');dismiss.className='dismiss';dismiss.textContent='×';dismiss.setAttribute('aria-label','Chiudi');dismiss.onclick=hideSocialMenu;menu.append(dismiss);
  menu.hidden=false;const w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.max(w/2+8,Math.min(innerWidth-w/2-8,e.clientX))+'px';menu.style.top=Math.max(8,Math.min(innerHeight-h-12,e.clientY+16))+'px';
 }
-function socialApproach(actor){
- const pos=actor.position,theta=Math.atan2(a.position.x-pos.x,a.position.z-pos.z);
+function socialApproach(actor,gesture){
+ const pos=actor.position;
+ // A seated manager can talk from across the desk; no forced walk through furniture.
+ if(actor.userData.manager&&gesture!=='socialhug'&&Math.hypot(pos.x-a.position.x,pos.z-a.position.z)<=3.9)return {x:a.position.x,z:a.position.z,score:0};
+ const theta=Math.atan2(a.position.x-pos.x,a.position.z-pos.z);
  let best=null;
- for(const radius of [.77,.92,1.05,1.25,1.48])for(const offset of [0,.45,-.45,.9,-.9,1.5,-1.5,Math.PI]){
+ for(const radius of (actor.userData.manager?[.77,.92,1.05,1.25,1.48,1.75,2.0]:[.77,.92,1.05,1.25,1.48]))for(const offset of [0,.45,-.45,.9,-.9,1.5,-1.5,Math.PI]){
   const x=pos.x+Math.sin(theta+offset)*radius,z=pos.z+Math.cos(theta+offset)*radius;
   if(!valid(x,z,true))continue;
   const score=Math.hypot(x-a.position.x,z-a.position.z)+radius*.8+Math.abs(offset)*.12;if(!best||score<best.score)best={x,z,score};
@@ -1807,7 +1857,7 @@ function socialApproach(actor){
 function startSocial(actor,gesture){
  if(actor===a){if(seated){stand();if(seatTransfer)seatTransfer.after={type:'social',id:'self',x:seatTransfer.x,z:seatTransfer.z,actor:a,gesture};return;}playGesture(gesture,'');if(mode==='online')sync();return;}
  if(!actor.parent||!actor.visible)return;
- const pos=socialApproach(actor);if(!pos){toast('Avvicinati dal lato libero.');return;}
+ const pos=socialApproach(actor,gesture);if(!pos){toast('Avvicinati dal lato libero.');return;}
  go({id:'social-'+actor.userData.role,name:NPC_NAMES[actor.userData.role]||roles[actor.userData.role]?.name,type:'social',actor,gesture,precise:true,x:pos.x,z:pos.z,hit:{x:actor.position.x,y:actor.position.y+1.24,z:actor.position.z,radius:.4}});
 }
 function reactNPC(npc,source,gesture,sourceRole){
@@ -1815,19 +1865,19 @@ function reactNPC(npc,source,gesture,sourceRole){
  // A seated colleague stands in the aisle for the interaction, then returns
  // to the original seat. The original collision map stays fixed.
  const dx=source.position.x-npc.position.x,dz=source.position.z-npc.position.z,len=Math.hypot(dx,dz);
- if(d.ambient.seated&&len>.74){const k=Math.min(.30,(len-.72)/len);npc.position.x+=dx*k;npc.position.z+=dz*k;}
- npc.rotation.y=Math.atan2(source.position.x-npc.position.x,source.position.z-npc.position.z);
+ if(d.ambient.seated&&!d.manager&&len>.74){const k=Math.min(.30,(len-.72)/len);npc.position.x+=dx*k;npc.position.z+=dz*k;}
+ if(d.manager){const look=Math.atan2(dx,dz);npc.rotation.y=d.ambient.heading+T.MathUtils.clamp(look,-1.45,1.45);d.ambient.head.rotation.y=T.MathUtils.clamp(look-npc.rotation.y,-.60,.60);}else npc.rotation.y=Math.atan2(source.position.x-npc.position.x,source.position.z-npc.position.z);
  for(const limb of d.limbs)if(limb.cup)limb.cup.visible=false;
  d.socialUntil=performance.now()+INTERACTION_DURATION[gesture];d.socialGesture=gesture==='insult'?'talk':gesture;d.socialAngry=d.npc==='pau'&&sourceRole==='sofia'||gesture==='insult';d.finishedInteraction=null;
  clearInteraction(npc);d.interaction={action:d.socialGesture,target:null,zone,start:performance.now(),duration:INTERACTION_DURATION[gesture]};
 }
 function performSocial(q){
  const partner=q.actor,gesture=q.gesture;if(partner===a){playGesture(gesture,'');if(mode==='online')sync();return;}
- if(!partner?.parent||!partner.visible||Math.hypot(partner.position.x-a.position.x,partner.position.z-a.position.z)>1.85){toast('Il personaggio si è spostato. Avvicinati di nuovo.');return;}
+ if(!partner?.parent||!partner.visible||Math.hypot(partner.position.x-a.position.x,partner.position.z-a.position.z)>(partner.userData.manager?(gesture==='socialhug'?2.15:4.05):1.85)){toast('Il personaggio si è spostato. Avvicinati di nuovo.');return;}
  q.hit={x:partner.position.x,y:partner.position.y+1.3,z:partner.position.z,radius:.4};
  a.rotation.y=Math.atan2(partner.position.x-a.position.x,partner.position.z-a.position.z);
  playGesture(gesture,'',INTERACTION_DURATION[gesture],q);socialState={gesture,partner};
- if(partner.userData.npc){reactNPC(partner,a,gesture,role);const line=npcLine(partner.userData.npc,gesture,role);if(partner.userData.npc==='pau'&&line.includes('Sofia'))partner.userData.socialAngry=true;toast(NPC_NAMES[partner.userData.npc]+': «'+line+'»');}
+ if(partner.userData.npc){reactNPC(partner,a,gesture,role);const line=npcLine(partner.userData.npc,gesture,role);if(partner.userData.npc==='pau'&&line.includes('Sofia'))partner.userData.socialAngry=true;speak(partner,actorName(partner),line);}
  if(portraitView){portraitView.companion=partner;portraitView.distance=mobileRender?4.6:4.15;portraitView.dirty=true;}
  if(mode==='online')sync();
 }
@@ -1911,7 +1961,7 @@ function beginInteractionView(q=null,sitting=false,expiresAt=performance.now()+(
  endPortraitView();manualLook=false;mobileOrbit=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true;
  // An open side-on (or forward three-quarter) view of the gesture, with
  // framing independent from the persistent walking-camera zoom.
- portraitView={kind:'interaction',yaw:heading+side*(sitting?Math.PI/2:1.13),heading,side,pitch:.23,distance:mobileRender?4.25:3.90,companion:null,hit:sitting?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
+ portraitView={kind:'interaction',yaw:heading+side*(sitting?.92:.70),heading,side,pitch:.29,distance:mobileRender?4.55:4.30,companion:null,hit:sitting?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
  $('portraitView').setAttribute('aria-pressed','true');followCamera(0);
 }
 function portraitZoom(factor){if(!portraitView)return;portraitView.distance=T.MathUtils.clamp(portraitView.distance*factor,1.05,5.8);portraitView.dirty=true;followCamera(0)}
@@ -1933,7 +1983,7 @@ function portraitCamera(dt){
    portraitRay.set(from,dir);portraitRay.far=far;portraitRay.near=.20;
    for(const hit of portraitRay.intersectObjects(roomGroup.children,true)){
     if(hit.object.userData.city||hit.object.material?.transparent||hit.object.userData.footContact)continue;
-    let visible=true;for(let o=hit.object;o&&o!==roomGroup;o=o.parent)if(!o.visible||o.userData.city){visible=false;break}
+    let visible=true;for(let o=hit.object;o&&o!==roomGroup;o=o.parent)if(!o.visible||o.userData.city||o.userData.npc){visible=false;break}
     if(visible)return hit.distance;
    }
    return Infinity;
@@ -1960,14 +2010,11 @@ function portraitCamera(dt){
   if(interaction&&!p.manual){
    // Try both sides, then forward-quarter views if a cabinet or wall blocks
    // the profile. Never choose a rear angle for automatic interactions.
-   const ideal=p.sitting?Math.PI/2:1.13;const score=v=>Math.min(v.dist,p.distance)-.48*Math.abs(ideal-Math.abs(Math.atan2(Math.sin(v.yaw-p.heading),Math.cos(v.yaw-p.heading))))+(Math.sign(Math.sin(v.yaw-p.heading))===p.side?.16:0)+(v.handsClear?1.8:0);
-   if(best.dist<p.distance*.89||!best.handsClear){
-    for(const delta of [-p.side*ideal,p.side*.87,-p.side*.87,p.side*Math.PI/2,-p.side*Math.PI/2,p.side*.62,-p.side*.62]){
-     const v=evaluate(p.heading+delta);if(score(v)>score(best))best=v;if(best.dist>=p.distance*.95&&best.handsClear)break;
-    }
-    // A modestly raised side shot can see over desks without cutting walls.
-    if(best.dist<1.6||!best.handsClear){for(const delta of [p.side*ideal,-p.side*ideal,p.side*.87,-p.side*.87]){const v=evaluate(p.heading+delta,.44);if(score(v)>score(best))best=v;}}
+   const ideal=p.sitting?.92:.70;const score=v=>Math.min(v.dist,p.distance)-1.05*Math.abs(ideal-Math.abs(Math.atan2(Math.sin(v.yaw-p.heading),Math.cos(v.yaw-p.heading))))+(Math.sign(Math.sin(v.yaw-p.heading))===p.side?.20:0)+(v.handsClear?2.2:0)-(v.dist<1.35?3:0);
+   for(const delta of [-p.side*ideal,p.side*.42,-p.side*.42,p.side*1.03,-p.side*1.03]){
+    const v=evaluate(p.heading+delta);if(score(v)>score(best))best=v;
    }
+   if(best.dist<2.25||!best.handsClear){for(const delta of [p.side*ideal,-p.side*ideal,p.side*.42,-p.side*.42]){const v=evaluate(p.heading+delta,.50);if(score(v)>score(best))best=v;}}
    p.yaw=best.yaw;p.side=Math.sign(Math.sin(best.yaw-p.heading))||p.side;
   }
   // A monitor or a nearby wall can block the exact frontal angle. For
@@ -1978,7 +2025,7 @@ function portraitCamera(dt){
   p.position=best.pos;p.look=focus.clone();p.dirty=false;p.lastCheck=now;
   // A retracting camera also widens the lens, rather than enlarging the
   // character to a face-filling close-up when furniture is nearby.
-  p.renderZoom=interaction?T.MathUtils.clamp(best.dist/Math.min(p.distance,mobileRender?3.95:3.65),.23,1):1;
+  p.renderZoom=interaction?T.MathUtils.clamp(best.dist/Math.min(p.distance,mobileRender?4.40:4.15),.12,1):1;
  }
  c.position.copy(p.position);c.lookAt(p.look);const zoom=p.renderZoom??1;if(c.zoom!==zoom){c.zoom=zoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
  // Leave world geometry solid; no new cutaway from this mode.
@@ -2311,7 +2358,7 @@ function loop(){
   const m=Math.hypot(b.position.x-prevX,b.position.z-prevZ)>.0005;
   b.rotation.y+=Math.atan2(Math.sin((o.heading||0)-b.rotation.y),Math.cos((o.heading||0)-b.rotation.y))*Math.min(1,dt*10);
   const remoteSocial=decodeSocial(o.action);let poseAction=remoteSocial?.gesture||o.action;
-  if(!m&&remoteSocial&&b.userData.lastSocialPacket!==o.action){const partner=ambientPeople.find(n=>n.userData.npc===remoteSocial.target);if(partner&&Math.hypot(partner.position.x-b.position.x,partner.position.z-b.position.z)<2.2&&!partner.userData.socialUntil)reactNPC(partner,b,remoteSocial.gesture,o.role);b.userData.lastSocialPacket=o.action;}else if(!remoteSocial)b.userData.lastSocialPacket=null;
+  if(!m&&remoteSocial&&b.userData.lastSocialPacket!==o.action){const partner=ambientPeople.find(n=>n.userData.npc===remoteSocial.target);if(partner&&Math.hypot(partner.position.x-b.position.x,partner.position.z-b.position.z)<(partner.userData.manager?4.05:2.2)&&!partner.userData.socialUntil)reactNPC(partner,b,remoteSocial.gesture,o.role);b.userData.lastSocialPacket=o.action;}else if(!remoteSocial)b.userData.lastSocialPacket=null;
   if(!m&&socialState?.partner===b&&socialState.gesture==='socialhug')poseAction='socialhug';
   const incoming=others.find(p=>p.player_id!==o.player_id&&decodeSocial(p.action)?.target===o.role&&p.zone===zone&&Math.hypot(X(p.x)-b.position.x,Z(p.y)-b.position.z)<1.9);
   if(!m&&incoming&&!poseAction){const g=decodeSocial(incoming.action).gesture;poseAction=g==='insult'?'talk':g;b.rotation.y=Math.atan2(X(incoming.x)-b.position.x,Z(incoming.y)-b.position.z);}
@@ -2319,7 +2366,7 @@ function loop(){
  }
  for(const [id,b] of remote)if(!ids.has(id)){releaseActor(b);remote.delete(id);shadowDirty=true}
  ambientElapsed+=dt;if(ambientElapsed>=1/25){updateAmbient(ambientElapsed);ambientElapsed=0;}
- followCamera(dt);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);
+ followCamera(dt);updateSpeech(now);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);
  // Static contact shadows remain in every frame, while the expensive sun
  // map is refreshed at a bounded interval rather than a full second render.
  if(movingNow||action&&action!=='sit'||ambientPeople.length||[...doorMotions.values()].some(m=>m.progress>0&&m.progress<1)||conferenceMotion.progress>0&&conferenceMotion.progress<1)shadowDirty=true;
