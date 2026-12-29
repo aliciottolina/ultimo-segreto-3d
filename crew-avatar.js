@@ -1,12 +1,12 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=129';
+import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 // Only the approved six models are attached here; Alice keeps her existing Rodin rig.
 const cleanerBases={cleaner1:'elisabetta',cleaner2:'lou'};
 const models={cleaner1:'eli',cleaner2:'lou',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
-const heights={cleaner1:1.04,cleaner2:.88,sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
+const heights={cleaner1:1.04,cleaner2:.98,sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
 const cache=new Map();
 function load(id){
  if(!cache.has(id)){
@@ -40,14 +40,24 @@ export async function attachCrew(T,actor){
   if(!actor.parent||actor.userData.aliceModel)return;
   tex.flipY=false;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
   body.material.map=tex;body.material.color.setHex(0xffffff);body.material.normalMap=null;body.material.roughnessMap=null;body.material.metalnessMap=null;body.material.metalness=0;body.material.roughness=.88;body.material.needsUpdate=true;
-  const g=body.geometry.clone(),p=g.attributes.position;
+  const g=body.geometry.clone(),p=g.attributes.position,skinIndex=g.attributes.skinIndex,skinWeight=g.attributes.skinWeight;
+  const armIDs=new Set(body.skeleton.bones.map((b,i)=>/^(upperarm|forearm|hand|clavicle|shoulder)[lr]$/.test(b.name.toLowerCase().replace(/[^a-z]/g,''))?i:-1).filter(i=>i>=0));
   for(let i=0;i<p.count;i++){
    let x=p.getX(i),y=p.getY(i),z=p.getZ(i);const ax=Math.abs(x),ss=T.MathUtils.smoothstep;
    if(id==='cleaner1'){
-    const torso=ss(y,.62,.86)*(1-ss(y,1.30,1.49))*(1-ss(ax,.19,.32));
-    const hips=ss(y,.26,.66)*(1-ss(y,.89,1.06))*(1-ss(ax,.19,.28));
-    x*=1+.43*torso+.25*hips;z*=1+.32*torso+.24*hips;
-    if(y>1.49){x*=1.075;z*=1.025;}
+    // More rounded waist, belly, hips and thighs; taper gently at the shoulders
+    // and ankles so the existing skeleton still bends naturally.
+    const torso=ss(y,.66,.90)*(1-ss(y,1.22,1.45))*(1-ss(ax,.20,.31));
+    const hips=ss(y,.24,.63)*(1-ss(y,.91,1.12))*(1-ss(ax,.21,.33));
+    const belly=ss(y,.83,.98)*(1-ss(y,1.10,1.25));
+    let arm=0;for(let k=0;k<4;k++)if(armIDs.has(skinIndex.getComponent(i,k)))arm+=skinWeight.getComponent(i,k);arm=T.MathUtils.clamp(arm,0,1);const trunk=1-arm;
+    x*=1+trunk*(Math.max(.76*torso,.63*hips)+.12*Math.min(torso,hips));z*=1+trunk*(Math.max(.64*torso,.46*hips)+.10*Math.min(torso,hips));
+    x+=Math.sign(x)*.047*arm*ss(y,.69,.86)*(1-ss(y,1.27,1.43));
+    if(z>0&&ax<.23)z+=.055*belly*(1-ss(ax,.15,.23))*trunk;
+    // Rounder cheeks and jaw, thicker neck and a softly shortened face.
+    // All face vertices move continuously together, preserving eyes, nose, lips and UVs.
+    if(y>1.37){const round=ss(y,1.37,1.52)*(1-ss(y,1.72,1.88));const crown=ss(y,1.49,1.72);x*=1+.32*round+.12*crown;z*=1+.105*round+.045*crown;y=1.67+(y-1.67)*(1-.052*ss(y,1.39,1.56));}
+
     // Flatten the former neck accessory into a soft raised uniform collar.
     if(y>1.34&&y<1.53&&z>.065&&ax>.055&&ax<.19){const v=ss(y,1.34,1.40)*(1-ss(y,1.47,1.53))*ss(z,.065,.12)*(1-ss(ax,.15,.19));z*=1-.30*v;x*=1-.13*v;}
    }else{const t=ss(y,.20,.75)*(1-ss(y,1.30,1.49))*(1-ss(ax,.17,.32));x*=1-.09*t;z*=1-.05*t;}
@@ -55,6 +65,11 @@ export async function attachCrew(T,actor){
   }
   p.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
   // The actual imported skeleton and hands keep the trolley motions articulated.
+ }
+ if(cleanerBases[id]){
+  const pos=body.geometry.attributes.position,h=body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y,hip=h*.465;
+  let depth=0;for(let i=0;i<pos.count;i++)if(Math.abs(pos.getY(i)-hip)<.085&&Math.abs(pos.getX(i))<.32)depth=Math.max(depth,-pos.getZ(i));
+  actor.userData.kickTarget={height:hip*model.scale.y,depth:Math.max(.14,depth*model.scale.z)};
  }
  const clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
  if(!clips.Idle||!clips.Walk||!clips.Sit)throw Error('Incomplete crew animations: '+id);

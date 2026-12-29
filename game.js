@@ -999,8 +999,8 @@ for(const id of Object.keys(NPC_NAMES)){
  const k=looks[id];
  divaProfiles[id]={hair:id==='pau'?0xd9b46b:k.hair,skin:k.skin,shirt:k.shirt,pants:k.pants,shoe:0x343238,style:k.curly?'curls':k.long?'waves':'straight',length:k.long?.53:k.curly?.38:.31,body:.97,headY:0,eyes:0x68584a,bangs:k.bangs,hoops:id==='carla'};
 }
-Object.assign(divaProfiles.cleaner1,{cleaner:true,full:true,body:1.55,style:'waves',length:.68,shoe:0x333e45,eyes:0x766347,headY:0});
-Object.assign(divaProfiles.cleaner2,{cleaner:true,body:.79,style:'straight',length:.36,shoe:0x333e45,eyes:0x59402f,headY:-.04,bangs:true});
+Object.assign(divaProfiles.cleaner1,{cleaner:true,full:true,body:1.80,style:'waves',length:.68,shoe:0x333e45,eyes:0x766347,headY:0});
+Object.assign(divaProfiles.cleaner2,{cleaner:true,body:.89,style:'straight',length:.36,shoe:0x333e45,eyes:0x59402f,headY:-.04,bangs:true});
 const divaPatternCache=new Map();
 function divaFabric(p){
  if(!p.pattern)return material(p.shirt);
@@ -1048,7 +1048,7 @@ function divaBatch(parent){
  }
 }
 function makeDivaActor(id){
- const p=divaProfiles[id],a=new T.Group();s.add(a);const skin=p.skin,shirt=divaFabric(p),pants=p.skirt?skin:p.pants,H=p.headY,face=new T.Group(),body=new T.Group(),brows=[];a.add(face,body);face.position.y=H;body.position.y=H*.65;body.scale.x=p.body;if(p.full){body.scale.z=1.28;face.scale.x=1.10;}
+ const p=divaProfiles[id],a=new T.Group();s.add(a);const skin=p.skin,shirt=divaFabric(p),pants=p.skirt?skin:p.pants,H=p.headY,face=new T.Group(),body=new T.Group(),brows=[];a.add(face,body);face.position.y=H;body.position.y=H*.65;body.scale.x=p.body;if(p.full){body.scale.z=1.28;face.scale.x=1.24;}
  // Soft, adult caricature proportions rather than the old spherical head.
  divaBall(0,1.56,0,.225,skin,face,[.80,1.12,.82]);divaBall(0,1.43,.045,.145,skin,face,[.96,.68,.78]);
  divaShape([[0,1.27],[.077,1.27],[.083,1.39],[.071,1.45],[0,1.45]],.88,skin,body);
@@ -1136,7 +1136,7 @@ function makeDivaActor(id){
 a.position.y=-.021;return a;
 }
 
-function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){if(id==='alice')import('./alice-avatar.js?v=129').then(m=>m.attachAlice(T,actor)).catch(e=>console.warn('Alice avatar: fallback',e));else import('./crew-avatar.js?v=129').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){if(id==='alice')import('./alice-avatar.js?v=130').then(m=>m.attachAlice(T,actor)).catch(e=>console.warn('Alice avatar: fallback',e));else import('./crew-avatar.js?v=130').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
@@ -1218,7 +1218,7 @@ function ensureRoamingCleaners(){
   actor.userData.cleaner=entry;roamingCleaners.push(entry);
   props.mop.userData.interactionProp=true;
   for(const g of [props.pack,props.chip,...props.poms]){g.userData.interactionProp=true;actor.add(g);}
-  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=129').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
+  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=130').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
  }
 }
 function holdCleaner(actor,ms=8000,replace=false){
@@ -1270,12 +1270,12 @@ function cleanerPose(entry,mode,p,dt,now){
 function updateCleaners(now,dt){
  ensureRoamingCleaners();
  const current=mode+':'+room;
- if(cleanerClockMode!==current){cleanerClockMode=current;cleanerSoloEpoch=now;for(const e of roamingCleaners){e.bias=0;e.heldAt=null;e.holdUntil=0;e.lastEvent=null;e.lastZone=null;}}
+ if(cleanerClockMode!==current){cleanerClockMode=current;cleanerSoloEpoch=now;for(const e of roamingCleaners){e.bias=0;e.heldAt=null;e.holdUntil=0;e.lastEvent=null;e.lastZone=null;e.kickPark=null;}}
  const seconds=mode==='online'?Date.now()/1000:(now-cleanerSoloEpoch)/1000;
  for(const entry of roamingCleaners){
   const actor=entry.actor,d=actor.userData,props=entry.props,held=entry.holdUntil>now||d.socialUntil>now;
   if(held&&entry.heldAt===null)entry.heldAt=seconds;
-  if(!held&&entry.heldAt!==null){entry.bias+=Math.max(0,seconds-entry.heldAt);entry.heldAt=null;}
+  if(!held&&entry.heldAt!==null){entry.bias+=Math.max(0,seconds-entry.heldAt);entry.heldAt=null;entry.kickPark=null;}
   const p=sampleCleaner(entry.id,(entry.heldAt??seconds)-entry.bias);entry.sample=p;
   if(entry.id==='cleaner2'&&p.mode==='dance'&&!held&&p.event!==entry.lastEvent){
    entry.lastEvent=p.event;
@@ -1288,7 +1288,7 @@ function updateCleaners(now,dt){
   if(actor.parent!==roomGroup)roomGroup.add(actor);if(props.cart.parent!==roomGroup)roomGroup.add(props.cart);
   actor.visible=props.cart.visible=true;entry.lastZone=zone;
   actor.position.set(X(p.x),actor.position.y,Z(p.z));d.ambient.home.copy(actor.position);d.ambient.heading=p.heading;
-  props.cart.position.set(X(p.cartX),groundAt(X(p.cartX),Z(p.cartZ)),Z(p.cartZ));props.cart.rotation.y=p.cartHeading;
+  const park=entry.kickPark;const cx=park&&!park.hide?park.x:X(p.cartX),cz=park&&!park.hide?park.z:Z(p.cartZ);props.cart.position.set(cx,groundAt(cx,cz),cz);props.cart.rotation.y=park&&!park.hide?park.heading:p.cartHeading;if(park?.hide)props.cart.visible=false;
   if(newlyVisible){actor.rotation.y=p.heading;entry.poseAt=0;}
   if(!(d.socialUntil>now)){
    const yaw=p.heading+(p.mode==='dance'&&!held?.19*Math.sin(p.phase*5):0);
@@ -1505,7 +1505,7 @@ function animateActor(actor,moving,dt,action=''){
   const seat=targets.find(q=>q.type==='seat'&&Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z)<.22);
   poseSeated(actor,seatProfile(seat).height);
  }else if(d.manager){poseSeated(actor,d.ambient.seatHeight);}else if(!moving&&action==='dance'){d.phase+=dt*8;groundActor(actor,.3);}else groundActor(actor,d.stride);
- if(!moving&&action==='kicknpc'){const t=(performance.now()-(d.interaction?.start??performance.now()))/INTERACTION_DURATION.kicknpc;const l=d.limbs.find(q=>q.side===1);const wind=Math.sin(Math.PI*T.MathUtils.clamp(t/.34,0,1)),hit=Math.sin(Math.PI*T.MathUtils.clamp((t-.18)/.55,0,1));if(l){l.leg.rotation.x=-.35*wind-1.24*hit;l.shin.rotation.x=.80*wind+.12*hit;l.foot.rotation.x=.13*hit;}}
+ if(!moving&&action==='kicknpc'){const t=(performance.now()-(d.interaction?.start??performance.now()))/INTERACTION_DURATION.kicknpc;const l=d.limbs.find(q=>q.side===1);const wind=Math.sin(Math.PI*T.MathUtils.clamp(t/.34,0,1)),hit=Math.sin(Math.PI*T.MathUtils.clamp((t-.18)/.55,0,1));if(l){const mate=d.socialPartner;const limit=mate?Math.max(.05,Math.hypot(mate.position.x-actor.position.x,mate.position.z-actor.position.z)-(mate.userData.kickTarget?.depth??.23)-.19):.55;const safeAngle=Math.asin(T.MathUtils.clamp(limit/.70,0,.98));l.leg.rotation.x=-.28*wind-safeAngle*hit;l.shin.rotation.x=.70*wind+.12*hit;l.foot.rotation.x=.13*hit;}}
  updateHeldProp(actor,action,moving,dt);
 }
 
@@ -1563,7 +1563,7 @@ function assistDoorDirection(x,z){
 function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
 function go(q){
  if(!q||modal||pendingDoor||cinematic||!isActiveTarget(q))return;if(portraitView?.kind==='interaction'&&portraitView.target===q&&performance.now()<portraitView.expiresAt)return;if(seated){stand();if(seatTransfer)seatTransfer.after=q;return;}if(seatTransfer){seatTransfer.after=q;return;}
- ready=false;action='';actionUntil=0;finishInteractionView();path=[];target=null;autoDoor=null;stuckRoute=0;if(distance(q)<(q.type==='door'?.55:q.precise?.28:1.15)&&q.type!=='walk'){use(q);return}
+ ready=false;action='';actionUntil=0;finishInteractionView();path=[];target=null;autoDoor=null;stuckRoute=0;if(distance(q)<(q.gesture==='kicknpc'?.10:q.type==='door'?.55:q.precise?.28:1.15)&&q.type!=='walk'){use(q);return}
  const direct=(u,v)=>{const n=Math.max(1,Math.ceil(Math.hypot(v.x-u.x,v.z-u.z)/.12));for(let i=1;i<=n;i++){const f=i/n;if(!valid(u.x+(v.x-u.x)*f,u.z+(v.z-u.z)*f,true))return false}return true};
  if(direct(a.position,q)){path=[{x:q.x,z:q.z}];target=q;return;}
  const step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5});
@@ -2199,19 +2199,33 @@ function socialApproach(actor,gesture){
  // A seated manager can talk from across the desk; no forced walk through furniture.
  if(actor.userData.manager&&gesture!=='socialhug'&&Math.hypot(pos.x-a.position.x,pos.z-a.position.z)<=3.9)return {x:a.position.x,z:a.position.z,score:0};
  const theta=gesture==='kicknpc'?actor.rotation.y+Math.PI:Math.atan2(a.position.x-pos.x,a.position.z-pos.z);
+ const kick=a.userData.kickRig??{reach:.78,shoeReach:.15};const idealKick=T.MathUtils.clamp((actor.userData.kickTarget?.depth??.20)+kick.shoeReach+kick.reach*.86+.035,.88,1.32);
  let best=null;
- for(const radius of (actor.userData.manager?[.69,.77,.92,1.05,1.25,1.48,1.75,2.0]:gesture==='socialhug'?[.59,.67,.77,.92,1.05,1.25]:gesture==='kicknpc'?[.78,.86,.95,1.05]:[.86,1.02,1.20,1.48]))for(const offset of [0,.45,-.45,.9,-.9,1.5,-1.5,Math.PI]){
+ for(const radius of (actor.userData.manager?[.69,.77,.92,1.05,1.25,1.48,1.75,2.0]:gesture==='socialhug'?[.59,.67,.77,.92,1.05,1.25]:gesture==='kicknpc'?[idealKick,idealKick+.07,Math.max(.86,idealKick-.06)]:[.86,1.02,1.20,1.48]))for(const offset of [0,.45,-.45,.9,-.9,1.5,-1.5,Math.PI]){
   const x=pos.x+Math.sin(theta+offset)*radius,z=pos.z+Math.cos(theta+offset)*radius;
   if(!valid(x,z,true))continue;
-  const score=Math.hypot(x-a.position.x,z-a.position.z)+radius*(gesture==='socialhug'?3.4:gesture==='kicknpc'?4:.8)+Math.abs(offset)*(gesture==='kicknpc'?1.1:.12);if(!best||score<best.score)best={x,z,score};
+  const score=Math.hypot(x-a.position.x,z-a.position.z)+ (gesture==='kicknpc'?Math.abs(radius-idealKick)*14:radius*(gesture==='socialhug'?3.4:.8))+Math.abs(offset)*(gesture==='kicknpc'?1.1:.12);if(!best||score<best.score)best={x,z,score};
  }
  return best;
+}
+function parkCleanerCart(actor,stance){
+ const entry=actor.userData.cleaner;if(!entry)return;
+ const cart=entry.props.cart,p=actor.position;
+ if(Math.hypot(cart.position.x-stance.x,cart.position.z-stance.z)>.78)return;
+ const heading=Math.atan2(p.x-stance.x,p.z-stance.z),fx=Math.sin(heading),fz=Math.cos(heading),sx=fz,sz=-fx;
+ const options=[];for(const side of [-1,1])for(const forward of [-.25,.25,.75,-1.7])for(const width of [.91,1.22]){
+  const x=p.x+sx*side*width+fx*forward,z=p.z+sz*side*width+fz*forward;
+  if(!valid(x,z,true)||Math.hypot(x-stance.x,z-stance.z)<.83||Math.hypot(x-p.x,z-p.z)<.82)continue;
+  options.push({x,z,heading,score:Math.hypot(x-cart.position.x,z-cart.position.z)});
+ }
+ options.sort((a,b)=>a.score-b.score);entry.kickPark=options[0]??{hide:true};
 }
 function startSocial(actor,gesture){
  if(actor===a){if(seated){stand();if(seatTransfer)seatTransfer.after={type:'social',id:'self',x:seatTransfer.x,z:seatTransfer.z,actor:a,gesture};return;}playGesture(gesture,'');if(mode==='online')sync();return;}
  if(!actor.parent||!actor.visible)return;
  holdCleaner(actor,12000);
  const pos=socialApproach(actor,gesture);if(!pos){toast('Avvicinati dal lato libero.');return;}
+ if(gesture==='kicknpc')parkCleanerCart(actor,pos);
  go({id:'social-'+actor.userData.role,name:NPC_NAMES[actor.userData.role]||roles[actor.userData.role]?.name,type:'social',actor,gesture,precise:true,x:pos.x,z:pos.z,hit:{x:actor.position.x,y:actor.position.y+1.24,z:actor.position.z,radius:.4}});
 }
 function reactNPC(npc,source,gesture,sourceRole){
@@ -2228,6 +2242,7 @@ function reactNPC(npc,source,gesture,sourceRole){
 function performSocial(q){
  const partner=q.actor,gesture=q.gesture;if(partner===a){playGesture(gesture,'');if(mode==='online')sync();return;}
  if(!partner?.parent||!partner.visible||Math.hypot(partner.position.x-a.position.x,partner.position.z-a.position.z)>(partner.userData.manager?(gesture==='socialhug'?2.15:4.05):1.85)){toast('Il personaggio si è spostato. Avvicinati di nuovo.');return;}
+ if(gesture==='kicknpc'){if(distance(q)>.17){go(q);return;}if(valid(q.x,q.z,true)){a.position.x=q.x;a.position.z=q.z;}parkCleanerCart(partner,a.position);}
  const face=actorFaceWorld(T,partner);q.hit={x:partner.position.x,y:face.y,z:partner.position.z,radius:.4};
  a.rotation.y=Math.atan2(partner.position.x-a.position.x,partner.position.z-a.position.z);
  playGesture(gesture,'',INTERACTION_DURATION[gesture],q);socialState={gesture,partner};

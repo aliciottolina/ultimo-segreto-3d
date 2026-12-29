@@ -105,6 +105,50 @@ export function createNaturalGait(T,actor,model,body,role){
   foot.getWorldQuaternion(q);const footRest=actorInv.clone().multiply(q);
   return {thigh,shin,foot,upper,fore,hand,ankle,footRest,upperRest:upper.quaternion.clone(),foreRest:fore.quaternion.clone(),handRest:hand?.quaternion.clone(),offset:i*.5};
  });
+ // Enforce actual shoe-to-back contact rather than a fixed kick angle.
+ // Measure the real toe extent once and use a conservative whole-foot sample
+ // as a second check during the pose, including when a player stops early.
+ const kickingLeg=legs[1],shoeV=new T.Vector3(),shoePos=body.geometry.attributes.position;
+ const shoeBounds=body.geometry.boundingBox??(body.geometry.computeBoundingBox(),body.geometry.boundingBox);
+ const shoeY=shoeBounds.min.y+(shoeBounds.max.y-shoeBounds.min.y)*.105,shoeSide=Math.sign(kickingLeg.ankle.x)||1;
+ const shoeVertices=[];let toeReach=.095,shoeTop=0;
+ function shoePoint(i,out){out.fromBufferAttribute(shoePos,i);body.applyBoneTransform(i,out);body.localToWorld(out);return actor.worldToLocal(out);}
+ for(let i=0;i<shoePos.count;i++)if(shoePos.getY(i)<shoeY&&Math.sign(shoePos.getX(i))===shoeSide){shoeVertices.push(i);shoePoint(i,shoeV);toeReach=Math.max(toeReach,shoeV.z-kickingLeg.ankle.z);shoeTop=Math.max(shoeTop,shoeV.y-kickingLeg.ankle.y);}
+ // Keep the entire front and a representative cross-section of the shoe.
+ const shoeSamples=shoeVertices.filter((i,j)=>j%Math.max(1,Math.floor(shoeVertices.length/180))===0||shoePoint(i,shoeV).z>=kickingLeg.ankle.z+toeReach-.018);
+ kickingLeg.thigh.getWorldPosition(A);kickingLeg.shin.getWorldPosition(B);kickingLeg.foot.getWorldPosition(C);
+ const kickReach=A.distanceTo(B)+B.distanceTo(C);actor.userData.kickRig={reach:kickReach,shoeReach:toeReach};
+ function solveKickLeg(goal){
+  const {thigh,shin,foot,footRest}=kickingLeg;
+  actor.localToWorld(target.copy(goal));thigh.getWorldPosition(A);shin.getWorldPosition(B);foot.getWorldPosition(C);
+  const upperLen=A.distanceTo(B),lowerLen=B.distanceTo(C);dir.subVectors(target,A);
+  const distance=clamp(dir.length(),Math.abs(upperLen-lowerLen)+.005,(upperLen+lowerLen)*.995);dir.normalize();D.copy(A).addScaledVector(dir,distance);
+  pole.copy(zAxis).applyQuaternion(actorQ);pole.addScaledVector(dir,-pole.dot(dir));if(pole.lengthSq()<.02){pole.copy(yAxis).applyQuaternion(actorQ);pole.addScaledVector(dir,-pole.dot(dir));}pole.normalize();
+  const along=(upperLen*upperLen-lowerLen*lowerLen+distance*distance)/(2*distance),bend=Math.sqrt(Math.max(0,upperLen*upperLen-along*along));
+  knee.copy(A).addScaledVector(dir,along).addScaledVector(pole,bend);
+  rotateBone(thigh,v0.subVectors(B,A),v1.subVectors(knee,A));shin.getWorldPosition(B);foot.getWorldPosition(C);rotateBone(shin,v0.subVectors(C,B),v1.subVectors(D,B));
+  // Foot stays anatomically aligned and level; toe is never driven through the target.
+  q.copy(actorQ).multiply(footRest);foot.parent.getWorldQuaternion(parentQ);foot.quaternion.copy(parentQ.invert().multiply(q)).normalize();foot.updateWorldMatrix(false,true);
+ }
+ const kickGoal=new T.Vector3(),kickContact=new T.Vector3(),kickWind=new T.Vector3();
+ function contactKick(wind,strike,blend){
+  actor.updateMatrixWorld(true);actor.getWorldQuaternion(actorQ);
+  const partner=actor.userData.socialPartner,profile=partner?.userData.kickTarget;
+  let plane=kickReach*.95+toeReach,hip=kickingLeg.ankle.y+kickReach*.87;
+  if(partner?.parent){
+   kickContact.copy(partner.position);actor.worldToLocal(kickContact);
+   plane=kickContact.z-(profile?.depth??.20);hip=kickContact.y+(profile?.height??(partner.userData.aliceModel?.height??1.8)*.46);
+  }
+  // Stop the tip slightly before the silhouette (a comic tap, not a penetration).
+  const safePlane=plane-.035,goalZ=Math.min(kickingLeg.ankle.z+kickReach*.93, safePlane-toeReach);
+  kickGoal.copy(kickingLeg.ankle);kickWind.copy(kickingLeg.ankle);kickWind.z+=.13;kickWind.y+=.27;
+  kickGoal.lerp(kickWind,wind*blend);kickContact.set(kickingLeg.ankle.x,hip-.025-Math.min(.035,shoeTop*.25),Math.max(kickingLeg.ankle.z,goalZ));kickGoal.lerp(kickContact,strike*blend);
+  kickGoal.z=Math.min(kickGoal.z,Math.max(kickingLeg.ankle.z,safePlane-toeReach));
+  if(wind+strike<.002)return;
+  solveKickLeg(kickGoal);
+  // Test the actual deformed shoe and retreat if the toe/heel would cross the rear plane.
+  if(partner?.parent)for(let pass=0;pass<2;pass++){let tip=-Infinity;for(const i of shoeSamples)tip=Math.max(tip,shoePoint(i,shoeV).z);const over=tip-safePlane;if(over<=.001)break;kickGoal.z-=over+.018;solveKickLeg(kickGoal);}
+ }
  const pelvisRest=pelvis?.position.clone();const seed=[...role].reduce((n,c)=>n+c.charCodeAt(0),0)*.071;
  let phase=.13,speed=0,frequency=.8,time=0,amplitude=0,stance=.61,weight=0;
  function advance(dt,actualSpeed,moving,seated){
@@ -227,7 +271,7 @@ export function createNaturalGait(T,actor,model,body,role){
    case 'kicknpc': {
     const smooth=(a,b)=>clamp((t-a)/(b-a),0,1),ramp=(a,b)=>{const u=smooth(a,b);return u*u*(3-2*u);};
     const wind=ramp(.15,.55)*(1-ramp(.55,.95)),strike=ramp(.55,1.08)*(1-ramp(1.16,1.95));
-    const l=legs[1];armPose(l.thigh,l.thigh.quaternion.clone(),(-.42*wind-1.46*strike),w);armPose(l.shin,l.shin.quaternion.clone(),(.95*wind+.10*strike),w);tilt=-.16*strike;if(chest)chest.rotateX(-.12*strike*w);break;
+    contactKick(wind,strike,w);tilt=-.16*strike;if(chest)chest.rotateX(-.12*strike*w);break;
    }
    case 'kickreact': {const jump=Math.sin(Math.PI*clamp((t-.99)/.82,0,1));tilt=.20*jump;if(chest)chest.rotateX(.22*jump*w);for(const l of legs){l.thigh.rotateX(-.18*jump*w);l.shin.rotateX(.34*jump*w);}break;}
    case 'kick': rp=-.3+.35*Math.sin(t*6);lp=-.3-.35*Math.sin(t*6);tilt=.23*Math.sin(t*4);break;
