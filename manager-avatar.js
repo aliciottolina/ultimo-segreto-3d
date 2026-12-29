@@ -5,7 +5,7 @@ import {createSeatedController,createPoseCache} from './avatar-seat.js?v=109';
 
 // The managers have their own geometry/colour variants. The existing
 // playable avatars, animations, textures and rig data remain unmodified.
-const variants={carla:{base:'lou',file:'lou',scale:1.15,clearance:.146},pau:{base:'federica',file:'federica',scale:1.13,clearance:.150}};
+const variants={carla:{base:'lou',file:'lou',scale:1.15,clearance:.146},pau:{base:'michela',file:'michi',scale:1.13,clearance:.120}};
 const resources=new Map();
 const boneName=b=>b.name.toLowerCase().replace(/[^a-z0-9]/g,'');
 function load(T,id){
@@ -15,8 +15,8 @@ function load(T,id){
   const task=Promise.all([
    loader.loadAsync(url('./assets/crew/'+cfg.file+'-rigged.glb?v=90')),
    loadArmSkinPatch(cfg.base),
-   (async()=>{const r=await fetch(url('./assets/managers/'+id+'.bin?v=109'));if(!r.ok||!r.body)throw Error('Missing manager geometry');return new DataView(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());})(),
-   textureLoader.loadAsync(url('./assets/managers/'+id+'.jpg?v=109'))
+   (async()=>{const r=await fetch(url('./assets/managers/'+id+'.bin?v=111'));if(!r.ok||!r.body)throw Error('Missing manager geometry');return new DataView(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());})(),
+   textureLoader.loadAsync(url('./assets/managers/'+id+'.jpg?v=111'))
   ]).then(([gltf,skin,patch,texture])=>{texture.flipY=false;texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;return {gltf,skin,patch,texture};});
   resources.set(id,task.catch(e=>{resources.delete(id);throw e;}));
  }
@@ -28,7 +28,7 @@ function variantMesh(T,body,patch,id,texture){
  const g=source.clone(),pos=g.attributes.position,skin=g.attributes.skinIndex,weights=g.attributes.skinWeight;
  const head=body.skeleton.bones.findIndex(b=>boneName(b)==='head');
  const changed=new Float32Array(N),ix=new Uint16Array(N*4),wt=new Float32Array(N*4);
- const mouth=new Float32Array(N*3),brows=new Float32Array(N*3);
+
  for(let i=0;i<N;i++){
   const k=8+6*i,dx=patch.getInt16(k,true)*.0001,dy=patch.getInt16(k+2,true)*.0001,dz=patch.getInt16(k+4,true)*.0001;
   pos.setXYZ(i,p.getX(i)+dx,p.getY(i)+dy,p.getZ(i)+dz);
@@ -38,22 +38,18 @@ function variantMesh(T,body,patch,id,texture){
   if(mix&&head>=0)map.set(head,(map.get(head)||0)+mix);
   const top=[...map].sort((a,b)=>b[1]-a[1]).slice(0,4),total=top.reduce((s,v)=>s+v[1],0)||1;
   for(let j=0;j<4;j++){ix[4*i+j]=top[j]?.[0]??0;wt[4*i+j]=(top[j]?.[1]??0)/total;}
-  // Small facial-expression morphs from the actual mesh surface, not floating cartoon eyes.
-  const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i),front=T.MathUtils.smoothstep(z,.08,.14);
-  const gauss=(v,c,w)=>Math.exp(-(((v-c)/w)**2));
-  const mx=id==='pau'?.018:0,my=id==='pau'?1.607:1.628;
-  mouth[i*3+1]=-.007*front*gauss(x,mx,.046)*gauss(y,my,.022)*T.MathUtils.smoothstep(my+.008-y,0,.020);
-  const browY=id==='pau'?1.757:1.751;
-  brows[i*3+1]=-.012*front*gauss(y,browY,.026)*gauss(Math.abs(x),.044,.034);
+
  }
  // Recalculate the normals only around changed locks; preserve the authored
  // face normals and UV seams elsewhere.
  pos.needsUpdate=true;g.setAttribute('skinIndex',new T.BufferAttribute(ix,4));g.setAttribute('skinWeight',new T.BufferAttribute(wt,4));
  g.computeVertexNormals();const normals=g.attributes.normal,old=source.attributes.normal,v=new T.Vector3(),a=new T.Vector3();
  for(let i=0;i<N;i++){const m=T.MathUtils.smoothstep(changed[i],.006,.045);a.fromBufferAttribute(old,i);v.fromBufferAttribute(normals,i).lerp(a,1-m).normalize();normals.setXYZ(i,v.x,v.y,v.z);}
- g.morphAttributes.position=[new T.BufferAttribute(mouth,3),new T.BufferAttribute(brows,3)];g.morphTargetsRelative=true;
+ // Keep the original mesh face unaltered: the head moves rigidly and natural
+ // arm gestures communicate conversation, rather than stretching skin.
+ g.morphAttributes={};g.morphTargetsRelative=false;
  g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();
- body.material=body.material.clone();body.material.side=T.DoubleSide;body.material.map=texture;body.material.needsUpdate=true;
+ body.material=body.material.clone();body.material.map=texture;body.material.needsUpdate=true;
  body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
 }
 function addEyePatch(T,actor,model,head,owned){
@@ -62,10 +58,12 @@ function addEyePatch(T,actor,model,head,owned){
  const material=new T.MeshStandardMaterial({color:0x151318,roughness:.88,metalness:0});
  const group=new T.Group();model.add(group);
  const patch=new T.Mesh(new T.SphereGeometry(1,28,18),material);
- patch.position.set(-.049,1.718,.183);patch.scale.set(.061,.044,.020);patch.rotation.z=.20;patch.rotation.y=-.26;group.add(patch);
- const points=[[-.10,1.735,.164],[-.143,1.750,.107],[-.158,1.762,.018],[-.120,1.775,-.111],[.006,1.781,-.151],[.133,1.786,-.104],[.153,1.793,.036],[.115,1.794,.104],[.042,1.771,.162],[.005,1.739,.187]];
+ patch.position.set(-.052,1.718,.177);patch.scale.set(.054,.039,.017);patch.rotation.z=.28;patch.rotation.y=-.19;group.add(patch);
+ // The strap follows the head under the hair and climbs only slightly
+ // from the patch along the temple; no floating band across the other eye.
+ const points=[[-.100,1.730,.179],[-.129,1.740,.146],[-.148,1.750,.104],[-.162,1.758,.009],[-.131,1.760,-.104],[-.026,1.770,-.153],[.084,1.780,-.100],[.128,1.790,-.012],[.107,1.784,.065],[.034,1.750,.145],[-.008,1.733,.166]];
  const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));
- const strap=new T.Mesh(new T.TubeGeometry(path,42,.009,7,false),material);group.add(strap);
+ const strap=new T.Mesh(new T.TubeGeometry(path,42,.0045,7,false),material);group.add(strap);
  group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.userData.aliceImported=true;owned.push(o);}});
  actor.updateMatrixWorld(true);head.attach(group);return group;
 }
@@ -91,14 +89,19 @@ export async function attachManager(T,actor){
  const arms=['l','r'].map(side=>({upper:bones.get('upperarm'+side),fore:bones.get('forearm'+side),hand:bones.get('hand'+side)}));
  for(const arm of arms)arm.side=Math.sign(actor.worldToLocal(arm.upper.getWorldPosition(new T.Vector3())).x);
  const neutral=head.quaternion.clone();
- let clock=0;const face=body.morphTargetInfluences;
+ let clock=0;
+ const parentQ=new T.Quaternion(),headQ=new T.Quaternion(),actorQ=new T.Quaternion(),deltaQ=new T.Quaternion(),axis=new T.Vector3(),worldUp=new T.Vector3(0,1,0),worldRight=new T.Vector3(1,0,0),worldFront=new T.Vector3(0,0,1);
  const expression=(angry=false,talking=false,t=clock)=>{
-  head.quaternion.copy(neutral);
-  head.rotateY(T.MathUtils.clamp(actor.userData.managerLook??0,-.78,.78));
-  head.rotateX(angry?.11:talking?.025*Math.sin(t*5):.014*Math.sin(t*1.7));
-  head.rotateZ(angry?-.055:talking?.022*Math.sin(t*3.1):.015*Math.sin(t*.8));
-  if(face){face[0]=talking?.25+.75*(.5+.5*Math.sin(t*12)):0;face[1]=angry?1:0;}
+  // Apply yaw and nod in actual character/world axes, not a rig-dependent
+  // local Y axis. All facial vertices are rigid to this one head bone.
+  head.quaternion.copy(neutral);head.updateWorldMatrix(true,false);
+  head.parent.getWorldQuaternion(parentQ);head.getWorldQuaternion(headQ);actor.getWorldQuaternion(actorQ);
+  deltaQ.setFromAxisAngle(axis.copy(worldUp).applyQuaternion(actorQ),T.MathUtils.clamp(actor.userData.managerLook??0,-.55,.55));headQ.premultiply(deltaQ);
+  deltaQ.setFromAxisAngle(axis.copy(worldRight).applyQuaternion(actorQ),angry?.065:talking?.025*Math.sin(t*5):.009*Math.sin(t*1.7));headQ.premultiply(deltaQ);
+  deltaQ.setFromAxisAngle(axis.copy(worldFront).applyQuaternion(actorQ),angry?-.035:talking?.012*Math.sin(t*3.1):.008*Math.sin(t*.8));headQ.premultiply(deltaQ);
+  head.quaternion.copy(parentQ.invert().multiply(headQ)).normalize();head.updateWorldMatrix(false,true);
  };
+
  sitting.advance(1,true);
  const update=(moving,dt,action,ground,seatHeight,surfaceAt)=>{
   clock+=dt;basePose.restore();mixer.update(dt);basePose.capture();

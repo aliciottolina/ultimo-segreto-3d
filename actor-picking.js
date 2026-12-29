@@ -19,6 +19,10 @@ export function cameraOccluders(T,root){
   const bbox=g.boundingBox.clone().applyMatrix4(mesh.matrixWorld),size=bbox.getSize(new T.Vector3());
   // Small desktop objects do not warrant a retreating camera.
   if(size.x<.11&&size.y<.11&&size.z<.11)continue;
+  // Merged materials for separate pieces of furniture can span most of the
+  // office without being one solid wall. Do not treat those empty spans as
+  // obstructing the entire dialogue view.
+  if(mesh.userData.office&&!mesh.userData.wall&&size.x>4&&size.z>3&&size.y>.5)continue;
   boxes.push(bbox);
  }
  return boxes;
@@ -36,6 +40,7 @@ export function closestCameraObstacle(T,boxes,from,dir,far,near=.16){
 }
 export function actorFaceWorld(T,actor){
  if(actor.userData.aliceModel?.faceWorld)return actor.userData.aliceModel.faceWorld();
+ if(actor.userData.faceRig?.head?.parent&&actor.userData.faceRig.head.visible&&actor.userData.faceRig.head.parent===actor)return actor.userData.faceRig.head.localToWorld(new T.Vector3(0,.05,.13));
  const h=actor.userData.aliceModel?.height??1.86;
  return actor.localToWorld(new T.Vector3(0,h-.19,.105));
 }
