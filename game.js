@@ -9,8 +9,10 @@ const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
 let graphicsLost=false,lowGraphics=false;
 const mobileRender=(matchMedia('(pointer:coarse)').matches||(globalThis.navigator?.maxTouchPoints||0)>0)&&Math.min(innerWidth,innerHeight)<900;
-const pixelCap=()=>Math.min(devicePixelRatio||1,mobileRender?1.12:1.35,Math.sqrt((mobileRender?950000:1500000)/Math.max(1,innerWidth*innerHeight)));
-const pixelFloor=()=>Math.min(pixelCap(),mobileRender?.62:.70,Math.sqrt(600000/Math.max(1,innerWidth*innerHeight)));
+// A sharp, anti-aliased image is the default; only the lighter graphics fallback may render below CSS resolution.
+const pixelCap=()=>Math.min(devicePixelRatio||1,lowGraphics?.95:mobileRender?1.65:2,Math.max(1,Math.sqrt((mobileRender?1750000:3200000)/Math.max(1,innerWidth*innerHeight))));
+const pixelFloor=()=>Math.min(pixelCap(),lowGraphics?.8:mobileRender?1.20:1);
+const preferredPixelRatio=()=>Math.max(pixelFloor(),Math.min(pixelCap(),lowGraphics?.9:mobileRender?1.45:1.5));
 
 function graphicsMessage(message){
  const panel=$('graphicsError');if(!panel)return;
@@ -18,7 +20,7 @@ function graphicsMessage(message){
 }
 function createRenderer(){
  const safe=new URLSearchParams(globalThis.location?.search||'').get('safe3d')==='1';
- const normal={antialias:!mobileRender,powerPreference:'high-performance'};
+ const normal={antialias:true,powerPreference:'high-performance'};
  const light={antialias:false,powerPreference:'default'};
  const low={antialias:false,powerPreference:'low-power'};
  const choices=safe?[low,light,normal]:[normal,light,low];
@@ -45,16 +47,16 @@ function createRenderer(){
 }
 const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,125),r=createRenderer();
 const depthLighting=makeDepthLighting(T,r,!lowGraphics&&!mobileRender);
-let performanceTier=lowGraphics?0:1,renderRatio=Math.min(pixelCap(),lowGraphics?.75:mobileRender?.90:1.15),frameAverage=1/60,qualityCount=0,qualityTime=0,lastShadow=-Infinity,fastWindows=0,lastQualityChange=0;
+let performanceTier=lowGraphics?0:1,renderRatio=preferredPixelRatio(),frameAverage=1/60,qualityCount=0,qualityTime=0,slowFrames=0,lastShadow=-Infinity,fastWindows=0,slowWindows=0,lastQualityChange=0;
 let movingNow=false,lastFrameDraw=-Infinity,shadowDirty=true,renderFailures=0;
 
 r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=mobileRender?1.04:.98;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
 r.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();graphicsLost=true;graphicsMessage('La grafica 3D si è interrotta. Sto aspettando il ripristino…');});
-r.domElement.addEventListener('webglcontextrestored',()=>{graphicsLost=false;performanceTier=0;renderRatio=pixelFloor();r.setPixelRatio(renderRatio);r.shadowMap.needsUpdate=true;shadowDirty=true;lastFrameDraw=-Infinity;renderFailures=0;graphicsMessage('');});
+r.domElement.addEventListener('webglcontextrestored',()=>{graphicsLost=false;performanceTier=0;renderRatio=preferredPixelRatio();r.setPixelRatio(renderRatio);r.shadowMap.needsUpdate=true;shadowDirty=true;lastFrameDraw=-Infinity;renderFailures=0;graphicsMessage('');});
 
 // Warm cinematic key, neutral daylight fill and softer contact shading.
 s.add(new T.HemisphereLight(0xf1f1ea,0xa99b86,.76));
-const sun=new T.DirectionalLight(0xffe6c6,1.88);sun.position.set(-9,12,-6);sun.castShadow=true;const shadowSize=lowGraphics?384:mobileRender?512:1024;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.normalBias=.008;sun.shadow.bias=-.00006;sun.shadow.radius=3.6;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
+const sun=new T.DirectionalLight(0xffe6c6,1.88);sun.position.set(-9,12,-6);sun.castShadow=true;const shadowSize=lowGraphics?512:mobileRender?1024:1536;sun.shadow.mapSize.set(shadowSize,shadowSize);sun.shadow.normalBias=.008;sun.shadow.bias=-.00006;sun.shadow.radius=3.6;Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14});s.add(sun);
 const windowFill=new T.DirectionalLight(0xcce3ff,.55);windowFill.position.set(-12,6,-7);s.add(windowFill);
 const softFill=new T.DirectionalLight(0xffdbb9,.20);softFill.position.set(6,5,-4);s.add(softFill);
 // Three reusable local luminaires: warm pools under the ceiling and by the seating.
@@ -1503,16 +1505,32 @@ function followCamera(dt,immediate=false){
 const clock=new T.Clock();let lastPoll=0,stuckRoute=0,lastWarm=-Infinity,ambientElapsed=0;
 function adaptRenderQuality(raw,now){
  if(!Number.isFinite(raw)||raw<=.001||modal)return;
- raw=Math.min(raw,.25);
- frameAverage+=.10*(raw-frameAverage);qualityTime+=raw;qualityCount++;
- if(qualityTime<1.6||qualityCount<10)return;
- const max=pixelCap(),min=pixelFloor();let next=renderRatio;
- if(frameAverage>.029&&now-lastQualityChange>1700){
-  next=Math.max(min,renderRatio-.14);if(performanceTier>0)performanceTier--;fastWindows=0;
- }else if(frameAverage<.019&&!lowGraphics){if(++fastWindows>=4&&now-lastQualityChange>7000){next=Math.min(max,renderRatio+.08);if(performanceTier<2)performanceTier++;fastWindows=0}}
- else fastWindows=0;
- if(Math.abs(next-renderRatio)>.025){renderRatio=next;r.setPixelRatio(renderRatio);lastQualityChange=now;shadowDirty=true;}
- qualityTime=qualityCount=0;
+ // Isolated loading spikes must not permanently blur the office. Judge several sustained windows instead.
+ raw=Math.min(raw,.12);qualityTime+=raw;qualityCount++;if(raw>.038)slowFrames++;
+ if(qualityTime<2.5||qualityCount<12)return;
+ frameAverage=qualityTime/qualityCount;const slowShare=slowFrames/qualityCount;
+ const max=pixelCap(),min=pixelFloor(),preferred=preferredPixelRatio();let next=renderRatio,oldTier=performanceTier;
+ if(frameAverage>.038&&slowShare>.45){
+  slowWindows++;fastWindows=0;
+  if(slowWindows>=2&&now-lastQualityChange>3500){
+   // Reclaim expensive effects before reducing the visual resolution.
+   if(performanceTier>0)performanceTier--;else next=Math.max(min,renderRatio-.10);
+   slowWindows=0;
+  }
+ }else if(frameAverage<.026&&!lowGraphics){
+  fastWindows++;slowWindows=0;
+  if(fastWindows>=3&&now-lastQualityChange>5000){
+   if(renderRatio<preferred-.025)next=Math.min(preferred,renderRatio+.10);
+   else if(performanceTier<2)performanceTier++;
+   else next=Math.min(max,renderRatio+.08);
+   fastWindows=0;
+  }
+ }else{fastWindows=slowWindows=0;}
+ next=Math.max(min,Math.min(max,next));
+ const ratioChanged=Math.abs(next-renderRatio)>.025;
+ if(ratioChanged){renderRatio=next;r.setPixelRatio(renderRatio);shadowDirty=true;}
+ if(performanceTier!==oldTier||ratioChanged)lastQualityChange=now;
+ qualityTime=qualityCount=slowFrames=0;
 }
 function loop(){
  requestAnimationFrame(loop);const rawDt=clock.getDelta(),now=performance.now();
@@ -1571,9 +1589,9 @@ function loop(){
  if(movingNow||ambientPeople.length||[...doorMotions.values()].some(m=>m.progress>0&&m.progress<1)||conferenceMotion.progress>0&&conferenceMotion.progress<1)shadowDirty=true;
  const shadowInterval=performanceTier===0?300:mobileRender?170:105;
  if(shadowDirty&&now-lastShadow>=shadowInterval){r.shadowMap.needsUpdate=true;lastShadow=now;shadowDirty=false}
- // Keep the elaborate depth lighting available for a stationary portrait on
- // a fast PC. Gameplay uses the existing physically lit materials, sky and contacts.
- if(performanceTier===2&&!mobileRender&&!movingNow&&portraitView&&!modal)depthLighting.render(s,c,renderDt);else{r.setRenderTarget(null);r.render(s,c)}
+ // Restore the detailed desktop lighting whenever a fast PC is stationary.
+ // Movement uses the existing physically lit materials, sky and contacts.
+ if(performanceTier===2&&!mobileRender&&!movingNow&&!modal)depthLighting.render(s,c,renderDt);else{r.setRenderTarget(null);r.render(s,c)}
  lastFrameDraw=now;renderFailures=0;
  if(now-lastWarm>1600){lastWarm=now;warmAdjacent()}
  if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync()}
