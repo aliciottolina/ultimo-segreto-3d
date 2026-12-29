@@ -218,6 +218,6 @@ export function createNaturalGait(T,actor,model,body,role){
   for(const [i,p,e] of [[0,lp,le],[1,rp,re]]){const l=legs[i];armPose(l.upper,l.upperRest,p,w);armPose(l.fore,l.foreRest,e,w);}
   if(head){head.rotateX(tilt*w);head.rotateY(turn*w);head.updateWorldMatrix(false,true);}
  }
- return {advance,apply,sip,interact,hand:legs[1].hand};
+ return {advance,apply,sip,interact,hand:legs[1].hand,arms:legs.map((l,i)=>({upper:l.upper,fore:l.fore,hand:l.hand,side:i?1:-1}))};
 }
 
