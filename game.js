@@ -6,6 +6,7 @@ import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteraction
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=110';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=113';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio} from './pau-blast.js?v=110';
+import {createSalaryStage} from './replay-scene.js?v=114';
 import {speechPlacement,speechTail} from './speech-layout.js?v=106';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
 import {dialogueShot} from './dialogue-camera.js?v=111';
@@ -72,7 +73,7 @@ const softFill=new T.DirectionalLight(0xffdbb9,.20);softFill.position.set(6,5,-4
 // No extra shadow maps: the directional key supplies coherent real shadows.
 const interiorLights=[0xffe7c6,0xffeed8,0xffdfb5].map(color=>{const light=new T.PointLight(color,0,15,2);s.add(light);return light;});
 function lightRoom(id){
- const b=bounds(),compact=b.w<15,bright=id==='dive',positions=id==='hall'?[[-.25,-.28],[.28,0],[-.25,.31]]:[[-.30,-.20],[.29,.10],[.10,.35]];
+ const b=bounds(id),compact=b.w<15,bright=id==='dive',positions=id==='hall'?[[-.25,-.28],[.28,0],[-.25,.31]]:[[-.30,-.20],[.29,.10],[.10,.35]];
  // Reuse the same fixtures, shadow map and rendering budget. A brighter
  // neutral bounce restores visibility even in areas hidden from the windows.
  roomHemisphere.color.setHex(bright?0xfff8f2:0xf1f1ea);roomHemisphere.groundColor.setHex(bright?0xeadecf:0xa99b86);roomHemisphere.intensity=bright?1.38:.76;
@@ -122,7 +123,7 @@ function plaque(parent,text,x,y,z,w,h,face=1,target=null,style='metal'){
 }
 function resizeSigns(){} // physical lettering never scales with the camera
 const X=x=>x-10,Z=z=>z-8.55;
-function bounds(){const [w,d,h]=ROOM_SIZES[zone];return {x:w/2,z:d/2,h,w,d}}
+function bounds(id=zone){const [w,d,h]=ROOM_SIZES[id];return {x:w/2,z:d/2,h,w,d}}
 let obs=[],targets=[],zone='dive',role='alice',mode='solo',room='',joined=true,connected=false,others=[],done={},pressed=false,ready=false,near=null,seated=null,target=null,path=[],busy=false;
 let playerId=sessionStorage.getItem('diva-player')||crypto.randomUUID(),token=sessionStorage.getItem('diva-token')||crypto.randomUUID();sessionStorage.setItem('diva-player',playerId);sessionStorage.setItem('diva-token',token);
 let saved;try{saved=JSON.parse(localStorage.getItem('diva3d-objects-v1')||'{}')}catch{saved={}}
@@ -782,7 +783,7 @@ function warmAdjacent(){
  const nearest=candidates.sort((d,e)=>Math.hypot(X(d.x)-a.position.x,Z(d.z)-a.position.z)-Math.hypot(X(e.x)-a.position.x,Z(e.z)-a.position.z))[0];
  if(!modal&&Math.hypot(X(nearest.x)-a.position.x,Z(nearest.z)-a.position.z)>7.1)return;
  const from=zone;roomWarmPending=true;
- const run=()=>{roomWarmPending=false;if(zone!==from||pendingDoor||graphicsLost||movingNow||portraitView||action&&action!=='sit'||document.hidden||roomCache.has(nearest.to))return;try{ensureRoom(nearest.to)}catch(e){console.warn('Room preload:',e)}};
+ const run=()=>{roomWarmPending=false;if(cinematic||zone!==from||pendingDoor||graphicsLost||movingNow||portraitView||action&&action!=='sit'||document.hidden||roomCache.has(nearest.to))return;try{ensureRoom(nearest.to)}catch(e){console.warn('Room preload:',e)}};
  if('requestIdleCallback' in window)requestIdleCallback(run,{timeout:850});else setTimeout(run,120);
 }
 function buildRoom(){
@@ -945,6 +946,7 @@ function isActiveTarget(q){
  return true;
 }
 function updateMissionVisuals(){
+ if(cinematic?.preview)return;
  if(!pressed&&pauDamage)resetPauDamage();
  if(pressed&&sceneSeen&&!cinematic&&roomCache.has('boss')&&!pauDamage)animatePauDamage(makePauDamage(roomCache.get('boss')),PAU_BLAST.settled);
  for(const state of roomCache.values()){
@@ -1186,7 +1188,7 @@ function setRole(id){if(id===role)return;let old=a.position.clone(),rot=a.rotati
 
 // Feet are solved against the actual walking surface, not the avatar pivot.
 // The rug list is stored with each room, so it remains correct after a doorway transition.
-function groundAt(x,z,group=roomGroup){
+function groundAt(x,z,group=cinematic?.phase==='button'||cinematic?.phase==='small'?cinematic.old:cinematic?.phase==='pau'?cinematic.state.group:roomGroup){
  let y=.003;for(const q of group?.userData.rugs||[])if(Math.abs(x-q.x)<=q.w/2&&Math.abs(z-q.z)<=q.d/2)y=Math.max(y,q.y);return y;
 }
 function footGround(actor,side,forward){
@@ -1524,7 +1526,7 @@ function updateSpeech(now){
  const w=bubble.offsetWidth,h=bubble.offsetHeight,W=innerWidth,H=innerHeight;
  if(!w||!h)return;
  const rectOf=id=>{const el=$(id);if(!el||el.hidden)return null;const p=el.getBoundingClientRect();return {x:p.left-3,y:p.top-3,w:p.width+6,h:p.height+6};};
- const controls=['hud','toolbar','pad','zoomControls','selfActions','near'].map(rectOf).filter(Boolean);
+ const controls=['hud','toolbar','replayScene','pad','zoomControls','selfActions','near'].map(rectOf).filter(Boolean);
  const header=controls.filter(p=>p.y<45).reduce((max,p)=>Math.max(max,p.y+p.h),48),top=Math.min(H-h-10,Math.max(58,header+8));
  const active=cinematic?.phase==='pau'?cinematic.state.group:cinematic?.old??roomGroup;
  const actors=[...new Set([a,actor,portraitView?.companion,active?.userData.managerNpc,...ambientPeople,...remote.values()])].filter(Boolean);
@@ -1559,7 +1561,7 @@ function toast(t){
    if(actor?.parent&&active?.visible&&id==='pau'&&line.includes('Sofia'))npcExpression(actor,true,true,performance.now()/1000);
    speak(actor,name==='Pau'?'Pau':name,line);return;}}
  $('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),Math.min(5200,Math.max(2800,t.length*46)))}
-let modal=false;function show(html,wide=false){hideSocialMenu();hideObjectChoices();clearSpeech();$('selfActions').hidden=true;modal=true;keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML=''}function on(id,fn){$(id)?.addEventListener('click',fn)}
+let modal=false;function show(html,wide=false){hideSocialMenu();hideObjectChoices();clearSpeech();$('selfActions').hidden=true;modal=true;updateReplayControl();keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){modal=false;$('modal').hidden=true;$('dialog').innerHTML='';updateReplayControl()}function on(id,fn){$(id)?.addEventListener('click',fn)}
 function readMissionNote(q){
  if(q.type==='mission-notice'){
   recordNoteRead();
@@ -1592,7 +1594,7 @@ function renderUI(){
 }
 async function api(extra={}){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
- try{const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({room,player:playerId,token,role,zone,x:(cinematic?.localPos.x??a.position.x)+10,y:(cinematic?.localPos.z??a.position.z)+8.55,heading:cinematic?.localYaw??a.rotation.y,action:ready?'ready':socialState&&action===socialState.gesture?encodeSocial(action,socialState.partner?.userData.role):action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}finally{clearTimeout(timeout)}
+ try{const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({room,player:playerId,token,role,zone,x:(cinematic?.localPos.x??a.position.x)+10,y:(cinematic?.localPos.z??a.position.z)+8.55,heading:cinematic?.localYaw??a.rotation.y,action:cinematic?.preview?cinematic.previewNetworkAction:ready?'ready':socialState&&action===socialState.gesture?encodeSocial(action,socialState.partner?.userData.role):action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}finally{clearTimeout(timeout)}
 }
 async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;const syncingRoom=room,syncingRole=role,syncingSession=sessionEpoch;const current=()=>syncingSession===sessionEpoch&&syncingRoom===room&&syncingRole===role&&mode==='online';if(busy){if(!force)return;while(busy){await new Promise(r=>setTimeout(r,60));if(!current())return;}}if(!current())return;busy=true;try{let data=await api(extra);if(!current())return;connected=true;const received=performance.now();others=data.players.filter(o=>o.player_id!==playerId).map(o=>{const old=others.find(p=>p.player_id===o.player_id);return {...o,received,travelMs:old&&old.zone===o.zone?Math.max(350,Math.min(1300,received-(old.received??received-800))):0}});picked=Object.fromEntries(data.done.filter(q=>q.task.startsWith('obj:')).map(q=>[q.task.slice(4),true]));done=Object.fromEntries(data.done.filter(q=>q.task.startsWith('delivery:')).map(q=>[q.task.slice(9),true]));
  const was=pressed,wasSecond=second;pressed=data.done.some(q=>q.task==='salary:button');second=data.done.some(q=>q.task==='salary:second');
@@ -1640,29 +1642,44 @@ function animatePauDamage(d,t){
   f.o.rotation.set(f.rot.x+lift*(heavy?.18:.65),f.rot.y+kick*(i%2?.42:-.52),f.rot.z+(i%2?.86:-.77)*(heavy?.28:1)*kick);
  }
 }
-function startPauScene(){
- if(cinematic||sceneSeen)return;clearInteraction(a);for(const b of remote.values())clearInteraction(b);
- sceneSeen=true;close();resetJoy();keys={};keyYaw=null;path=[];target=null;autoDoor=null;pendingDoor=null;action=seated?'sit':'';actionUntil=0;ready=false;worldPointers.clear();pinch=null;skipTap=true;finishInteractionView();followCamera(0);
- const old=roomGroup,state=ensureRoom('boss'),damage=makePauDamage(state);
- // Store the actual camera and room. Only the shot changes, not the player.
+// The permanent mission and the temporary replay share the exact same shot
+// sequence. Preview never writes progress or emits a button-press API call.
+function updateReplayControl(){
+ const button=$('replayScene');button.hidden=!!(modal||cinematic);button.disabled=!!(pendingDoor||seatTransfer||missionBusy);
+}
+function startPauScene(preview=false){
+ if(cinematic||!preview&&sceneSeen||preview&&(modal||pendingDoor||seatTransfer||missionBusy))return;
+ // Build before modifying gameplay. ensureRoom leaves the active collision
+ // map and zone unchanged even if the room needs to be loaded on demand.
+ const origin=roomGroup,old=ensureRoom('carla').group,state=ensureRoom('boss'),hadDamage=!!pauDamage,damage=makePauDamage(state);
+ const stage=createSalaryStage(s,origin,old,state.group,cityGroup);
+ const savedSeat=seated,savedReady=ready,previewNetworkAction=ready?'ready':seated?'sit':'';
  const oldCamera={pos:c.position.clone(),quat:c.quaternion.clone(),zoom:c.zoom};
  const active=[a,...remote.values()].map(actor=>[actor,actor.visible]),portalState=[];
- for(const p of visiblePortals){if(p.preview){portalState.push([p.preview,p.preview.visible]);p.preview.visible=false;}if(p.returns){portalState.push([p.returns,p.returns.visible]);p.returns.visible=false;}}
- 
- // Keep the ceiling/wall cutaway independent of the player's normal camera.
- const cut=[];state.group.traverse(o=>{if(o.userData.roof||o.userData.wall==='front'){cut.push([o,o.visible]);o.visible=false;}});
- const actor=[a,...remote.values()].filter(o=>o.visible).sort((u,v)=>Math.hypot(u.position.x-X(SALARY_BUTTON_POSITION.x),u.position.z-Z(SALARY_BUTTON_POSITION.z))-Math.hypot(v.position.x-X(SALARY_BUTTON_POSITION.x),v.position.z-Z(SALARY_BUTTON_POSITION.z)))[0]||a;
+ const actor=preview||origin!==old?a:[a,...remote.values()].filter(o=>o.visible).sort((u,v)=>Math.hypot(u.position.x-X(SALARY_BUTTON_POSITION.x),u.position.z-Z(SALARY_BUTTON_POSITION.z))-Math.hypot(v.position.x-X(SALARY_BUTTON_POSITION.x),v.position.z-Z(SALARY_BUTTON_POSITION.z)))[0]||a;
  const manager=old.userData.managerNpc;
- cinematic={start:performance.now(),old,state,damage,oldCamera,active,portalState,cut,changed:false,actor,actorPos:actor.position.clone(),actorYaw:actor.rotation.y,manager,managerPos:manager?.position.clone(),managerYaw:manager?.rotation.y,localPos:a.position.clone(),localYaw:a.rotation.y,phase:'button'};
- hideSocialMenu();hideObjectChoices();$('near').hidden=true;$('selfActions').hidden=true;clearSpeech();$('toast').classList.remove('show');
- // The effect is a stylized office gag; all characters are unharmed.
+ const cut=[],props=[old.userData.salaryCap,old.userData.salaryLid,old.userData.salarySmall,old.userData.salarySmall?.children[1]].filter(Boolean).map(o=>({o,pos:o.position.clone(),rot:o.rotation.clone(),visible:o.visible}));
+ cinematic={start:performance.now(),preview,previewNetworkAction,previewPressed:pressed,hadDamage,savedSeat,savedReady,old,state,damage,stage,oldCamera,active,portalState,cut,props,actor,actorPos:actor.position.clone(),actorYaw:actor.rotation.y,manager,managerPos:manager?.position.clone(),managerYaw:manager?.rotation.y,localPos:a.position.clone(),localYaw:a.rotation.y,phase:'button'};
+ if(!preview)sceneSeen=true;
+ clearInteraction(a);if(!preview)for(const b of remote.values())clearInteraction(b);
+ close();resetJoy();keys={};keyYaw=null;path=[];target=null;autoDoor=null;pendingDoor=null;action='';actionUntil=0;ready=false;socialState=null;seated=null;worldPointers.clear();pinch=null;skipTap=true;finishInteractionView();
+ hideSocialMenu();hideObjectChoices();$('near').hidden=true;$('selfActions').hidden=true;clearSpeech();$('toast').classList.remove('show');updateReplayControl();
+ for(const p of visiblePortals){if(p.preview){portalState.push([p.preview,p.preview.visible]);p.preview.visible=false;}if(p.returns){portalState.push([p.returns,p.returns.visible]);p.returns.visible=false;}}
+ for(const group of [old,state.group])group.traverse(o=>{if(o.userData.roof||group===state.group&&o.userData.wall==='front'){cut.push([o,o.visible]);o.visible=false;}});
+ stage.show(old);$('zone').textContent='UFFICIO CARLA';lightRoom('carla');
+ if(preview||origin!==old)for(const [person] of active)person.visible=person===actor;
+ avatarViewOpacity(1);
  animatePauDamage(damage,-1);
  toast('Carla: «Finalmente! Il mio unico compito del mese!»');
 }
+$('replayScene').onclick=()=>{
+ if(cinematic||modal||pendingDoor||seatTransfer||missionBusy)return;
+ try{startPauScene(true);}catch(e){console.warn('Preview scene:',e);if(cinematic)finishPauScene();toast('Non riesco ad avviare la scena. Riprova.');}
+};
 function cinematicReach(actor,world,weight=1){
  if(!actor)return;const local=actor.worldToLocal(world.clone()).toArray(),right=interactionArms(actor).find(l=>l.side===1);reachArm(T,actor,right,local,weight);
 }
-function shotRender(now){c.updateMatrixWorld(true);updateSpeech(now);if(cinematic?.phase!=='pau'||now-(cinematic.lastBlastShadow??-Infinity)>(mobileRender?180:95)){r.shadowMap.needsUpdate=true;cinematic.lastBlastShadow=now;}r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;}
+function shotRender(now){c.updateMatrixWorld(true);if(cityGroup){const b=bounds(cinematic?.phase==='pau'?'boss':'carla');const forward=new T.Vector3(-c.position.x,0,-c.position.z);if((Math.abs(c.position.x)>b.x+.10||Math.abs(c.position.z)>b.z+.15||c.position.y>b.h+.20)&&forward.lengthSq()>.02)skylinePlane.setFromNormalAndCoplanarPoint(forward.normalize(),new T.Vector3());else skylinePlane.setComponents(0,1,0,1000);cityWindowPlane.setComponents(0,0,-1,-b.z-.1);}updateSpeech(now);if(cinematic?.phase!=='pau'||now-(cinematic.lastBlastShadow??-Infinity)>(mobileRender?180:95)){r.shadowMap.needsUpdate=true;cinematic.lastBlastShadow=now;}r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;}
 function renderPauScene(now){
  const shot=cinematic;if(!shot)return;
  const t=(now-shot.start)/1000,boom=t-PAU_BLAST.impact,stand=shot.old.userData.salaryStand,cap=shot.old.userData.salaryCap,lid=shot.old.userData.salaryLid;
@@ -1680,7 +1697,7 @@ function renderPauScene(now){
  }
  if(shot.phase==='button'){
   shot.phase='pau';shot.actor.position.copy(shot.actorPos);shot.actor.rotation.y=shot.actorYaw;
-  for(const [actor] of shot.active)actor.visible=false;shot.old.visible=false;shot.state.group.visible=true;if(shot.state.group.parent!==s)s.add(shot.state.group);
+  for(const [actor] of shot.active)actor.visible=false;shot.stage.show(shot.state.group);lightRoom('boss');
   $('zone').textContent='UFFICIO PAU';c.zoom=1;c.updateProjectionMatrix();c.position.set(0,4.0,5.25);c.lookAt(0,1.65,-1.4);
  }
  if(t<PAU_BLAST.carlaReturn){
@@ -1702,7 +1719,7 @@ function renderPauScene(now){
   shotRender(now);return;
  }
  if(shot.phase==='pau'){
-  shot.phase='small';shot.state.group.visible=false;if(shot.state.group!==shot.old)s.remove(shot.state.group);shot.old.visible=true;
+  shot.phase='small';shot.stage.show(shot.old);lightRoom('carla');
   $('zone').textContent='UFFICIO CARLA';toast('Carla: «Ops… scusate ragazze, ho sbagliato tasto!»');
  }
  const manager=shot.manager,small=shot.old.userData.salarySmall,u=t-PAU_BLAST.carlaReturn;
@@ -1724,17 +1741,26 @@ function renderPauScene(now){
  shotRender(now);if(t>=SALARY_SCENE_MS/1000)finishPauScene();
 }
 function finishPauScene(){
- const shot=cinematic;if(!shot)return;stopPauAudio();
- try{animatePauDamage(shot.damage,PAU_BLAST.settled)}catch(e){console.warn('PAU effect cleanup:',e)}
+ const shot=cinematic;if(!shot)return;stopPauAudio();clearSpeech();$('toast').classList.remove('show');
+ const keepDamage=!shot.preview||shot.hadDamage||pressed;
+ try{animatePauDamage(shot.damage,keepDamage?PAU_BLAST.settled:-1)}catch(e){console.warn('PAU effect cleanup:',e)}
  for(const [o,v] of shot.cut)o.visible=v;
  for(const [o,v] of shot.portalState)o.visible=v;
- if(shot.state.group!==shot.old){shot.state.group.visible=false;s.remove(shot.state.group);}shot.old.visible=true;
+ shot.stage.restore();
  for(const [actor,visible] of shot.active)actor.visible=visible;
  shot.actor?.position.copy(shot.actorPos);if(shot.actor)shot.actor.rotation.y=shot.actorYaw;
- if(shot.manager&&shot.managerPos){shot.manager.position.copy(shot.managerPos);shot.manager.rotation.y=shot.managerYaw;}
- const cap=shot.old.userData.salaryCap,lid=shot.old.userData.salaryLid,small=shot.old.userData.salarySmall;if(cap)cap.position.y=1.26;if(lid)lid.rotation.x=0;if(small)small.visible=false;
+ if(shot.manager&&shot.managerPos){shot.manager.position.copy(shot.managerPos);shot.manager.rotation.y=shot.managerYaw;npcExpression(shot.manager,false,false);}
+ const pau=shot.state.group.userData.managerNpc;if(pau)npcExpression(pau,false,false);
+ for(const {o,pos,rot,visible} of shot.props){o.position.copy(pos);o.rotation.copy(rot);o.visible=visible;}
+ seated=shot.savedSeat;action=seated?'sit':'';actionUntil=0;ready=shot.preview?shot.savedReady:false;
  c.position.copy(shot.oldCamera.pos);c.quaternion.copy(shot.oldCamera.quat);c.zoom=shot.oldCamera.zoom;c.updateProjectionMatrix();
- cinematic=null;shadowDirty=true;$('zone').textContent=OFFICE_ZONES[zone];followCamera(0,true);
+ cinematic=null;if(!keepDamage)resetPauDamage();shadowDirty=true;$('zone').textContent=OFFICE_ZONES[zone];lightRoom(zone);followCamera(0,true);updateReplayControl();
+ if(shot.preview){
+  // If the actual multiplayer event occurred while viewing the preview,
+  // show it normally now. Merely watching never unlocks the mission.
+  if(pressed&&!shot.previewPressed&&!sceneSeen&&mode==='online'&&joined){startPauScene();return;}
+  hudSignature='';renderUI();return;
+ }
  if(mode==='solo'){second=true;persist();renderUI();}else sync();
  toast('Carla: «Eccolo! Venite ragazze, tutte di qua.»');
 }
@@ -1888,6 +1914,7 @@ function nearbyObjects(){
 function hideSocialMenu(){socialSelection=null;const m=$('socialMenu');if(m){m.hidden=true;m.replaceChildren();}}
 function hideObjectChoices(){choiceStillAt=null;for(const q of highlighted)showTargetHighlight(q,false);highlighted.clear();$('objectChoices').hidden=true;choiceSignature='';}
 function updateInteractionChoices(now,moving){
+ updateReplayControl();
  const blocked=modal||cinematic||pendingDoor||action&&action!=='sit'||portraitView?.kind==='interaction';
  const standBtn=$('near');standBtn.hidden=!seated||blocked;const selfBtn=$('selfActions');selfBtn.hidden=!!(cinematic||modal);selfBtn.disabled=!!(blocked||moving||path.length||autoDoor||seatTransfer);
  if(blocked||seated||socialSelection||moving||path.length||autoDoor){hideObjectChoices();if(blocked||moving||path.length||autoDoor)hideSocialMenu();return;}
