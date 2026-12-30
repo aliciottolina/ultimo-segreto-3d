@@ -1,6 +1,6 @@
 // Original, fictional office caricatures. Generic guests are placeholders
 // until their individual names, photos and personalities arrive.
-export const NPC_NAMES={carla:'Carla',pau:'Francesca Pau',marta:'Marta',mike:'Mike',fra:'Francesco',mirko:'Mirko',andre:'Andrea',cleaner1:'Inserviente bionda',cleaner2:'Inserviente castana'};
+export const NPC_NAMES={carla:'Carla',pau:'Francesca Pau',marta:'Marta',mike:'Mike',roby:'Roby',fra:'Francesco',mirko:'Mirko',andre:'Andrea',cleaner1:'Inserviente bionda',cleaner2:'Inserviente castana'};
 export const SOCIAL_ACTIONS=[['talk','Parla'],['insult','Insulta'],['socialhug','Abbraccia']];
 export const SELF_ACTIONS=[['dance','Balla'],['cry','Piangi'],['cheer','Esulta']];
 export const NPC_LINES={
@@ -25,6 +25,16 @@ export const NPC_LINES={
  }
 };
 const generic={talk:['Ciao! Come va?','Finalmente una pausa!'],insult:['Ehi! Ma che modi sono?','Oh, calma!'],socialhug:['Che carina!','Grazie!']};
+const robyBefore={
+ talk:['Se non arriva lo stipendio, mi toccherà cercarmi un secondo lavoro.','Con quello che prendo non ci pago nemmeno il caffè.','Sto guardando qualche annuncio… qui bisogna inventarsi qualcosa.'],
+ insult:['Eh, dai! Sto già cercando di arrivare a fine mese.'],
+ socialhug:['Grazie! Ora torno a cercare un secondo lavoro.']
+};
+const robyPaid={
+ talk:['Benvenute al bar di Roby! Caffè o cioccolata calda?','Oggi offre Sofia: sedetevi pure!','Ecco il mio secondo lavoro. Con quello stipendio…'],
+ insult:['Ehi! Almeno il caffè lasciamelo fare in pace!'],
+ socialhug:['Grazie, Dive! Vi preparo qualcosa di caldo.']
+};
 const cleanerSpeech={
  cleaner1:{kicknpc:['ZRAK! Vrash-ték! SOLDI!'],talk:['Zrék talúm, vrak-shé… SOLDI! Krr-véla.','Naxú kri-vrax, soldi? Zhrum talék!','Shkélu bráx, zrévi trak-soldi.'],insult:['Zrakka! Vréki, Soldi! Xalúm zrek!','Krash-velé, soldi! Zhrak takru!'],socialhug:['Mrravék! Zli-vásh… soldi?','Vrélu trásk, shzha, soldi!']},
  cleaner2:{kicknpc:['TZIII! Zrek-tzák! SOLDI!'],talk:['Tzí-tzá, vlek-shuu! SOLDI! Nixára!','Krik-telé, zhum-vrí… soldi?','Zélix, prrá-vra, soldi! Tzík!'],insult:['Tzá-shk! Vríx, soldi! Krék!','Zzrék! Tzalú, soldi, tzú!'],socialhug:['Zzli-vrí! Tralék, soldi!','Kri-kri, zhum! Soldi?']},
@@ -33,12 +43,12 @@ const cleanerPaid={kicknpc:['Ehi! Ma che fai?!','Ahi! Ma sei matta?!'],talk:['S�
 const last=new Map();
 export function npcLine(id,kind,role,paid=false){
  const special=id==='pau'&&role==='sofia'&&['talk','insult','socialhug','enter'].includes(kind),key=id+':'+(special?'sofia':kind);
- const lines=(cleanerSpeech[id]?(paid?cleanerPaid[kind]:cleanerSpeech[id][kind]):NPC_LINES[id]?.[special?'sofia':kind])??generic[kind]??['Ciao!'];
+ const lines=(id==='roby'?(paid?robyPaid[kind]:robyBefore[kind]):cleanerSpeech[id]?(paid?cleanerPaid[kind]:cleanerSpeech[id][kind]):NPC_LINES[id]?.[special?'sofia':kind])??generic[kind]??['Ciao!'];
  let n=Math.floor(Math.random()*lines.length);if(lines.length>1&&n===last.get(key))n=(n+1)%lines.length;
  last.set(key,n);return lines[n];
 }
 export function encodeSocial(gesture,target){return target?'social:'+gesture+':'+target:gesture;}
 export function decodeSocial(value){
- const match=/^social:(talk|insult|socialhug|kicknpc):(carla|pau|marta|mike|fra|mirko|andre|guest[1-5]|cleaner[12]|alice|sofia|annalisa|michela|elisabetta|federica|lou)$/.exec(value||'');
+ const match=/^social:(talk|insult|socialhug|kicknpc):(carla|pau|marta|mike|roby|fra|mirko|andre|guest[1-5]|cleaner[12]|alice|sofia|annalisa|michela|elisabetta|federica|lou)$/.exec(value||'');
  return match&&(match[1]!=='kicknpc'||/^cleaner[12]$/.test(match[2]))?{gesture:match[1],target:match[2]}:null;
 }

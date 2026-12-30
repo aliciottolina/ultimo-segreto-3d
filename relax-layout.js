@@ -14,6 +14,12 @@ export const RELAX_LAYOUT={
  missionCoffee:{x:13.70,y:1.22,z:5.15,ax:13.70,az:6.20},
  guest3:{x:9.1,z:7.40}
 };
+// Roby works at his laptop until the salaries unlock his second job.
+export const ROBY_STAGE={
+ seat:{x:RELAX_LAYOUT.dining.chairXs[1],z:RELAX_LAYOUT.dining.chairZs[0],yaw:0,seated:true,kind:'laptop'},
+ bar:{x:RELAX_LAYOUT.bar.x,z:RELAX_LAYOUT.bar.z-.69,yaw:0,seated:false,kind:'serve'},
+ laptop:{x:RELAX_LAYOUT.dining.chairXs[1],z:RELAX_LAYOUT.dining.z-.26,y:.936}
+};
 // Local seat positions rotated with their actual piece of furniture.
 export function sofaSpots(sofa){
  const cs=Math.cos(sofa.yaw),sn=Math.sin(sofa.yaw);

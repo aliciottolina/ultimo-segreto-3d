@@ -10,10 +10,10 @@ import {createMirkoCurls} from './mirko-curly.js?v=139';
 // Both approved source meshes use the same locked shaded material and native rig pipeline as Annalisa.
 const exactCleaners=new Set(['cleaner1','cleaner2']);
 const stableCast=id=>newCast.has(id)||exactCleaners.has(id);
-const newCast=new Set(['marta','mike','fra','mirko','andre']);const males=new Set(['mike','fra','mirko','andre']);
+const newCast=new Set(['marta','mike','fra','mirko','andre','roby']);const males=new Set(['mike','fra','mirko','andre','roby']);
 
-const models={marta:'eli',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'bionda',cleaner2:'castana',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
-const heights={marta:1.14,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.25,cleaner2:1.25,sofia:1.04,annalisa:1.10,michela:1.02,elisabetta:1.03,federica:1.16,lou:1.01};
+const models={roby:'roby',marta:'eli',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'bionda',cleaner2:'castana',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
+const heights={roby:1.00,marta:1.14,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.25,cleaner2:1.25,sofia:1.04,annalisa:1.10,michela:1.02,elisabetta:1.03,federica:1.16,lou:1.01};
 const cache=new Map();
 function load(id){
  if(!cache.has(id)){
@@ -21,16 +21,16 @@ function load(id){
   const url=males.has(id)?new URL('./assets/npcs/'+id+'-rig-v135.glb',import.meta.url):id==='elisabetta'?new URL('./assets/crew/eli-face-v93.glb',import.meta.url):legacy;
   const loader=new GLTFLoader();
   // Preserve gameplay if the new asset ever fails to download; the previous Eli is retained.
-  const exactOriginal=id==='annalisa'||id==='federica';
+  const exactOriginal=id==='annalisa'||id==='federica',exactRoby=id==='roby';
   const loadOriginal=async()=>{
-   const root=id==='federica'?'./assets/crew/federica-v151/':exactOriginal?'./assets/crew/annalisa-v145/':`./assets/npcs/${models[id]}-v148/`;
-   const urls=Array.from({length:id==='federica'?14:exactOriginal?13:id==='cleaner1'?12:11},(_,i)=>new URL(root+'part-'+String(i).padStart(2,'0'),import.meta.url));
+   const root=exactRoby?'./assets/npcs/roby-v159/':id==='federica'?'./assets/crew/federica-v151/':exactOriginal?'./assets/crew/annalisa-v145/':`./assets/npcs/${models[id]}-v148/`;
+   const urls=Array.from({length:exactRoby?13:id==='federica'?14:exactOriginal?13:id==='cleaner1'?12:11},(_,i)=>new URL(root+'part-'+String(i).padStart(2,'0'),import.meta.url));
    const parts=await Promise.all(urls.map(async path=>{const r=await fetch(path);if(!r.ok)throw Error('Original avatar model download');return r.arrayBuffer();}));
    const source=new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
    const glb=await new Response(source).arrayBuffer();
    return loader.parseAsync(glb,new URL('./assets/npcs/',import.meta.url).href);
   };
-  const loading=((exactCleaners.has(id)||exactOriginal)?loadOriginal():loader.loadAsync(url.href)).catch(error=>{
+  const loading=((exactCleaners.has(id)||exactOriginal||exactRoby)?loadOriginal():loader.loadAsync(url.href)).catch(error=>{
    if(id==='elisabetta'||exactOriginal){console.warn(id+': retrying previous asset',error);return loader.loadAsync(legacy.href);}
    throw error;
   });
@@ -62,7 +62,9 @@ export async function attachCrew(T,actor){
  const exactCleaner=exactCleaners.has(id)&&gltf.parser?.json?.asset?.generator?.includes('locked original '+models[id]);
  if(exactCleaners.has(id)&&!exactCleaner)throw Error('Wrong approved cleaner model: '+id);
  const exactFederica=id==='federica'&&gltf.parser?.json?.asset?.generator?.includes('locked original federica');
- const locked=exactAnnalisa||exactCleaner||exactFederica;
+ const exactRoby=id==='roby'&&gltf.parser?.json?.asset?.generator?.includes('locked original roby');
+ if(id==='roby'&&!exactRoby)throw Error('Wrong approved Roby model');
+ const locked=exactAnnalisa||exactCleaner||exactFederica||exactRoby;
  // A failed download may retain the prior model and its prior arm patch.
  if(id==='federica'&&!exactFederica){try{skinPatch=await loadArmSkinPatch(id);}catch(e){console.warn('Federica previous arm patch unavailable',e);}if(!actor.parent||actor.userData.aliceModel)return;}
  const model=clone(gltf.scene);model.scale.setScalar(heights[id]);if(!males.has(id)&&!locked)applyArmSkinPatch(T,model,skinPatch);
@@ -134,8 +136,8 @@ export async function attachCrew(T,actor){
  const samples=feet.map(indices=>indices.filter((_,i)=>i%Math.max(1,Math.ceil(indices.length/80))===0));
  if(samples.some(a=>!a.length))throw Error('Missing foot geometry: '+id);
  actor.add(model);mixer.update(0);actor.updateMatrixWorld(true);
- const gait=createNaturalGait(T,actor,model,body,id==='marta'?'elisabetta':newCast.has(id)?'lou':actor.userData.role||'alice');
- const sitting=createSeatedController(T,actor,model,body,id==='marta'?'elisabetta':newCast.has(id)?'lou':actor.userData.role||'alice');
+ const gait=createNaturalGait(T,actor,model,body,id==='marta'?'elisabetta':id==='roby'?'roby':newCast.has(id)?'lou':actor.userData.role||'alice');
+ const sitting=createSeatedController(T,actor,model,body,id==='marta'?'elisabetta':id==='roby'?'roby':newCast.has(id)?'lou':actor.userData.role||'alice');
  const basePose=createPoseCache(body);
  const stageBone=body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='head');const stageBase=new T.Quaternion();if(stageBone)stageBase.copy(stageBone.quaternion);if(id==='mike')addMikeGlasses(T,body,stageBone,meshes);const stageQ=new T.Quaternion(),stageP=new T.Quaternion(),stageA=new T.Quaternion(),stageDelta=new T.Quaternion(),stageAxis=new T.Vector3();
  function stageHead(yaw=0,pitch=0,roll=0){if(!stageBone)return;stageBone.quaternion.copy(stageBase);stageBone.updateWorldMatrix(true,false);stageBone.parent.getWorldQuaternion(stageP);stageBone.getWorldQuaternion(stageQ);actor.getWorldQuaternion(stageA);for(const [axis,a] of [[[0,1,0],yaw],[[1,0,0],pitch],[[0,0,1],roll]]){stageAxis.set(...axis).applyQuaternion(stageA);stageQ.premultiply(stageDelta.setFromAxisAngle(stageAxis,a));}stageBone.quaternion.copy(stageP.invert().multiply(stageQ)).normalize();stageBone.updateWorldMatrix(false,true);}

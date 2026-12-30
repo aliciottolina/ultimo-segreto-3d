@@ -1,7 +1,7 @@
 import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
 // Shared placement for the Dive lounge table and its interactive objects.
 export const DIVE_RELAX_TABLE={x:17,z:14.95,w:1.2,d:.6,mug:{dx:.28,dz:.07},book:{dx:-.22,dz:0}};
-import {RELAX_LAYOUT} from './relax-layout.js';
+import {RELAX_LAYOUT} from './relax-layout.js?v=159';
 export {RELAX_LAYOUT};
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
@@ -564,6 +564,7 @@ function compactRoom(zone){
    obstacle(cx,cz,.60,.59);shadowPoints.push({x:cx,z:cz,rx:.34,rz:.34});
   }
   for(const cx of chairXs)for(const side of [-1,1]){
+   if(cx===chairXs[1]&&side===-1)continue; // Roby’s laptop space
    const zz=dz+side*.245;box(cx,.936,zz,.42,.009,.29,'#c4c6b5',2);
    cylinder(cx,.949,zz,.132,.118,.020,'#f5f2e9',13);
    cylinder(cx,.963,zz,.105,.105,.007,'#e5e3dd',13);
