@@ -126,6 +126,35 @@ export function reachArm(T,actor,chain,localTarget,weight=1,wristRoll=0){
  pole.normalize();
  const elbow=base.clone().addScaledVector(pole,bend);
  if(!elbow)return;
+ // Annalisa's approved original mesh stays entirely untouched. Its sleeves
+ // cannot follow the generic overhead shoulder pose: use a bent-elbow
+ // gesture instead, preserving bone lengths and leaving low reaches alone.
+ const gesture=actor.userData.interaction?.action;
+ if(actor.userData.role==='annalisa'&&actor.userData.crewRigged&&['dance','cheer','cry','groom','phone','coffee','paper','shrug'].includes(gesture)){
+  const upperDir=elbow.clone().sub(A).normalize().applyQuaternion(q.clone().invert());
+  const down=new T.Vector3(0,-1,0),angle=upperDir.angleTo(down);
+  const faceGesture=['cry','groom','phone','coffee'].includes(gesture);
+  const start=faceGesture?.53:.47,limit=faceGesture?.75:.67;
+  if(angle>start){
+   // Smoothly approach the safe elevation instead of stopping at a hard
+   // angle; a slightly forward elbow raises the hand without flaring the sleeve.
+   const safe=start+(limit-start)*Math.tanh((angle-start)/(limit-start));
+   const heading=Math.atan2(upperDir.x,upperDir.z),bounded=clamp(heading,-Math.asin(.64),Math.asin(.64));
+   const u=clamp((angle-start)/.65,0,1),shift=u*u*(3-2*u);
+   const azimuth=heading+(bounded-heading)*shift;
+   const flat=new T.Vector3(Math.sin(azimuth),0,Math.cos(azimuth));
+   upperDir.copy(down).multiplyScalar(Math.cos(safe)).addScaledVector(flat,Math.sin(safe));
+   elbow.copy(A).addScaledVector(upperDir.applyQuaternion(q),L);
+   const upperAxis=elbow.clone().sub(A).normalize(),lowerAxis=goal.clone().sub(elbow).normalize();
+   // Do not crush the cuff by folding the elbow all the way back onto itself.
+   const flex=upperAxis.angleTo(lowerAxis),f=clamp((angle-start)/.37,0,1),maxFlex=Math.PI-(Math.PI-2.00)*f*f*(3-2*f);
+   if(flex>maxFlex){
+    const toward=lowerAxis.clone().addScaledVector(upperAxis,-lowerAxis.dot(upperAxis)).normalize();
+    if(toward.lengthSq()>.001)lowerAxis.copy(upperAxis).multiplyScalar(Math.cos(maxFlex)).addScaledVector(toward,Math.sin(maxFlex));
+   }
+   goal.copy(elbow).addScaledVector(lowerAxis,M);
+  }
+ }
  const bendNormal=elbow.clone().sub(A).cross(goal.clone().sub(elbow)).normalize();
  const originalUpper=B.clone().sub(A).normalize();
  const forward=new T.Vector3(0,0,1).applyQuaternion(q);
