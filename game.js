@@ -6,7 +6,7 @@ import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteraction
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=149';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=149';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=149';
-import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter} from './pau-blast.js?v=137';
+import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
 import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {dialogueDock} from './speech-layout.js?v=139';
@@ -19,7 +19,7 @@ import {cleanerMotionTargets} from './cleaner-motion.js?v=148';
 import {makeCleanerProps} from './cleaner-props.js?v=128';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
-import {makeOfficeVoice} from './voice.js?v=151';
+import {makeOfficeVoice} from './voice.js?v=152';
 import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=86';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
@@ -1736,11 +1736,24 @@ function readMissionNote(q){
 function persist(){if(mode==='solo'){soloDone={...done};soloPicked={...picked};soloPressed=pressed;soloSecond=second;localStorage.setItem('diva3d-objects-v1',JSON.stringify({done:soloDone,picked:soloPicked,pressed,second}));}}
 function count(){return R.filter(q=>done[q.id]).length}
 const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,joined,online:mode==='online'&&joined}),notify:toast});
-let listen=true;$('listen').onclick=()=>{listen=!listen;$('listen').textContent=listen?'Disattiva ascolto':'Riattiva ascolto';voice.setListening(listen);document.querySelectorAll('audio').forEach(el=>el.muted=!listen)};
+// Output mute is entirely separate from microphone transmission.
+let listen=true,audioMuted=false;
+const quickMute=$('quickMute');
+function applyAudioOutput(){
+ setGameAudioMuted(audioMuted);
+ voice.setListening(listen&&!audioMuted);
+ quickMute.hidden=!joined;
+ quickMute.setAttribute('aria-pressed',String(audioMuted));
+ quickMute.title=audioMuted?'Riattiva audio':'Silenzia audio';
+ quickMute.setAttribute('aria-label',quickMute.title);
+}
+$('listen').onclick=()=>{listen=!listen;$('listen').textContent=listen?'Disattiva ascolto':'Riattiva ascolto';applyAudioOutput();};
+quickMute.onclick=()=>{audioMuted=!audioMuted;applyAudioOutput();};
+
 let hudSignature='';
 function renderUI(){
  const signature=JSON.stringify([mode,room,joined,connected,role,pressed,second,R.map(q=>[!!picked[q.id],!!done[q.id]]),others.map(o=>o.role).sort(),missionNoteProgress()]);
- if(signature===hudSignature)return;hudSignature=signature;voice.refresh();updateMissionVisuals();$('listen').hidden=!voice.active;
+ if(signature===hudSignature)return;hudSignature=signature;voice.refresh();applyAudioOutput();updateMissionVisuals();$('listen').hidden=!voice.active;
  $('progress').style.width=count()/7*100+'%';$('mini-progress').textContent=count()+'/7';
  $('objective').textContent=second?'Riunitevi':pressed?'Carla: un piccolo errore':count()===7?'Il pulsante è pronto':'Operazione stipendi';
  $('mission').textContent=missionDirection();

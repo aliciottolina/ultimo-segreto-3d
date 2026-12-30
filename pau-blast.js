@@ -132,7 +132,7 @@ export function createPauBlast(T,group,mobile=false){
 
 // A short original non-musical bass impact and decaying rumble. Playback is
 // unlocked only from a real game input and limited to normal game-audio levels.
-let ctx=null,noise=null,active=null,voiceActive=null,voiceTicket=0,martaActive=null,martaTicket=0;
+let ctx=null,soundOutput=null,gameAudioMuted=false,noise=null,active=null,voiceActive=null,voiceTicket=0,martaActive=null,martaTicket=0;
 const voicePaths={
  pau:'./assets/managers/pau-urlo-v120.mp3',
  intro:'./assets/managers/carla-intro-v122.mp3',
@@ -160,7 +160,7 @@ function playSceneVoice(key){
  stopPauVoice();const ticket=voiceTicket,at=ctx.currentTime;
  const start=()=>{try{const buffer=voiceBuffers.get(key);if(ticket!==voiceTicket||!buffer||ctx.state!=='running')return;
   const offset=Math.max(0,ctx.currentTime-at);if(offset>=buffer.duration)return;
-  const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=key==='pau'?.93:.83;source.connect(gain).connect(ctx.destination);voiceActive=source;
+  const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=key==='pau'?.93:.83;source.connect(gain).connect(soundOutput);voiceActive=source;
   source.onended=()=>{source.disconnect();gain.disconnect();if(voiceActive===source)voiceActive=null;};source.start(0,offset);
  }catch(e){console.warn('Scene voice playback:',e);}};
  if(voiceBuffers.has(key))start();else loadSceneVoice(key)?.then(start);
@@ -172,7 +172,7 @@ export function playCleanerYuppi(distant=false){
  if(!ctx||ctx.state!=='running')return;
  const at=ctx.currentTime;
  const start=()=>{try{const buffer=voiceBuffers.get('yuppi');if(!buffer||ctx.state!=='running')return;const offset=Math.max(0,ctx.currentTime-at);if(offset>=buffer.duration)return;
-  const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=distant?.44:.68;source.connect(gain);gain.connect(ctx.destination);
+  const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=distant?.44:.68;source.connect(gain);gain.connect(soundOutput);
   source.onended=()=>{source.disconnect();gain.disconnect();};source.start(0,offset);
  }catch(e){console.warn('Cleaner voice:',e);}};
  if(voiceBuffers.has('yuppi'))start();else loadSceneVoice('yuppi')?.then(start);
@@ -187,14 +187,16 @@ export function playMartaMutter(index,canSpeak=()=>true){
  const key='marta'+index;if(!ctx||ctx.state!=='running'||!voicePaths[key]||!canSpeak())return;
  stopMartaMutter();const ticket=martaTicket,at=ctx.currentTime;
  const start=()=>{try{const buffer=voiceBuffers.get(key);if(!buffer||ctx.state!=='running'||ticket!==martaTicket||!canSpeak())return;const offset=Math.max(0,ctx.currentTime-at);if(offset>=buffer.duration)return;
- const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=.62;source.connect(gain).connect(ctx.destination);martaActive=source;source.onended=()=>{source.disconnect();gain.disconnect();if(martaActive===source)martaActive=null;};source.start(0,offset);
+ const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=.62;source.connect(gain).connect(soundOutput);martaActive=source;source.onended=()=>{source.disconnect();gain.disconnect();if(martaActive===source)martaActive=null;};source.start(0,offset);
  }catch(e){console.warn('Marta voice:',e);}};
  if(voiceBuffers.has(key))start();else loadSceneVoice(key)?.then(start);
 }
+// Master game-sound gain; muting affects live and future sounds without pausing scenes.
+export function setGameAudioMuted(value){gameAudioMuted=!!value;if(soundOutput)soundOutput.gain.setValueAtTime(gameAudioMuted?0:1,ctx.currentTime);}
 export function unlockPauAudio(){
  try{
   const AC=globalThis.AudioContext||globalThis.webkitAudioContext;if(!AC)return;
-  ctx??=new AC();if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+  ctx??=new AC();if(!soundOutput){soundOutput=ctx.createGain();soundOutput.gain.value=gameAudioMuted?0:1;soundOutput.connect(ctx.destination);}if(ctx.state==='suspended')ctx.resume().catch(()=>{});
   for(const key of Object.keys(voicePaths))loadSceneVoice(key);
  }catch{}
 }
@@ -203,7 +205,7 @@ export function playPauAudio(){
   if(!ctx||ctx.state!=='running')return;
   stopPauAudio();
   const t=ctx.currentTime,rate=ctx.sampleRate,duration=2.85,master=ctx.createGain(),compress=ctx.createDynamicsCompressor();
-  master.gain.setValueAtTime(.42,t);compress.threshold.value=-16;compress.ratio.value=5;master.connect(compress).connect(ctx.destination);active={master,until:t+duration};
+  master.gain.setValueAtTime(.42,t);compress.threshold.value=-16;compress.ratio.value=5;master.connect(compress).connect(soundOutput);active={master,until:t+duration};
   if(!noise){noise=ctx.createBuffer(1,Math.floor(rate*duration),rate);const data=noise.getChannelData(0),rand=rngFrom(921);let low=0;
    for(let i=0;i<data.length;i++){const q=i/rate,n=rand()*2-1;low=low*.90+n*.10;data[i]=(n*.47+low*1.4)*Math.exp(-q*1.58)*(q<.014?q/.014:1);}
   }
