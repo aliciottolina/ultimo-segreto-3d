@@ -18,15 +18,17 @@ function load(id){
   const url=males.has(id)?new URL('./assets/npcs/'+id+'-rig-v135.glb',import.meta.url):id==='elisabetta'?new URL('./assets/crew/eli-face-v93.glb',import.meta.url):legacy;
   const loader=new GLTFLoader();
   // Preserve gameplay if the new asset ever fails to download; the previous Eli is retained.
-  const loadNewCleaner=async()=>{
-   const urls=Array.from({length:5},(_,i)=>new URL('./assets/npcs/castana-v143/part-'+String(i).padStart(2,'0'),import.meta.url));
-   const parts=await Promise.all(urls.map(async path=>{const r=await fetch(path);if(!r.ok)throw Error('Castana model download');return r.arrayBuffer();}));
+  const exactOriginal=id==='annalisa';
+  const loadOriginal=async()=>{
+   const root=exactOriginal?'./assets/crew/annalisa-v145/':'./assets/npcs/castana-v143/';
+   const urls=Array.from({length:exactOriginal?13:5},(_,i)=>new URL(root+'part-'+String(i).padStart(2,'0'),import.meta.url));
+   const parts=await Promise.all(urls.map(async path=>{const r=await fetch(path);if(!r.ok)throw Error('Original avatar model download');return r.arrayBuffer();}));
    const source=new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
    const glb=await new Response(source).arrayBuffer();
    return loader.parseAsync(glb,new URL('./assets/npcs/',import.meta.url).href);
   };
-  const loading=(id==='cleaner2'?loadNewCleaner():loader.loadAsync(url.href)).catch(error=>{
-   if(id==='elisabetta'){console.warn('Elisabetta: retrying previous asset',error);return loader.loadAsync(legacy.href);}
+  const loading=((id==='cleaner2'||exactOriginal)?loadOriginal():loader.loadAsync(url.href)).catch(error=>{
+   if(id==='elisabetta'||exactOriginal){console.warn(id+': retrying previous asset',error);return loader.loadAsync(legacy.href);}
    throw error;
   });
   cache.set(id,loading.catch(e=>{cache.delete(id);throw e;}));
@@ -39,12 +41,13 @@ export async function attachCrew(T,actor){
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
  let gltf,skinPatch,martaTexture;try{[gltf,skinPatch,martaTexture]=await Promise.all([load(cleanerBases[id]||id),(males.has(id)||id==='cleaner2')?null:loadArmSkinPatch(id==='marta'?'elisabetta':cleanerBases[id]||id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-v137.jpg',import.meta.url).href):null])}finally{actor.userData.crewLoading=false}
  if(!actor.parent||actor.userData.aliceModel)return;
- const model=clone(gltf.scene);model.scale.setScalar(heights[id]);if(!males.has(id)&&id!=='cleaner2')applyArmSkinPatch(T,model,skinPatch);
+ const exactAnnalisa=id==='annalisa'&&gltf.parser?.json?.asset?.generator?.includes('locked original Annalisa');
+ const model=clone(gltf.scene);model.scale.setScalar(heights[id]);if(!males.has(id)&&id!=='cleaner2'&&!exactAnnalisa)applyArmSkinPatch(T,model,skinPatch);
  const meshes=[];let martaTrousers=null;
  const rebuiltEli=id==='elisabetta'&&gltf.parser?.json?.asset?.generator?.includes('continuous facial retopology');
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=!o.isSkinnedMesh;
  if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
- o.userData.aliceImported=true;o.material=rebuiltEli||id==='cleaner2'?o.material.clone():refineAvatarMaterial(T,o,id);o.material.side=T.DoubleSide;meshes.push(o)}});
+ o.userData.aliceImported=true;o.material=rebuiltEli||id==='cleaner2'||exactAnnalisa?o.material.clone():refineAvatarMaterial(T,o,id);o.material.side=T.DoubleSide;if(exactAnnalisa){o.material.toneMapped=false;if(o.material.emissiveMap)o.material.emissiveMap.anisotropy=4;}meshes.push(o)}});
  const body=meshes.filter(o=>o.isSkinnedMesh).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];if(!body)throw Error('Missing crew skinned mesh: '+id);
  if(id==='mirko'){const curls=createMirkoCurls(T,body);if(curls)meshes.push(curls);}
  if(cleanerBases[id]){
