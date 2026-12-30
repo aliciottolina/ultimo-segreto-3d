@@ -15,11 +15,8 @@ export const SALARY_FESTIVE_LINEUP=[
  [-1.65,.02,.14],[-.55,.02,.04],[.55,.02,-.04],[1.65,.02,-.14],
  [-1.10,1.65,.10],[0,1.65,0],[1.10,1.65,-.10]
 ];
-// Around the glass case: the first place is the actual button-presser;
-// the other six leave the handle and pressing arm unobstructed.
-export const SALARY_BUTTON_CROWD=[
- [2.79,1.17],[1.45,.45],[1.45,1.65],[.25,2.20],[1.45,2.70],[3.92,.55],[4.02,1.78]
-];
+// All seven Divas stand around the same case, each reaching the cap.
+export const SALARY_BUTTON_CROWD=Array.from({length:7},(_,i)=>{const a=i*TAU/7;return [2.75+.88*Math.sin(a),.45+.88*Math.cos(a)];});
 export function salaryCrowdCamera(T,aspect,returnToCarla=false){
  const aim=returnToCarla?new T.Vector3(0,1.15,.22):new T.Vector3(2.10,1.08,1.29);
  const distance=returnToCarla

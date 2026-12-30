@@ -1,4 +1,5 @@
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,GESTURES,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS} from '../../mission-objects.js';
+import {FINAL_VIDEO,FINAL_HOSTS,RELAX_INTRO_MS,finaleEligible,finaleSnapshot} from '../../finale.js';
 import {decodeSocial} from '../../npc-dialogues.js';
 const ANSWERS={alice:'24',sofia:'caffe',annalisa:'bottone',michela:'3',elisabetta:'amicizia',federica:'seleziona',lou:'123'},DESKS={alice:[3,10],sofia:[8,10],annalisa:[13,10],michela:[17,10],elisabetta:[3,5.6],federica:[17,5.6],lou:[8,5.6]},ZONES=['dive','hall','carla','boss','room3','room4'];
 const norm=s=>String(s??'').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
@@ -12,6 +13,7 @@ db.prepare('CREATE TABLE IF NOT EXISTS diva_done (room TEXT NOT NULL, task TEXT 
 db.prepare('CREATE TABLE IF NOT EXISTS diva_voice (room TEXT NOT NULL, player_id TEXT NOT NULL, session_id TEXT NOT NULL, secret TEXT NOT NULL, muted INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL, PRIMARY KEY(room,player_id))'),
 db.prepare('CREATE TABLE IF NOT EXISTS diva_signals (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, sender TEXT NOT NULL, sender_session TEXT NOT NULL, receiver TEXT NOT NULL, receiver_session TEXT NOT NULL, mid TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(room,sender,mid))'),
 db.prepare('CREATE TABLE IF NOT EXISTS diva_voice_relay (room TEXT NOT NULL, player_id TEXT NOT NULL, session_id TEXT NOT NULL, public_key TEXT NOT NULL, payload TEXT NOT NULL DEFAULT \'{}\', created INTEGER NOT NULL, PRIMARY KEY(room,player_id))'),
+db.prepare('CREATE TABLE IF NOT EXISTS diva_finale (room TEXT PRIMARY KEY, start_at INTEGER NOT NULL, position_ms INTEGER NOT NULL DEFAULT 0, playing INTEGER NOT NULL DEFAULT 1, updated_at INTEGER NOT NULL)'),
 db.prepare('CREATE INDEX IF NOT EXISTS diva_signal_read ON diva_signals(room,receiver,receiver_session,id)'),
 db.prepare('CREATE INDEX IF NOT EXISTS diva_players_seen ON diva_players(room,seen)'),
 db.prepare('CREATE INDEX IF NOT EXISTS diva_voice_seen ON diva_voice(room,seen)')
@@ -51,11 +53,34 @@ if(b.press){
 let [p,d]=await db.batch([st('SELECT player_id,role,zone,x,y,heading,action FROM diva_players WHERE room=? AND seen>?',room,now-45000),st('SELECT task,created FROM diva_done WHERE room=?',room)]);
 const big=d.results.find(q=>q.task==='salary:button');
 if(big&&big.created<=now-SALARY_SCENE_MS&&!d.results.some(q=>q.task==='salary:second')){
- await st("INSERT OR IGNORE INTO diva_done(room,task,created) VALUES(?,'salary:second',?)",room,now).run();
- d.results.push({task:'salary:second',created:now});
+ const created=big.created+SALARY_SCENE_MS;
+ await st("INSERT OR IGNORE INTO diva_done(room,task,created) VALUES(?,'salary:second',?)",room,created).run();
+ d.results.push({task:'salary:second',created});
 }
 if(b.second&&d.results.some(q=>q.task==='salary:second'))result='second';
-return json({players:p.results,done:d.results,result})
+const paid=d.results.find(q=>q.task==='salary:second');
+let finale=null;
+if(paid){
+ const everybody=p.results.filter(o=>o.zone==='room4').length===7;
+ const readFinale=()=>st('SELECT start_at,position_ms,playing,updated_at FROM diva_finale WHERE room=? AND start_at>=?',room,paid.created).first();
+ let row=await readFinale();
+ if(!row&&finaleEligible(paid.created,now,everybody)){
+  const start=now+1800;
+  await st('INSERT INTO diva_finale(room,start_at,position_ms,playing,updated_at) VALUES(?,?,0,1,?) ON CONFLICT(room) DO UPDATE SET start_at=excluded.start_at,position_ms=0,playing=1,updated_at=excluded.updated_at WHERE diva_finale.start_at<?',room,start,start+RELAX_INTRO_MS,paid.created).run();
+  row=await readFinale();
+ }
+ if(b.finaleControl){
+  if(!FINAL_HOSTS.includes(b.role))return fail('Controlli riservati ad Alice e Sofia.',403);
+  if(!row||now<row.start_at+RELAX_INTRO_MS||!FINAL_VIDEO.durationMs)return fail('Video non disponibile.',409);
+  if(!['pause','play'].includes(b.finaleControl))return fail('Comando non valido.');
+  const play=Number(b.finaleControl==='play'),duration=FINAL_VIDEO.durationMs;
+  // Atomic pause/play on the authoritative clock. No client chooses a timestamp.
+  await st('UPDATE diva_finale SET position_ms=min(?,position_ms+CASE WHEN playing=1 THEN max(0,?-updated_at) ELSE 0 END),playing=?,updated_at=? WHERE room=? AND playing<>? AND position_ms+CASE WHEN playing=1 THEN max(0,?-updated_at) ELSE 0 END<?',duration,now,play,now,room,play,now,duration).run();
+  row=await st('SELECT start_at,position_ms,playing,updated_at FROM diva_finale WHERE room=? AND start_at>=?',room,paid.created).first();result=b.finaleControl;
+ }
+ finale=finaleSnapshot(row,now);
+}
+return json({players:p.results,done:d.results,result,serverNow:now,salaryAt:paid?.created??null,finale})
 
 }
 // Low-latency relay-only poll: one database round trip, with every update

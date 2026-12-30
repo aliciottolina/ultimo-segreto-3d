@@ -14,6 +14,6 @@ export const OBJECT_BY_ROLE=Object.fromEntries(MISSION_OBJECTS.map(o=>[o.role,o]
 export const GESTURES=['coffee','type','mouse','phone','read','groom','dance','hug','wash','paper','pickup','deliver','shrug','kick','kicknpc','kickreact','search','umbrella','jacket','calculator','printer','press','cry','cheer','talk','insult','socialhug','defend'];
 export const CARLA_POSITION={x:10,z:8.22};
 export const SALARY_BUTTON_POSITION={x:12.75,z:9.00};
-export const SALARY_SCENE_MS=24800;
+export const SALARY_SCENE_MS=37000;
 export const MISSION_PREFIX={pickup:'obj:',delivery:'delivery:',button:'salary:button',final:'salary:second'};
 

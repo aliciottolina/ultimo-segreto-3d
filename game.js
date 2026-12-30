@@ -3,8 +3,8 @@ import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.j
 import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=155';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=146';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=149';
-import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=149';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=156';
+import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=149';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
 import {createSalaryStage} from './replay-scene.js?v=114';
@@ -20,6 +20,7 @@ import {makeCleanerProps} from './cleaner-props.js?v=128';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=152';
+import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOFIA_LINE,finaleEligible,finaleSnapshot,gossipCue,cleanerMeetingPose,relaxSlots,relaxPose} from './finale.js?v=156';
 import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=86';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
@@ -135,6 +136,8 @@ let playerId=sessionStorage.getItem('diva-player')||crypto.randomUUID(),token=se
 let saved;try{saved=JSON.parse(localStorage.getItem('diva3d-objects-v1')||'{}')}catch{saved={}}
 let soloDone=saved.done||{},soloPicked=saved.picked||{},soloPressed=!!saved.pressed,soloSecond=!!saved.second;
 let picked={...soloPicked},second=soloSecond,sceneSeen=soloPressed,cinematic=null,missionBusy=false;
+let soloSalaryAt=Number(saved.salaryAt)||0,soloFinaleRow=saved.finaleRow||null,salaryAt=soloSecond?(soloSalaryAt||Date.now()):null,finaleState=null,finaleClock=null,finalePlayed=false,storyVoiceKey='',storyUtterance=null;
+const storyNow=()=>mode==='online'&&finaleClock?finaleClock.server+(performance.now()-finaleClock.received):Date.now();
 let notesRead={};
 try{const v=JSON.parse(localStorage.getItem('diva3d-notes-v1')||'{}');if(v&&typeof v==='object'&&!Array.isArray(v))notesRead=v;}catch{}
 const noteKey=()=>mode==='online'?'room:'+room+':'+role:'solo';
@@ -148,7 +151,7 @@ function resetNoteReading(){delete notesRead[noteKey()];try{localStorage.setItem
 function storyStage(){return noteStage({progress:missionNoteProgress(),mode,role,roles:R,picked,done,pressed,second});}
 const htmlText=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function missionDirection(stage=storyStage()){
- return ({meeting:'Raggiungete la sala convegni.',pressed:'Carla sta cercando il pulsante giusto.',button:'Riunitevi da Carla.',delivery:'Porta a Carla l’oggetto che hai trovato.',board:'Leggi il messaggio di Carla sulla lavagna dell’Ufficio Dive.',desk:mode==='solo'?'Cerca gli indizi sulle scrivanie delle Dive.':'Sulla tua scrivania c’è un indizio lasciato da Carla.',wait:'Aspetta che le altre Dive consegnino i loro oggetti.',search:'Segui l’indizio, trova il tuo oggetto e portalo da Carla.'})[stage];
+ return ({meeting:finalePlayed?'Godetevi il resto della pausa.':'Raggiungete il bar di Roby in sala relax.',pressed:'Carla sta cercando il pulsante giusto.',button:'Riunitevi da Carla.',delivery:'Porta a Carla l’oggetto che hai trovato.',board:'Leggi il messaggio di Carla sulla lavagna dell’Ufficio Dive.',desk:mode==='solo'?'Cerca gli indizi sulle scrivanie delle Dive.':'Sulla tua scrivania c’è un indizio lasciato da Carla.',wait:'Aspetta che le altre Dive consegnino i loro oggetti.',search:'Segui l’indizio, trova il tuo oggetto e portalo da Carla.'})[stage];
 }
 
 const missionTest=new URLSearchParams(location.search).get('missiontest')==='1';
@@ -821,7 +824,8 @@ function constructRoom(){
  else{
   if(zone==='room4'){
    const {sofas,table,dining,coffee:counter,microwave,guest3}=RELAX_LAYOUT;
-   for(const [i,q] of sofas.entries())station('relax'+(i+1),'Divano relax',q.x,q.z+(i===0?.86:-.86),null,'seat',{sx:X(q.x),sz:Z(q.z),heading:q.yaw});
+   for(const [i,q] of sofas.entries())station('relax'+(i+1),'Divano relax',q.x,q.z+(i===0?.86:-.86),null,'seat',{sx:X(q.x),sz:Z(q.z),heading:q.yaw,beforeSalary:true});
+    for(const slot of relaxSlots(sofas))station('finale-seat-'+slot.role,'Divano relax',slot.x,slot.approachZ,null,'seat',{sx:X(slot.x),sz:Z(slot.z),heading:slot.heading,afterSalary:true});
    for(const [row,cz] of dining.chairZs.entries())for(const [col,cx] of dining.chairXs.entries()){
     station('mensa-seat-'+row+'-'+col,'Sedia mensa',cx+(col===0?-.64:.64),cz,[cx,.65,cz],'seat',{sx:X(cx),sz:Z(cz),heading:row===0?0:Math.PI});
    }
@@ -829,7 +833,7 @@ function constructRoom(){
    station('relax-table','Tavolino relax',table.x,table.z+.90,[table.x,.49,table.z],'inspect',{message:'Riviste e caffè per la pausa.'});
    station('relax-microwave','Microonde',microwave.x,microwave.z+.95,[microwave.x,1.225,microwave.z+.30],'inspect',{message:'È ora di scaldare il pranzo!'});
    // Mike eats secretly by the back corner rather than among the sofas.
-   addStageNpc('mike');
+   addStageNpc('mike');buildRobyBar();
   }else if(zone==='carla'||zone==='boss'){
    const carla=zone==='carla',name=carla?'Carla':'Pau',q=station(carla?'carla-delivery':'bossdesk',carla?'Consegna oggetti':'Scrivania di Pau',10,8.20,[10,1.02,7.63],carla?'delivery':'gesture',{gesture:'search',message:'La scrivania di Pau. Meglio non fare domande.'});
    const mount=new T.Group();mount.position.set(X(10.03),1.14*.88,Z(7+.70*.94));roomGroup.add(mount);box(.74,.13,.08,0x8e9b9b,0,-.05,0,mount);plaque(mount,name,0,0,.05,.70,.18,1,q);
@@ -910,6 +914,35 @@ function bindInteractionObjects(){
   }
  }
 }
+// A compact, temporary kiosk in the existing room; the full redesign is intentionally deferred.
+function makeDrinkTray(parent){
+ const tray=new T.Group(); tray.name='Vassoio bevande';parent.add(tray);
+ box(.55,.025,.35,0x765741,0,0,0,tray);
+ for(let i=0;i<7;i++){const x=(i%4-1.5)*.117,z=(Math.floor(i/4)-.5)*.142;
+  cyl(.047,.105,i%2?0xf9e9cd:0xc2dccd,x,.067,z,tray);cyl(.040,.004,i%2?0x70412a:0x9a6b3d,x,.121,z,tray);
+ }
+ return tray;
+}
+function buildRobyBar(){
+ const g=new T.Group();g.name='Bar di Roby';g.position.set(X(BAR.x),0,Z(BAR.z));roomGroup.add(g);
+ box(BAR.w,.95,.68,0x6a4840,0,.49,0,g);
+ box(BAR.w+.12,.105,.78,0xcfa77c,0,1.025,0,g);
+ box(BAR.w-.10,.63,.03,0x425b53,0,.57,.352,g);
+ plaque(g,'BAR DI ROBY',0,.66,.381,1.42,.34,1,null,'paper');
+ for(const x of [-.78,.78])box(.065,1.40,.065,0x5d4434,x,1.72,-.29,g);
+ box(1.82,.12,.76,0x49736a,0,2.38,-.04,g);
+ plaque(g,'CAFFÈ · CIOCCOLATA',0,2.14,.33,1.60,.25,1,null,'paper');
+ box(.55,.45,.35,0x3e4547,.51,1.31,-.07,g);box(.45,.065,.30,0x777e7b,.51,1.09,.04,g);box(.33,.23,.13,0xaab8b6,.51,1.27,.13,g);
+ for(let i=0;i<3;i++){cyl(.065,.13,0xedece0,-.55+i*.145,1.145,-.12,g);}
+ const tray=makeDrinkTray(g);tray.position.set(-.19,1.10,.10);
+ const hit=station('roby-bar','Bar di Roby',BAR.frontX,BAR.frontZ,[BAR.x,1.14,BAR.z],'inspect',{message:'Oggi offre Sofia! Accomodatevi in sala relax.',afterSalary:true});
+ hit.precise=false;g.userData.target=hit;roomGroup.userData.robyBar={group:g,tray,obstacle:{x:X(BAR.x),z:Z(BAR.z),w:BAR.w+.12,d:BAR.d}};
+ syncRobyBar({group:roomGroup,obs});
+}
+function syncRobyBar(state){
+ const bar=state?.group?.userData?.robyBar;if(!bar)return;bar.group.visible=!!second;if(!second){bar.tray.visible=true;const tray=state.group.userData.finalTray;if(tray){tray.removeFromParent();delete state.group.userData.finalTray;}}
+ const i=state.obs.indexOf(bar.obstacle);if(second&&i<0)state.obs.push(bar.obstacle);else if(!second&&i>=0)state.obs.splice(i,1);
+}
 function addMissionProps(){
  for(const o of MISSION_OBJECTS.filter(q=>q.zone===zone)){
   const q=station(o.id,o.name,o.ax,o.az,[o.x,o.y,o.z],'collect',{item:o});q.hit.radius=.38;
@@ -952,6 +985,7 @@ function addMissionProps(){
  }
 }
 function isActiveTarget(q){
+ if(q.afterSalary&&!second||q.beforeSalary&&second)return false;
  if(q.type==='seat'&&ambientPeople.some(n=>n.userData.stage&&n.userData.ambient.seated&&n.position.distanceToSquared(new T.Vector3(q.sx,n.position.y,q.sz))<.32))return false;
  if(q.type==='collect')return !picked[q.item.role]&&!done[q.item.role];
  if(q.type==='second')return pressed&&!second;
@@ -969,6 +1003,7 @@ function updateMissionVisuals(){
    const visible=q.type==='second'?pressed&&sceneSeen&&!cinematic:!picked[q.item.role]&&!done[q.item.role];
    if(q.visual.visible!==visible){q.visual.visible=visible;shadowDirty=true;}
   }
+  syncRobyBar(state);
   for(const {role:rid,m} of state.group.userData.weights||[]){if(m.visible!==!!done[rid]){m.visible=!!done[rid];shadowDirty=true;}}
  }
 }
@@ -1334,6 +1369,8 @@ function cleanerPose(entry,mode,p,dt,now){
   reachArm(T,actor,arms.find(l=>l.side===-1),pose.left,1);
   reachArm(T,actor,arms.find(l=>l.side===1),pose.right,1);
   if(d.aliceModel?.stageHead)d.aliceModel.stageHead(0,.10+.025*Math.sin(phase*3),0);else{d.ambient.head.rotation.x=.12+.03*Math.sin(phase*3);d.ambient.mouth.scale.y=.004;}
+ }else if(mode==='walk'){
+   animateActor(actor,true,dt,'');
  }else if(mode==='snack'){
   animateActor(actor,false,dt,'');
   const pose=cleanerMotionTargets(entry.id,'snack',phase),bite=pose.bite,arms=interactionArms(actor);
@@ -1361,7 +1398,9 @@ function updateCleaners(now,dt){
   const actor=entry.actor,d=actor.userData,props=entry.props,held=entry.holdUntil>now||d.socialUntil>now;
   if(held&&entry.heldAt===null)entry.heldAt=seconds;
   if(!held&&entry.heldAt!==null){entry.bias+=Math.max(0,seconds-entry.heldAt);entry.heldAt=null;entry.kickPark=null;}
-  const p=sampleCleaner(entry.id,(entry.heldAt??seconds)-entry.bias);entry.sample=p;
+  const gossip=second&&salaryAt?cleanerMeetingPose(entry.id,storyNow()-salaryAt):null;
+   if(gossip){if(d.socialUntil)clearInteraction(actor);d.socialUntil=0;entry.holdUntil=0;}
+   const p=gossip||sampleCleaner(entry.id,(entry.heldAt??seconds)-entry.bias);entry.sample=p;
   if(entry.id==='cleaner2'&&p.mode==='dance'&&!held&&p.event!==entry.lastEvent){
    entry.lastEvent=p.event;
    // Non-positional audio reaches adjacent/other rooms at lower gain.
@@ -1380,7 +1419,7 @@ function updateCleaners(now,dt){
    actor.rotation.y+=wrapAngle(yaw-actor.rotation.y)*Math.min(1,dt*9);
   }
   // 25 Hz pose updates, continuous movement every rendered frame.
-  if(now-entry.poseAt>=40||newlyVisible){const elapsed=entry.poseAt?Math.min(.10,(now-entry.poseAt)/1000):dt;entry.poseAt=now;cleanerPose(entry,held?'idle':p.mode,p,elapsed,now);}
+  if(now-entry.poseAt>=40||newlyVisible){const elapsed=entry.poseAt?Math.min(.10,(now-entry.poseAt)/1000):dt;entry.poseAt=now;cleanerPose(entry,gossip?p.mode:held?'idle':p.mode,p,elapsed,now);}
   shadowDirty=true;
  }
 }
@@ -1750,14 +1789,14 @@ function readMissionNote(q){
  $('dialog').classList.add('note-dialog');on('noteClose',close);
 }
 
-function persist(){if(mode==='solo'){soloDone={...done};soloPicked={...picked};soloPressed=pressed;soloSecond=second;localStorage.setItem('diva3d-objects-v1',JSON.stringify({done:soloDone,picked:soloPicked,pressed,second}));}}
+function persist(){if(mode==='solo'){soloDone={...done};soloPicked={...picked};soloPressed=pressed;soloSecond=second;soloSalaryAt=second?(salaryAt||Date.now()):0;localStorage.setItem('diva3d-objects-v1',JSON.stringify({done:soloDone,picked:soloPicked,pressed,second,salaryAt:soloSalaryAt,finaleRow:soloFinaleRow}));}}
 function count(){return R.filter(q=>done[q.id]).length}
 const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,joined,online:mode==='online'&&joined}),notify:toast});
 // Output mute is entirely separate from microphone transmission.
 let listen=true,audioMuted=false;
 const quickMute=$('quickMute');
 function applyAudioOutput(){
- setGameAudioMuted(audioMuted);
+ setGameAudioMuted(audioMuted);if(audioMuted)stopStoryVoice();if($('finalFilmVideo'))$('finalFilmVideo').muted=audioMuted;
  voice.setListening(listen&&!audioMuted);
  quickMute.hidden=!joined;
  quickMute.setAttribute('aria-pressed',String(audioMuted));
@@ -1781,14 +1820,14 @@ function renderUI(){
 }
 async function api(extra={}){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),6000);
- try{const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({room,player:playerId,token,role,zone,x:(cinematic?.localPos.x??a.position.x)+10,y:(cinematic?.localPos.z??a.position.z)+8.55,heading:cinematic?.localYaw??a.rotation.y,action:cinematic?.preview?cinematic.previewNetworkAction:ready?'ready':socialState&&action===socialState.gesture?encodeSocial(action,socialState.partner?.userData.role):action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}finally{clearTimeout(timeout)}
+ try{const res=await fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({room,player:playerId,token,role,zone,x:(cinematic?.localPos.x??a.position.x)+10,y:(cinematic?.localPos.z??a.position.z)+8.55,heading:cinematic?.localYaw??a.rotation.y,action:cinematic?.kind==='finale'?'sit':cinematic?.preview?cinematic.previewNetworkAction:ready?'ready':socialState&&action===socialState.gesture?encodeSocial(action,socialState.partner?.userData.role):action,...extra})});let data;try{data=await res.json()}catch{throw Error('Servizio multiplayer non ancora disponibile.')}if(!res.ok)throw Error(data.error||'Errore di connessione.');return data}finally{clearTimeout(timeout)}
 }
-async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;const syncingRoom=room,syncingRole=role,syncingSession=sessionEpoch;const current=()=>syncingSession===sessionEpoch&&syncingRoom===room&&syncingRole===role&&mode==='online';if(busy){if(!force)return;while(busy){await new Promise(r=>setTimeout(r,60));if(!current())return;}}if(!current())return;busy=true;try{let data=await api(extra);if(!current())return;connected=true;const received=performance.now();others=data.players.filter(o=>o.player_id!==playerId).map(o=>{const old=others.find(p=>p.player_id===o.player_id);return {...o,received,travelMs:old&&old.zone===o.zone?Math.max(350,Math.min(1300,received-(old.received??received-800))):0}});picked=Object.fromEntries(data.done.filter(q=>q.task.startsWith('obj:')).map(q=>[q.task.slice(4),true]));done=Object.fromEntries(data.done.filter(q=>q.task.startsWith('delivery:')).map(q=>[q.task.slice(9),true]));
+async function sync(extra={},force=false){if(mode!=='online'||!joined&&!force)return;const syncingRoom=room,syncingRole=role,syncingSession=sessionEpoch;const current=()=>syncingSession===sessionEpoch&&syncingRoom===room&&syncingRole===role&&mode==='online';if(busy){if(!force)return;while(busy){await new Promise(r=>setTimeout(r,60));if(!current())return;}}if(!current())return;busy=true;try{let data=await api(extra);if(!current())return;connected=true;const received=performance.now();if(Number.isFinite(data.serverNow))finaleClock={server:data.serverNow,received};salaryAt=data.salaryAt??null;finaleState=data.finale??null;others=data.players.filter(o=>o.player_id!==playerId).map(o=>{const old=others.find(p=>p.player_id===o.player_id);return {...o,received,travelMs:old&&old.zone===o.zone?Math.max(350,Math.min(1300,received-(old.received??received-800))):0}});picked=Object.fromEntries(data.done.filter(q=>q.task.startsWith('obj:')).map(q=>[q.task.slice(4),true]));done=Object.fromEntries(data.done.filter(q=>q.task.startsWith('delivery:')).map(q=>[q.task.slice(9),true]));
  const was=pressed,wasSecond=second;pressed=data.done.some(q=>q.task==='salary:button');second=data.done.some(q=>q.task==='salary:second');
- renderUI();if(pressed&&!was&&joined&&!sceneSeen)startPauScene();if(second&&!wasSecond&&joined&&!cinematic)toast('Carla: «Venite ragazze, tutte di qua.»');return data}catch(e){if(current()){connected=false;renderUI();if(force)throw e}}finally{busy=false}}
+ renderUI();if(pressed&&!was&&joined&&!sceneSeen)startPauScene();if(second&&!wasSecond&&joined&&!cinematic){hudSignature='';renderUI();}return data}catch(e){if(current()){connected=false;renderUI();if(force)throw e}}finally{busy=false}}
 let sessionEpoch=0;
-async function leave(){sessionEpoch++;resetSalaryCelebration();voice.stop();const wasOnline=mode==='online'&&joined;joined=false;if(wasOnline){while(busy)await new Promise(r=>setTimeout(r,60));try{await api({leave:true})}catch{}}others=[];connected=false}
-function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew · 31 dicembre</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'"><img src="./avatars/'+q.id+'.webp" alt="" width="44" height="44"></span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. Ogni personaggio dispone del proprio avatar 3D.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;sceneSeen=pressed;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;done={};picked={};pressed=false;second=false;sceneSeen=false;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);await sync({join:true},true);sceneSeen=pressed;joined=true;hudSignature='';close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;sceneSeen=pressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
+async function leave(){sessionEpoch++;resetFinaleRuntime();resetSalaryCelebration();voice.stop();const wasOnline=mode==='online'&&joined;joined=false;if(wasOnline){while(busy)await new Promise(r=>setTimeout(r,60));try{await api({leave:true})}catch{}}others=[];connected=false}
+function lobby(){let selected=role;show('<div class="eyebrow">DIVA Crew</div><h2>Scegli il tuo personaggio</h2><p>Il sistema degli stipendi è bloccato. Carla vi aspetta in ufficio!</p><div class="avatar-grid">'+R.map(q=>'<button class="avatar '+(q.id===role?'active':'')+'" data-role="'+q.id+'"><span class="profile" style="background:'+q.color+'"><img src="./avatars/'+q.id+'.webp" alt="" width="44" height="44"></span>'+q.name+'<small>'+q.tag+'</small></button>').join('')+'</div><div class="lobby-fields"><div><label>Codice stanza</label><input id="roomInput" maxlength="12" placeholder="CREA O INSERISCI CODICE" value="'+room+'"></div><button id="generate">Nuova stanza</button></div><div class="feedback" id="lobbyFeedback"></div><div class="buttons"><button class="red" id="join">Entra online</button><button id="solo">Prova da sola</button><button id="cancel">Annulla</button></div><p class="muted">Condividete lo stesso codice e scegliete avatar diversi. Ogni personaggio dispone del proprio avatar 3D.</p>',true);document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{selected=b.dataset.role;document.querySelectorAll('[data-role]').forEach(x=>x.classList.toggle('active',x===b))});on('generate',()=>$('roomInput').value=Array.from(crypto.getRandomValues(new Uint8Array(10)),v=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[v%32]).join(''));on('cancel',close);on('solo',async()=>{await leave();mode='solo';room='';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;salaryAt=second?(soloSalaryAt||Date.now()):null;finaleState=second?finaleSnapshot(soloFinaleRow,Date.now()):null;sceneSeen=pressed;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);close();renderUI()});on('join',async()=>{let value=$('roomInput').value.trim().toUpperCase();if(!/^[A-Z0-9]{6,12}$/.test(value)){$('lobbyFeedback').textContent='Inserisci un codice valido di 6–12 caratteri.';return}$('join').disabled=true;try{await leave();mode='online';room=value;done={};picked={};pressed=false;second=false;sceneSeen=false;setRole(selected);enterZone('dive',0,5.05);setZoom(START_ZOOM);await sync({join:true},true);sceneSeen=pressed;joined=true;hudSignature='';close();renderUI();toast('Stanza '+room+' · sei entrata in ufficio!')}catch(e){mode='solo';joined=true;done={...soloDone};picked={...soloPicked};pressed=soloPressed;second=soloSecond;salaryAt=second?(soloSalaryAt||Date.now()):null;finaleState=second?finaleSnapshot(soloFinaleRow,Date.now()):null;sceneSeen=pressed;others=[];renderUI();$('lobbyFeedback').textContent=e.message;$('join').disabled=false}})}
 
 // The bigger cinematic blast changes only the visual room, never the player
 // location, mission state, or original walkable collision map.
@@ -1923,7 +1962,9 @@ function startPauScene(preview=false){
  const cut=[],props=[old.userData.salaryCap,old.userData.salaryLid,old.userData.salarySmall,old.userData.salarySmall?.children[1]].filter(Boolean).map(o=>({o,pos:o.position.clone(),rot:o.rotation.clone(),visible:o.visible}));
  cinematic={start:performance.now(),preview,previewNetworkAction,previewPressed:pressed,hadDamage,savedSeat,savedReady,old,state,damage,stage,oldCamera,active,portalState,cut,props,actor,actorPos:actor.position.clone(),actorYaw:actor.rotation.y,manager,managerPos:manager?.position.clone(),managerYaw:manager?.rotation.y,pauChair,pauChairPos:pauChair?.position.clone(),localPos:a.position.clone(),localYaw:a.rotation.y,phase:'button'};
  prepareSalaryLineup(cinematic);
- if(!preview)sceneSeen=true;
+ // The same opener lifts the cover on every client; all seven press the cap.
+ const opener=cinematic.lineup.find(e=>e.actor.userData.role==='alice');if(opener){cinematic.actor=opener.actor;cinematic.actorPos=opener.position.clone();cinematic.actorYaw=opener.yaw;}
+ if(!preview)sceneSeen=true;document.body.classList.add('story-shot');
  clearInteraction(a);if(!preview)for(const b of remote.values())clearInteraction(b);
  close();stopMartaMutter();resetJoy();keys={};keyYaw=null;path=[];target=null;autoDoor=null;pendingDoor=null;action='';actionUntil=0;ready=false;socialState=null;seated=null;worldPointers.clear();pinch=null;skipTap=true;finishInteractionView();
  hideSocialMenu();hideObjectChoices();$('near').hidden=true;$('selfActions').hidden=true;clearSpeech();$('toast').classList.remove('show');updateReplayControl();
@@ -1934,7 +1975,7 @@ function startPauScene(preview=false){
  avatarViewOpacity(1);salaryCrowdShot();
  animatePauDamage(damage,-1);
  if(salaryCelebration)salaryCelebration.group.visible=false;
- if(preview&&cinematic.lineup.some(e=>!e.actor.userData.aliceModel)){
+ if((preview||mode==='solo')&&cinematic.lineup.some(e=>!e.actor.userData.aliceModel)){
   const loading=$('startup'),title=loading.querySelector('b'),subtitle=loading.querySelector('small');
   cinematic.castLoading={until:performance.now()+12000,title:title.textContent,subtitle:subtitle.textContent};
   title.textContent='Preparazione delle Dive…';subtitle.textContent='Caricamento dei sette avatar per la scena';loading.hidden=false;
@@ -1947,7 +1988,7 @@ $('replayScene').onclick=()=>{
 function cinematicReach(actor,world,weight=1){
  if(!actor)return;const local=actor.worldToLocal(world.clone()).toArray(),right=interactionArms(actor).find(l=>l.side===1);reachArm(T,actor,right,local,weight);
 }
-function shotRender(now){c.updateMatrixWorld(true);if(cityGroup){const b=bounds(cinematic?.phase==='pau'?'boss':'carla');const forward=new T.Vector3(-c.position.x,0,-c.position.z);if((Math.abs(c.position.x)>b.x+.10||Math.abs(c.position.z)>b.z+.15||c.position.y>b.h+.20)&&forward.lengthSq()>.02)skylinePlane.setFromNormalAndCoplanarPoint(forward.normalize(),new T.Vector3());else skylinePlane.setComponents(0,1,0,1000);cityWindowPlane.setComponents(0,0,-1,-b.z-.1);}updateSpeech(now);if(!['button','pau','small','celebration'].includes(cinematic?.phase)||now-(cinematic.lastBlastShadow??-Infinity)>(mobileRender?180:95)){r.shadowMap.needsUpdate=true;cinematic.lastBlastShadow=now;}r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;}
+function shotRender(now){c.updateMatrixWorld(true);if(cityGroup){const b=bounds(cinematic?.kind==='finale'?'room4':cinematic?.phase==='pau'?'boss':'carla');const forward=new T.Vector3(-c.position.x,0,-c.position.z);if((Math.abs(c.position.x)>b.x+.10||Math.abs(c.position.z)>b.z+.15||c.position.y>b.h+.20)&&forward.lengthSq()>.02)skylinePlane.setFromNormalAndCoplanarPoint(forward.normalize(),new T.Vector3());else skylinePlane.setComponents(0,1,0,1000);cityWindowPlane.setComponents(0,0,-1,-b.z-.1);}updateSpeech(now);if(!['button','pau','small','celebration','relax'].includes(cinematic?.phase)||now-(cinematic.lastBlastShadow??-Infinity)>(mobileRender?180:95)){r.shadowMap.needsUpdate=true;cinematic.lastBlastShadow=now;}r.setRenderTarget(null);r.render(s,c);lastFrameDraw=now;}
 function animatePauReaction(pau,boom,dt){
  if(!pau)return;
  const pose=pauReaction(boom,PAU_BLAST.pauLine-PAU_BLAST.impact),rig=pau.userData.aliceModel;
@@ -1979,12 +2020,14 @@ function renderPauScene(now){
  if(t<PAU_BLAST.buttonEnd){
   const bt=Math.max(0,t-PAU_BLAST.buttonDelay);
   if(stand&&cap&&lid){
-   const actor=shot.actor,base=stand.position;actor.position.set(base.x+.04,0,base.z+.72);actor.rotation.y=Math.PI;
-   animateActor(actor,false,1/30,'');salaryCrowdShot();
-   for(const entry of shot.lineup)if(entry.actor!==actor)animateActor(entry.actor,false,1/30,bt>2.42?'cheer':'');
+   const actor=shot.actor;salaryCrowdShot();
+   for(const entry of shot.lineup)animateActor(entry.actor,false,1/30,bt>2.65?'cheer':'');
    lid.rotation.x=-1.52*T.MathUtils.smoothstep(bt,.48,1.44);
    const handle=lid.localToWorld(new T.Vector3(0,.38,.86)),button=cap.getWorldPosition(new T.Vector3());button.z+=.20;button.y+=.09;
-   if(bt<1.5)cinematicReach(actor,handle,T.MathUtils.smoothstep(bt,.12,.55));else cinematicReach(actor,button,T.MathUtils.smoothstep(bt,1.5,2.03));
+   if(bt<1.5)cinematicReach(actor,handle,T.MathUtils.smoothstep(bt,.12,.55));else if(bt<2.70){
+    const center=cap.getWorldPosition(new T.Vector3());center.y+=.075;
+    for(const entry of shot.lineup){const hand=center.clone(),dir=entry.actor.position.clone().sub(center);dir.y=0;dir.normalize();hand.addScaledVector(dir,.205);cinematicReach(entry.actor,hand,T.MathUtils.smoothstep(bt,1.5,2.03));}
+   }
    cap.position.y=1.26-.095*T.MathUtils.smoothstep(bt,2.05,2.40);
    if(bt>2.42&&!shot.clicked){shot.clicked=true;toast('CLIC!');}
   }
@@ -2057,17 +2100,142 @@ function finishPauScene(){
  for(const {o,pos,rot,visible} of shot.props){o.position.copy(pos);o.rotation.copy(rot);o.visible=visible;}
  seated=shot.savedSeat;action=seated?'sit':'';actionUntil=0;ready=shot.preview?shot.savedReady:false;
  c.position.copy(shot.oldCamera.pos);c.quaternion.copy(shot.oldCamera.quat);c.zoom=shot.oldCamera.zoom;c.updateProjectionMatrix();
- cinematic=null;if(!keepDamage)resetPauDamage();shadowDirty=true;$('zone').textContent=OFFICE_ZONES[zone];lightRoom(zone);followCamera(0,true);updateReplayControl();
+ cinematic=null;document.body.classList.remove('story-shot');if(!keepDamage)resetPauDamage();shadowDirty=true;$('zone').textContent=OFFICE_ZONES[zone];lightRoom(zone);followCamera(0,true);updateReplayControl();
  if(shot.preview){
   // If the actual multiplayer event occurred while viewing the preview,
   // show it normally now. Merely watching never unlocks the mission.
   if(pressed&&!shot.previewPressed&&!sceneSeen&&mode==='online'&&joined){startPauScene();return;}
   hudSignature='';renderUI();return;
  }
- if(mode==='solo'){second=true;persist();renderUI();}else sync();
- toast('Carla: «Eccolo! Venite ragazze, tutte di qua.»');
+ if(mode==='solo'){second=true;salaryAt=Date.now();persist();renderUI();}else sync();
+ $('toast').classList.remove('show');
 }
 
+// Dialogue uses the device's Italian speech synthesizer; it never seizes the
+// microphone and is separate from the live player voice chat.
+function stopStoryVoice(){
+ if(storyUtterance){try{window.speechSynthesis?.cancel();}catch{}storyUtterance=null;}
+}
+function storySpeak(key,speaker,line,actor=null){
+ if(storyVoiceKey===key)return;storyVoiceKey=key;
+ speak(actor,speaker==='sofia'?'Sofia':speaker==='cleaner1'?'Inserviente 1':'Inserviente 2',line);
+ if(audioMuted||!window.speechSynthesis||!window.SpeechSynthesisUtterance)return;
+ stopStoryVoice();try{
+  const u=new SpeechSynthesisUtterance(line),voices=window.speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase().startsWith('it'));
+  u.lang='it-IT';u.rate=speaker==='cleaner2'?.91:speaker==='sofia'?1.02:1.04;u.pitch=speaker==='cleaner2'?.79:speaker==='sofia'?1.04:1.19;
+  if(voices.length)u.voice=voices[speaker==='cleaner2'?1%voices.length:0];
+  u.volume=1;storyUtterance=u;u.onend=u.onerror=()=>{if(storyUtterance===u)storyUtterance=null;};window.speechSynthesis.speak(u);
+ }catch(e){console.warn('Story voice:',e);}
+}
+function resetFinaleRuntime(){
+ stopStoryVoice();storyVoiceKey='';finalePlayed=false;finaleState=null;finaleClock=null;salaryAt=null;
+ const layer=$('finalFilm');if(layer)layer.hidden=true;const video=$('finalFilmVideo');if(video){video.pause();video.removeAttribute('src');video.load();}
+ document.body.classList.remove('story-shot','film-playing');
+}
+function updateFinaleFlow(){
+ if(!joined||!second||!salaryAt||cinematic||$('roomInput'))return;
+ const now=storyNow(),elapsed=now-salaryAt,cue=gossipCue(elapsed);
+ if(cue){const entry=roamingCleaners.find(e=>e.id===cue.speaker);storySpeak(cue.key,cue.speaker,cue.line,entry?.actor?.visible?entry.actor:null);}
+ else if(elapsed>=GOSSIP_END_MS&&storyVoiceKey.startsWith('gossip')){stopStoryVoice();storyVoiceKey='gossip-finished';}
+ if(mode==='solo'){
+  if(!soloFinaleRow&&finaleEligible(salaryAt,now,zone==='room4')){
+   const start=now+1800;soloFinaleRow={start_at:start,position_ms:0,playing:1,updated_at:start+RELAX_INTRO_MS};persist();
+  }
+  finaleState=finaleSnapshot(soloFinaleRow,now);
+ }
+ if(!finalePlayed&&finaleState){
+  if(finaleState.finished){finalePlayed=true;return;}
+  if(now>=finaleState.startAt)startRelaxFinale();
+ }
+}
+function startRelaxFinale(){
+ if(cinematic||finalePlayed||!finaleState)return;
+ close();stopStoryVoice();clearSpeech();hideRoamingCleaners();
+ // Teleport only when the shared cinematic begins: navigation is free until
+ // either all seven arrive voluntarily or the invisible 90-second deadline.
+ if(zone!=='room4')enterZone('room4',X(BAR.frontX),Z(BAR.frontZ),Math.PI);
+ else{stand();seatTransfer=null;clearInteraction(a);seated=null;action='';resetJoy();keys={};keyYaw=null;path=[];target=null;pendingDoor=null;autoDoor=null;ready=false;finishInteractionView();}
+ const state=roomCache.get('room4');syncRobyBar(state);
+ const slots=relaxSlots(RELAX_LAYOUT.sofas),own=slots.find(q=>q.role===role),bar=roomGroup.userData.robyBar;
+ const shot={kind:'finale',phase:'relax',old:roomGroup,startAt:finaleState.startAt,slots,actor:a,localPos:new T.Vector3(X(own.x),0,Z(own.z)),localYaw:own.heading,active:[a,...remote.values()].map(actor=>[actor,actor.visible]),last:performance.now()};
+ cinematic=shot;finalePlayed=true;prepareSalaryLineup(shot);
+ for(const entry of shot.lineup){entry.actor.visible=true;entry.actor.userData.cachedSeat=null;}
+ if(roomGroup.userData.finalTray)roomGroup.userData.finalTray.removeFromParent();
+ shot.tray=makeDrinkTray(roomGroup);shot.tray.visible=false;roomGroup.userData.finalTray=shot.tray;if(bar)bar.tray.visible=true;
+ document.body.classList.add('story-shot');hideSocialMenu();hideObjectChoices();$('near').hidden=true;$('selfActions').hidden=true;updateReplayControl();shadowDirty=true;
+}
+function relaxCamera(t){
+ // Three interior camera setups; the real room stays intact, including its
+ // furniture, walls and floor. An orthogonal side angle keeps all seats in view.
+ const view=t<6.2?{pos:[12.65,2.1,8.35],aim:[9.6,1.30,5.75],zoom:1.04}:t<12?{pos:[13.6,2.55,11.4],aim:[8.9,1.08,7.2],zoom:.92}:{pos:[12.8,2.35,8.0],aim:[7.25,1.05,7.75],zoom:.92};
+ c.position.set(X(view.pos[0]),view.pos[1],Z(view.pos[2]));c.lookAt(X(view.aim[0]),view.aim[1],Z(view.aim[2]));c.zoom=mobileRender?view.zoom*.73:view.zoom;c.updateProjectionMatrix();
+}
+function renderRelaxFinale(now){
+ const shot=cinematic,clockNow=storyNow(),elapsed=Math.max(0,clockNow-shot.startAt),t=Math.min(RELAX_INTRO_MS,elapsed);
+ if(mode==='solo')finaleState=finaleSnapshot(soloFinaleRow,clockNow);
+ if(t<RELAX_INTRO_MS||!shot.finalPose){
+  const dt=Math.max(.001,Math.min(.10,(now-shot.last)/1000));shot.last=now;let sofia=null,sofiaPose=null;
+  for(const entry of shot.lineup){
+   const actor=entry.actor,id=actor.userData.role,p=relaxPose(id,t,shot.slots);
+   actor.position.x=X(p.x);actor.position.z=Z(p.z);actor.rotation.y=p.heading;animateActor(actor,p.action==='walk',dt,p.action==='sit'?'sit':'');
+   if(id==='sofia'){sofia=actor;sofiaPose=p;}
+  }
+  if(t>600&&t<4800)storySpeak('sofia-offer','sofia',SOFIA_LINE,sofia);
+  if(sofia){
+   const bar=roomGroup.userData.robyBar,carry=sofiaPose.tray==='hand',onTable=sofiaPose.tray==='table';
+   if(bar)bar.tray.visible=!carry&&!onTable;shot.tray.visible=carry||onTable;
+   if(carry){for(const arm of interactionArms(sofia))reachArm(T,sofia,arm,[arm.side*.235,1.10,.39],1);sofia.updateMatrixWorld(true);shot.tray.position.copy(roomGroup.worldToLocal(sofia.localToWorld(new T.Vector3(0,1.06,.40))));shot.tray.rotation.y=sofia.rotation.y;}
+   else if(onTable){shot.tray.position.set(X(RELAX_LAYOUT.table.x+.31),.57,Z(RELAX_LAYOUT.table.z+.05));shot.tray.rotation.y=0;}
+   else if(t>4800){const reach=new T.Vector3(X(BAR.x-.19),1.16,Z(BAR.z+.10));cinematicReach(sofia,reach,.85);}
+  }
+  relaxCamera(t/1000);shotRender(now);
+  if(t>=RELAX_INTRO_MS)shot.finalPose=true;
+ }
+ if(elapsed>=RELAX_INTRO_MS){
+  stopStoryVoice();clearSpeech();if(!FINAL_VIDEO.durationMs){finishRelaxFinale();return;}
+  if(finaleState?.finished){finishRelaxFinale();return;}
+  updateFinalFilm(clockNow);
+ }
+}
+function finishRelaxFinale(){
+ const shot=cinematic;if(shot?.kind!=='finale')return;
+ stopStoryVoice();clearSpeech();const video=$('finalFilmVideo');video.pause();$('finalFilm').hidden=true;
+ for(const entry of shot.lineup||[]){
+  const slot=shot.slots.find(q=>q.role===entry.actor.userData.role);
+  if(entry.temporary){releaseActor(entry.actor);continue;}
+  if(slot){entry.actor.position.x=X(slot.x);entry.actor.position.z=Z(slot.z);entry.actor.rotation.y=slot.heading;}
+  entry.actor.visible=true;
+ }
+ const seat=targets.find(q=>q.id==='finale-seat-'+role),slot=shot.slots.find(q=>q.role===role);
+ if(seat&&slot){a.position.x=seat.sx;a.position.z=seat.sz;a.rotation.y=slot.heading;seated={x:seat.x,z:seat.z,seat};action='sit';animateActor(a,false,1/30,'sit');}else action='';
+ cinematic=null;document.body.classList.remove('story-shot','film-playing');shadowDirty=true;updateReplayControl();followCamera(0,true);hudSignature='';renderUI();
+}
+// HTML video is intentionally native and inline, but native transport
+// controls are disabled. The server validates the chosen role for every
+// shared pause/play operation; everyone receives the same playhead.
+let filmPlayPending=false,filmBlocked=false;
+function filmTryPlay(){
+ const video=$('finalFilmVideo');if(filmPlayPending||!video.paused)return;
+ filmPlayPending=true;video.play().then(()=>{filmBlocked=false;$('finalFilmUnlock').hidden=true;}).catch(()=>{filmBlocked=true;$('finalFilmUnlock').hidden=false;}).finally(()=>filmPlayPending=false);
+}
+function updateFinalFilm(now){
+ const layer=$('finalFilm'),video=$('finalFilmVideo'),state=finaleState;if(!state||!state.hasVideo)return;
+ if(layer.hidden){layer.hidden=false;document.body.classList.add('film-playing');video.src=FINAL_VIDEO.src;video.muted=audioMuted;filmBlocked=false;filmPlayPending=false;$('finalFilmUnlock').hidden=true;}
+ $('finalFilmToggle').hidden=!FINAL_HOSTS.includes(role);$('finalFilmToggle').textContent=state.playing?'Pausa per tutte':'Riproduci per tutte';
+ const elapsed=mode==='online'&&finaleClock&&state.playing?Math.max(0,now-Math.max(finaleClock.server,state.videoAt)):0;
+ const desired=Math.max(0,Math.min(FINAL_VIDEO.durationMs,state.positionMs+elapsed))/1000;
+ if(video.readyState>=1&&Math.abs(video.currentTime-desired)>.65)video.currentTime=desired;
+ if(!state.playing){video.pause();$('finalFilmUnlock').hidden=true;}else if(!filmBlocked)filmTryPlay();
+ if(video.error)$('finalFilmStatus').textContent='Il video non può essere riprodotto su questo dispositivo.';else $('finalFilmStatus').textContent='';
+}
+$('finalFilmUnlock').onclick=()=>{filmBlocked=false;filmTryPlay();};
+$('finalFilmToggle').onclick=async()=>{
+ if(!FINAL_HOSTS.includes(role)||!finaleState||cinematic?.kind!=='finale')return;
+ const button=$('finalFilmToggle'),play=!finaleState.playing;button.disabled=true;
+ try{if(mode==='online'){await sync({finaleControl:play?'play':'pause'},true);}
+ else if(soloFinaleRow){const now=Date.now(),state=finaleSnapshot(soloFinaleRow,now);soloFinaleRow={...soloFinaleRow,position_ms:state.positionMs,playing:Number(play),updated_at:now};finaleState=finaleSnapshot(soloFinaleRow,now);persist();}}
+ catch(e){$('finalFilmStatus').textContent=e.message;}finally{button.disabled=false;}
+};
 function missionGesture(q,epoch,gesture,message,duration){
  if(epoch!==sessionEpoch)return;
  if(targets.includes(q)&&distance(q)<1.65&&Math.hypot(joyX,joyY)<=JOY_DEADZONE&&!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k])&&!path.length&&!modal&&!seated&&!cinematic)playGesture(gesture,message,duration,q);else if(!cinematic)toast(message);
@@ -2105,7 +2273,7 @@ async function carla(q){
 async function pressSecond(q){
  if(missionBusy||!pressed||second)return;
  const epoch=sessionEpoch;missionBusy=true;try{
-  if(mode==='solo'){second=true;persist();}
+  if(mode==='solo'){second=true;salaryAt=Date.now();persist();}
   else{const d=await sync({second:true},true);if(d?.result!=='second')return;}
   missionGesture(q,epoch,'press','Carla: «Eccolo! Venite ragazze, tutte di qua.»',2200);
  }catch(e){toast(e.message)}finally{missionBusy=false;}
@@ -2121,7 +2289,7 @@ $('tasks').onclick=()=>{
   return '<li class="mission-journal-row"><b>'+htmlText(name)+'</b><span>'+htmlText(status)+'</span></li>';
  }).join('');
  show('<div class="eyebrow">Missione</div><h2>Operazione stipendi</h2><p>'+htmlText(missionDirection(current))+'</p>'+(!progress.board&&!pressed&&!second?'<p class="mission-journal-hint">Trova la grande lavagna nera nell’Ufficio Dive. Leggi il messaggio di Carla al centro.</p>':'')+'<ul class="mission-journal">'+list+'</ul><p><b>'+count()+'/7 consegnati</b></p><div class="buttons"><button id="close">Torna in ufficio</button>'+(missionTest&&mode==='solo'?'<button id="resetTest">Reset prova</button>':'')+'</div>');
- on('close',close);on('resetTest',()=>{done={};picked={};pressed=false;second=false;sceneSeen=false;resetNoteReading();persist();hudSignature='';renderUI();resetPauDamage();resetSalaryCelebration();close();});
+ on('close',close);on('resetTest',()=>{done={};picked={};pressed=false;second=false;sceneSeen=false;soloFinaleRow=null;soloSalaryAt=0;resetFinaleRuntime();resetNoteReading();persist();hudSignature='';renderUI();resetPauDamage();resetSalaryCelebration();close();});
 };
 $('help').onclick=()=>{if(cinematic)return;show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Tocca direttamente gli oggetti o scegli il loro nome nel menu quando sei vicina. Tocca te stessa o un’altra persona per aprire il menu delle azioni. Durante le interazioni la telecamera si sposta di lato e torna automaticamente alla visuale normale quando termina il gesto, anche se resti ferma. Leggi il foglietto di Carla sulla bacheca dell’Ufficio Dive, poi quello sulla tua scrivania. Il menu Missioni riepiloga gli indizi già letti.</p><p>Online ogni personaggio recupera il proprio oggetto e lo consegna a Carla. Per il pulsantone servono tutti e sette gli oggetti e tutte le DIVE nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
@@ -2751,10 +2919,11 @@ function adaptRenderQuality(raw,now){
 function loop(){
  requestAnimationFrame(loop);const rawDt=clock.getDelta(),now=performance.now();
  if(graphicsLost||document.hidden){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;return;}
+ try{updateFinaleFlow();}catch(e){console.warn('Relax finale flow:',e);if(cinematic?.kind==='finale')finishRelaxFinale();}
  // Rendering the unchanged scene under a lobby or mission dialog at 60 Hz
  // drains GPU and gets in the way of the UI; keep the network heartbeat alive.
  if(modal&&!seatTransfer&&now-lastFrameDraw<100){if(mode==='online'&&joined&&now-lastPoll>850){lastPoll=now;sync()}return}
- if(cinematic){hideRoamingCleaners();try{renderPauScene(now)}catch(e){console.warn('PAU scene recovery:',e);finishPauScene();}if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync();}return;}
+ if(cinematic){hideRoamingCleaners();try{if(cinematic.kind==='finale')renderRelaxFinale(now);else renderPauScene(now)}catch(e){console.warn('Cinematic recovery:',e);if(cinematic?.kind==='finale')finishRelaxFinale();else finishPauScene();}if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync();}return;}
  const dt=movementFrameTime(rawDt),renderDt=modal?.016:rawDt;let x=0,z=0,power=0,mobileSpeed=null;
  try{adaptRenderQuality(rawDt,now);
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
