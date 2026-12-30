@@ -1,3 +1,4 @@
+import {RELAX_LAYOUT,sofaSpots} from './relax-layout.js';
 // Shared room finale: server and client use the same timing and permissions.
 // A real MP4 will be installed at src and its measured duration filled in.
 // Until then the final animated scene returns to free play, never a fake film.
@@ -7,7 +8,7 @@ export const GOSSIP_END_MS=22000;
 export const RELAX_INTRO_MS=18000;
 export const FINAL_ROLES=['alice','sofia','annalisa','michela','elisabetta','federica','lou'];
 export const FINAL_HOSTS=['alice','sofia'];
-export const BAR={x:9.55,z:4.98,frontX:9.55,frontZ:6.05,w:1.75,d:.72};
+export const BAR=RELAX_LAYOUT.bar;
 export const GOSSIP=[
  {key:'gossip-1',speaker:'cleaner1',start:2800,end:8200,line:'Hai visto? Roby ha aperto un bar in sala relax. Ci mancava pure questa.'},
  {key:'gossip-2',speaker:'cleaner2',start:8500,end:14700,line:'Eh, con quello stipendio da fame, gli tocca pure un secondo lavoro.'},
@@ -38,9 +39,9 @@ export function finaleSnapshot(row,now,duration=FINAL_VIDEO.durationMs){
  const videoAt=row.start_at+RELAX_INTRO_MS,position=videoPosition(row,now,duration);
  return {startAt:row.start_at,videoAt,positionMs:position,playing:!!row.playing,finished:now>=videoAt&&position>=duration,hasVideo:duration>0};
 }
-export function relaxSlots(sofas){
- const offsets=[-.81,-.27,.27,.81,-.73,0,.73];
- return FINAL_ROLES.map((role,i)=>{const sofa=sofas[i<4?0:1],dx=offsets[i],front=.08,sign=i<4?1:-1;return {role,x:sofa.x+dx,z:sofa.z+sign*front,heading:sofa.yaw,approachZ:sofa.z+sign*.94};});
+export function relaxSlots(sofas=RELAX_LAYOUT.sofas){
+ const order=['alice','annalisa','michela','elisabetta','federica','lou','sofia'],spots=sofaSpots(sofas[0]);
+ return FINAL_ROLES.map(role=>({...spots[order.indexOf(role)],role}));
 }
 function route(points,u){
  const lens=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1])),total=lens.reduce((a,b)=>a+b,0);let remaining=clamp(u)*total;
@@ -49,17 +50,17 @@ function route(points,u){
 }
 export function relaxPose(role,ms,slots){
  const i=FINAL_ROLES.indexOf(role),slot=slots[i],t=ms/1000;
- const arrival=[9.4+(i%3)*.65,6.65+Math.floor(i/3)*1.12],destination=[slot.x,slot.z],approach=[slot.x,slot.approachZ];
+ const arrival=[[6.76,8.05],[13.47,8.48],[7.49,6.96],[8.22,6.70],[8.95,7.02],[9.68,6.73],[10.41,6.98]][i],destination=[slot.x,slot.z],approach=[slot.approachX,slot.approachZ],aisle=11.05;
  if(role==='sofia'){
-  const counter=[BAR.frontX,BAR.frontZ],table=[8.50,7.75];
-  if(t<6.4)return {x:counter[0],z:counter[1],heading:t<4.8?.55:Math.PI,action:'',tray:t>=5.6?'hand':'bar'};
-  if(t<10.7)return {...route([counter,[9.2,6.75],[9.1,7.75],table],ease((t-6.4)/4.3)),action:'walk',tray:'hand'};
+  const counter=[BAR.frontX,BAR.frontZ],table=[RELAX_LAYOUT.table.x+RELAX_LAYOUT.table.w/2+.5,RELAX_LAYOUT.table.z];
+  if(t<6.4)return {x:counter[0],z:counter[1],heading:t<4.8?-1.15:Math.PI,action:'',tray:t>=5.6?'hand':'bar'};
+  if(t<10.7)return {...route([counter,[11.30,8.60],table],ease((t-6.4)/4.3)),action:'walk',tray:'hand'};
   if(t<12)return {x:table[0],z:table[1],heading:-Math.PI/2,action:'',tray:t<11.1?'hand':'table'};
-  if(t<15.8)return {...route([table,[8.95,6.66],[8.95,slot.approachZ],approach,destination],ease((t-12)/3.8)),action:'walk',tray:'table'};
+  if(t<15.8)return {...route([table,[aisle,6.65],[slot.approachX,6.65],approach,destination],ease((t-12)/3.8)),action:'walk',tray:'table'};
   return {x:slot.x,z:slot.z,heading:slot.heading,action:'sit',tray:'table'};
  }
- const start=4.8+(i%3)*.25,end=11.2+(i%3)*.55;
+ const order=['alice','annalisa','michela','elisabetta','federica','lou'].indexOf(role),start=4.8+order*.36,end=start+(role==='alice'?3.1:1.55);
  if(t<start)return {x:arrival[0],z:arrival[1],heading:yaw(arrival,[BAR.frontX,BAR.frontZ]),action:''};
- if(t<end)return {...route([arrival,[8.96,arrival[1]],[8.96,slot.approachZ],approach,destination],ease((t-start)/(end-start))),action:'walk'};
+ if(t<end)return {...route([arrival,approach,destination],ease((t-start)/(end-start))),action:'walk'};
  return {x:slot.x,z:slot.z,heading:slot.heading,action:'sit'};
 }
