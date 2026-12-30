@@ -132,15 +132,19 @@ export function createPauBlast(T,group,mobile=false){
 
 // A short original non-musical bass impact and decaying rumble. Playback is
 // unlocked only from a real game input and limited to normal game-audio levels.
-let ctx=null,noise=null,active=null,voiceActive=null,voiceTicket=0;
+let ctx=null,noise=null,active=null,voiceActive=null,voiceTicket=0,martaActive=null,martaTicket=0;
 const voicePaths={
  pau:'./assets/managers/pau-urlo-v120.mp3',
  intro:'./assets/managers/carla-intro-v122.mp3',
  apology:'./assets/managers/carla-scusa-v122.mp3',
  tiny:'./assets/managers/carla-pulsantino-v122.mp3',
  yuppi:'./assets/npcs/cleaner-iuppi-v129.mp3',
- marta0:'./assets/npcs/marta-ctr-v131.mp3',
- marta1:'./assets/npcs/marta-riassegnazione-v131.mp3'
+ marta0:'./assets/npcs/marta-mutter-0-v137.mp3',
+ marta1:'./assets/npcs/marta-mutter-1-v137.mp3',
+ marta2:'./assets/npcs/marta-mutter-2-v137.mp3',
+ marta3:'./assets/npcs/marta-mutter-3-v137.mp3',
+ marta4:'./assets/npcs/marta-mutter-4-v137.mp3',
+ marta5:'./assets/npcs/marta-mutter-5-v137.mp3'
 };
 const voiceBuffers=new Map(),voiceLoads=new Map();
 function loadSceneVoice(key){
@@ -174,11 +178,16 @@ export function playCleanerYuppi(distant=false){
  if(voiceBuffers.has('yuppi'))start();else loadSceneVoice('yuppi')?.then(start);
 }
 
-export function playMartaMutter(index){
- const key=index===0?'marta0':'marta1';if(!ctx||ctx.state!=='running')return;
- const at=ctx.currentTime;
- const start=()=>{try{const buffer=voiceBuffers.get(key);if(!buffer||ctx.state!=='running')return;const offset=Math.max(0,ctx.currentTime-at);if(offset>=buffer.duration)return;
- const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=.64;source.connect(gain).connect(ctx.destination);source.onended=()=>{source.disconnect();gain.disconnect();};source.start(0,offset);
+// Marta has her own room-local audio channel. Changing rooms or starting
+// a direct conversation cancels both active playback and pending downloads.
+export function stopMartaMutter(){
+ martaTicket++;if(martaActive){try{martaActive.stop();}catch{}martaActive=null;}
+}
+export function playMartaMutter(index,canSpeak=()=>true){
+ const key='marta'+index;if(!ctx||ctx.state!=='running'||!voicePaths[key]||!canSpeak())return;
+ stopMartaMutter();const ticket=martaTicket,at=ctx.currentTime;
+ const start=()=>{try{const buffer=voiceBuffers.get(key);if(!buffer||ctx.state!=='running'||ticket!==martaTicket||!canSpeak())return;const offset=Math.max(0,ctx.currentTime-at);if(offset>=buffer.duration)return;
+ const source=ctx.createBufferSource(),gain=ctx.createGain();source.buffer=buffer;gain.gain.value=.62;source.connect(gain).connect(ctx.destination);martaActive=source;source.onended=()=>{source.disconnect();gain.disconnect();if(martaActive===source)martaActive=null;};source.start(0,offset);
  }catch(e){console.warn('Marta voice:',e);}};
  if(voiceBuffers.has(key))start();else loadSceneVoice(key)?.then(start);
 }

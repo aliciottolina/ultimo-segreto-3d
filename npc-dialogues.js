@@ -4,7 +4,7 @@ export const NPC_NAMES={carla:'Carla',pau:'Francesca Pau',marta:'Marta',mike:'Mi
 export const SOCIAL_ACTIONS=[['talk','Parla'],['insult','Insulta'],['socialhug','Abbraccia']];
 export const SELF_ACTIONS=[['dance','Balla'],['cry','Piangi'],['cheer','Esulta']];
 export const NPC_LINES={
- marta:{talk:['Quel CTR era mio!','Ora chiedo riassegnazione.'],insult:['Ma io sto solo chiedendo riassegnazione!'],socialhug:['Aspetta, non rovinarmi il trucco!']},
+ marta:{talk:['Quel contratto è mio, non ci sono dubbi!','Ora chiedo riassegnazione.','Adesso vedono, me lo faccio restituire.','Anche se dicono che è loro, alla fine sarà mio!','L’avevo visto prima io!','Io quel contratto non lo lascio a nessuno.','Non finisce qui, tra poco torno a chiedere!'],insult:['Ma io sto solo chiedendo riassegnazione!','Se il contratto è mio, cosa dovrei fare?','Tu ridi, ma io me lo faccio restituire!','Ne riparliamo quando mi avranno riassegnato il contratto.','Adesso non farmi perdere tempo, devo chiedere la riassegnazione!'],socialhug:['Aspetta, non rovinarmi il trucco!','Grazie, ma il contratto resta mio.','Piano, mi sono appena sistemata!']},
  mike:{talk:['Non sto mangiando, eh.','Non hai visto niente.'],insult:['Fammi finire almeno questo boccone!'],socialhug:['Grazie, ma non farmi cadere lo snack!']},
  fra:{talk:['Ti faccio vedere la prossima slide.','Facciamo il punto della situazione.'],insult:['Aspetta, non ho neanche finito!'],socialhug:['Va bene, poi riprendiamo la riunione.']},
  mirko:{talk:['Aspetta, stavo seguendo la presentazione.'],insult:['Un attimo, non riesco a sentire Fra!'],socialhug:['Grazie!']},

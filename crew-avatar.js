@@ -28,10 +28,10 @@ export async function attachCrew(T,actor){
  const id=actor.userData.role;if(!models[id]||actor.userData.aliceModel||actor.userData.crewLoading)return;
  actor.userData.crewLoading=true;
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
- let gltf,skinPatch,martaTexture;try{[gltf,skinPatch,martaTexture]=await Promise.all([load(id==='cleaner2'?'lou':id),males.has(id)?null:loadArmSkinPatch(id==='marta'?'elisabetta':cleanerBases[id]||id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-v136.jpg',import.meta.url).href):null])}finally{actor.userData.crewLoading=false}
+ let gltf,skinPatch,martaTexture;try{[gltf,skinPatch,martaTexture]=await Promise.all([load(id==='cleaner2'?'lou':id),males.has(id)?null:loadArmSkinPatch(id==='marta'?'elisabetta':cleanerBases[id]||id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-v137.jpg',import.meta.url).href):null])}finally{actor.userData.crewLoading=false}
  if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(heights[id]);if(!males.has(id))applyArmSkinPatch(T,model,skinPatch);
- const meshes=[];
+ const meshes=[];let martaTrousers=null;
  const rebuiltEli=id==='elisabetta'&&gltf.parser?.json?.asset?.generator?.includes('continuous facial retopology');
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=!o.isSkinnedMesh;
  if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
@@ -86,8 +86,32 @@ export async function attachCrew(T,actor){
   p.needsUpdate=true;if(n)n.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;
   g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();
   martaTexture.flipY=false;martaTexture.colorSpace=T.SRGBColorSpace;martaTexture.anisotropy=4;
-  body.material.map=martaTexture;body.material.color.setHex(0xffffff);body.material.roughness=.86;body.material.metalness=0;body.material.needsUpdate=true;
+  body.material.map=martaTexture;body.material.color.setHex(0xffffff);body.material.normalMap=null;body.material.roughnessMap=null;body.material.metalnessMap=null;body.material.roughness=.86;body.material.metalness=0;body.material.needsUpdate=true;
   body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
+  // Retire actual cargo-leg faces; retain the native waistband, torso, hands
+  // and shoes. The tailored trousers use a smooth, separately rigged surface.
+  const ix=g.index.array,kept=[];
+  for(let i=0;i<ix.length;i+=3){const a=ix[i],b=ix[i+1],c=ix[i+2],x=(p.getX(a)+p.getX(b)+p.getX(c))/3,y=(p.getY(a)+p.getY(b)+p.getY(c))/3;if(!(y>.172&&y<.88&&Math.abs(x)<.286))kept.push(a,b,c);}
+  g.setIndex(new T.BufferAttribute(new Uint32Array(kept),1));
+  const rings=[[.153,.159,-.014,.078,.092],[.21,.153,-.019,.087,.095],[.28,.148,-.025,.082,.089],[.40,.142,-.014,.084,.085],[.53,.135,.006,.083,.086],[.66,.132,-.015,.103,.112],[.77,.125,-.018,.116,.137],[.84,.121,-.007,.115,.149],[.902,.123,-.008,.106,.143],[.932,.123,-.009,.095,.135]];
+  const pts=[],indices=[],joint=[],weights=[],N=56;
+  const bone=name=>body.skeleton.bones.findIndex(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')===name);
+  for(const side of [-1,1]){
+   const suffix=side<0?'l':'r',thigh=bone('thigh'+suffix),shin=bone('shin'+suffix),foot=bone('foot'+suffix),pelvis=bone('pelvis'),start=pts.length/3;
+   if([thigh,shin,foot,pelvis].some(v=>v<0))throw Error('Missing trouser rig bones');
+   for(const [y,cx,cz,rx,rz] of rings){
+    const upper=ss(y,.45,.61),pel=ss(y,.845,.965)*.70,ankle=(1-ss(y,.13,.215))*.46;
+    for(let j=0;j<N;j++){const a=j*Math.PI*2/N,sy=Math.sin(a),co=Math.cos(a),dr=1+.026*Math.abs(sy)**16;
+     pts.push(side*(cx+rx*co*dr),y,cz+rz*sy*dr);
+     joint.push(thigh,shin,pelvis,foot);weights.push(upper*(1-pel),(1-upper)*(1-ankle),upper*pel,(1-upper)*ankle);
+    }
+   }
+   for(let i=0;i<rings.length-1;i++)for(let j=0;j<N;j++){const a=start+i*N+j,b=start+i*N+(j+1)%N,c=b+N,d=a+N;if(side===1)indices.push(a,c,b,a,d,c);else indices.push(a,b,c,a,c,d);}
+  }
+  const tg=new T.BufferGeometry();tg.setAttribute('position',new T.Float32BufferAttribute(pts,3));tg.setAttribute('skinIndex',new T.Uint16BufferAttribute(joint,4));tg.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));tg.setIndex(indices);tg.computeVertexNormals();tg.computeBoundingSphere();
+  martaTrousers=new T.SkinnedMesh(tg,new T.MeshStandardMaterial({color:0x222329,roughness:.92,metalness:0,side:T.DoubleSide}));
+  martaTrousers.bind(body.skeleton,body.bindMatrix);martaTrousers.castShadow=true;martaTrousers.frustumCulled=false;martaTrousers.userData.aliceImported=true;body.add(martaTrousers);meshes.push(martaTrousers);
+
  }
  if(cleanerBases[id]){
   const pos=body.geometry.attributes.position,h=body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y,hip=h*.465;
@@ -159,7 +183,7 @@ export async function attachCrew(T,actor){
  const castHeadId=body.skeleton.bones.indexOf(stageBone),faceAnchor=new T.Vector3(0,id==='marta'?1.72:1.71,.13);if(castHeadId>=0)faceAnchor.applyMatrix4(body.bindMatrix).applyMatrix4(body.skeleton.boneInverses[castHeadId]);
  actor.userData.aliceModel={update,stageHead,view:()=>{},height,meshes,contacts,...(newCast.has(id)&&stageBone?{faceWorld:()=>stageBone.localToWorld(faceAnchor.clone())}:{}),hand:gait.hand,arms:gait.arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
-  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if((cleanerBases[id]||id==='marta')&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
+  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if((cleanerBases[id]||id==='marta')&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}if(mesh===martaTrousers)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
   for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();
  }};
  actor.userData.crewRigged=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;

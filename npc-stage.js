@@ -4,10 +4,10 @@ const angle=(a,b)=>Math.atan2(b[0]-a[0],b[1]-a[1]);
 const wrap=(t,period)=>((t%period)+period)%period;
 const path=[[9.18,6.53],[10.44,6.65],[10.68,7.77],[11.68,8.35],[12.10,8.74],[12.60,8.74]];
 function route(points,u){const lengths=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1])),total=lengths.reduce((a,b)=>a+b,0);let d=clamp(u)*total,i=0;while(i<lengths.length-1&&d>lengths[i])d-=lengths[i++];const a=points[i],b=points[i+1],f=clamp(d/lengths[i]);return {x:mix(a[0],b[0],f),z:mix(a[1],b[1],f),yaw:angle(a,b),moving:true,kind:'walk',seated:false};}
-export const MARTA_LINES=['Quel CTR era mio.','Ora chiedo riassegnazione.'];
+export const MARTA_LINES=['Quel contratto è mio.','Ora chiedo riassegnazione.','Adesso vedono…','Me lo faccio restituire.','Anche se dicono che è loro, sarà mio.','Non finisce qui. Quel contratto torna a me.'];
 export const MARTA_CYCLE=34;
 export function martaStage(seconds){const t=wrap(seconds,MARTA_CYCLE),cycle=Math.floor(seconds/MARTA_CYCLE);
- if(t<12)return {x:path[0][0],z:path[0][1],yaw:Math.PI,kind:'mirror',seated:false,cue:t>=1.2&&t<4.7?{key:cycle+':0',line:MARTA_LINES[0],voice:0}:t>=6&&t<10.5?{key:cycle+':1',line:MARTA_LINES[1],voice:1}:null};
+ if(t<12){const slot=t>=1.2&&t<3.6?0:t>=6&&t<8.4?1:-1;const i=(cycle*2+Math.max(0,slot))%MARTA_LINES.length;return {x:path[0][0],z:path[0][1],yaw:Math.PI,kind:'mirror',seated:false,cue:slot<0?null:{key:cycle+':'+slot,line:MARTA_LINES[i],voice:i}};}
  if(t<17.5)return route(path,(t-12)/5.5);
  if(t<19)return {x:12.60,z:8.74,yaw:-Math.PI/2,kind:'sit',seated:true};
  if(t<27)return {x:12.60,z:8.74,yaw:-Math.PI/2,kind:'sit',seated:true};
