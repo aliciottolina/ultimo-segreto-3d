@@ -81,7 +81,7 @@ export function createSeatedController(T,actor,model,mesh,role){
    // line rather than jutting up or dangling below the cushion.
    leg.thigh.getWorldPosition(A);leg.shin.getWorldPosition(B);
    target.lerpVectors(A,B,.66);
-   axis.copy(xAxis).applyQuaternion(actorQ);target.addScaledVector(axis,leg.side*.038);
+   axis.copy(xAxis).applyQuaternion(actorQ);target.addScaledVector(axis,leg.side*(role==='roby'?.10:.038));
    target.y+=role==='sofia'?.120:.106;target.addScaledVector(zAxis.clone().applyQuaternion(actorQ),.018);
    leg.hand.getWorldPosition(C);target.lerpVectors(C,target,w);
    const elbowPole=new T.Vector3(leg.side*.82,-.36,-.45).normalize().applyQuaternion(actorQ);

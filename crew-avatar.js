@@ -2,7 +2,7 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
-import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
+import {createSeatedController,createPoseCache} from './avatar-seat.js?v=160';
 import {resizeCastana} from './castana-proportions.js?v=150';
 import {repairAnnalisaArms} from './annalisa-arm-rig.js?v=147';
 import {createMirkoCurls} from './mirko-curly.js?v=139';
@@ -23,7 +23,7 @@ function load(id){
   // Preserve gameplay if the new asset ever fails to download; the previous Eli is retained.
   const exactOriginal=id==='annalisa'||id==='federica',exactRoby=id==='roby';
   const loadOriginal=async()=>{
-   const root=exactRoby?'./assets/npcs/roby-v159/':id==='federica'?'./assets/crew/federica-v151/':exactOriginal?'./assets/crew/annalisa-v145/':`./assets/npcs/${models[id]}-v148/`;
+   const root=exactRoby?'./assets/npcs/roby-v160/':id==='federica'?'./assets/crew/federica-v151/':exactOriginal?'./assets/crew/annalisa-v145/':`./assets/npcs/${models[id]}-v148/`;
    const urls=Array.from({length:exactRoby?13:id==='federica'?14:exactOriginal?13:id==='cleaner1'?12:11},(_,i)=>new URL(root+'part-'+String(i).padStart(2,'0'),import.meta.url));
    const parts=await Promise.all(urls.map(async path=>{const r=await fetch(path);if(!r.ok)throw Error('Original avatar model download');return r.arrayBuffer();}));
    const source=new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
