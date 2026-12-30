@@ -7,8 +7,8 @@ import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 const cleanerBases={cleaner1:'elisabetta',cleaner2:'lou'};
 const newCast=new Set(['marta','mike','fra','mirko','andre']);const males=new Set(['mike','fra','mirko','andre']);
 
-const models={marta:'lou',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'eli',cleaner2:'lou',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
-const heights={marta:1.06,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.04,cleaner2:.98,sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
+const models={marta:'eli',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'eli',cleaner2:'lou',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
+const heights={marta:1.02,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.04,cleaner2:.98,sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
 const cache=new Map();
 function load(id){
  if(!cache.has(id)){
@@ -28,7 +28,7 @@ export async function attachCrew(T,actor){
  const id=actor.userData.role;if(!models[id]||actor.userData.aliceModel||actor.userData.crewLoading)return;
  actor.userData.crewLoading=true;
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
- let gltf,skinPatch,martaTexture,martaHair;try{[gltf,skinPatch,martaTexture,martaHair]=await Promise.all([load(id==='marta'||id==='cleaner2'?'lou':id),males.has(id)?null:loadArmSkinPatch(id==='marta'?'lou':cleanerBases[id]||id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-detailed-v135.jpg',import.meta.url).href):null,id==='marta'?fetch(new URL('./assets/npcs/cast-hair-v131.bin',import.meta.url)).then(r=>r.ok?r.arrayBuffer():null).then(b=>b?new Uint8Array(b):null):null])}finally{actor.userData.crewLoading=false}
+ let gltf,skinPatch,martaTexture;try{[gltf,skinPatch,martaTexture]=await Promise.all([load(id==='cleaner2'?'lou':id),males.has(id)?null:loadArmSkinPatch(id==='marta'?'elisabetta':cleanerBases[id]||id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-v136.jpg',import.meta.url).href):null])}finally{actor.userData.crewLoading=false}
  if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(heights[id]);if(!males.has(id))applyArmSkinPatch(T,model,skinPatch);
  const meshes=[];
@@ -71,16 +71,19 @@ export async function attachCrew(T,actor){
  // The five NPCs have fully modeled surfaces and native UVs. No face
  // projection, cut-off head, separate sleeves, or photo-stretched cheek.
  if(id==='marta'){
-  const source=body.geometry,g=source.clone(),p=g.attributes.position,ss=T.MathUtils.smoothstep;
+  // One continuous authored skinned mesh: no detached head or face projection.
+  // Change the real facial proportions, straighten the tilt and retain the original UVs.
+  const g=body.geometry.clone(),p=g.attributes.position,n=g.attributes.normal,ss=T.MathUtils.smoothstep;
   for(let i=0;i<p.count;i++){
    let x=p.getX(i),y=p.getY(i),z=p.getZ(i);
-   const face=ss(y,1.49,1.57)*(1-ss(y,1.73,1.83))*ss(z,.045,.13);
-   x*=1+.09*face;z+=.009*face;
-   const locks=(martaHair?.[i]??0)*ss(y,1.38,1.48)*(1-ss(y,1.62,1.77))*Math.max(ss(Math.abs(x),.09,.16),1-ss(z,-.12,-.045));
-   x*=1+.09*locks;y-=.06*locks;p.setXYZ(i,x,y,z);
+   const ang=-.255*ss(y,1.44,1.64),c=Math.cos(ang),s=Math.sin(ang),dx=x+.010,dy=y-1.60;
+   x=c*dx-s*dy-.010;y=s*dx+c*dy+1.60;
+   const front=ss(z,.045,.13),cheek=ss(y,1.60,1.68)*(1-ss(y,1.725,1.78))*front,jaw=ss(y,1.53,1.60)*(1-ss(y,1.65,1.71))*front;
+   x*=1+.105*cheek-.12*jaw;z+=.006*cheek;
+   p.setXYZ(i,x,y,z);
+   if(n){const nx=n.getX(i),ny=n.getY(i);n.setXYZ(i,c*nx-s*ny,s*nx+c*ny,n.getZ(i));}
   }
-  p.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;
-  // Preserve the supplied smooth normals at all seams and all native UVs.
+  p.needsUpdate=true;if(n)n.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;
   g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();
   martaTexture.flipY=false;martaTexture.colorSpace=T.SRGBColorSpace;martaTexture.anisotropy=4;
   body.material.map=martaTexture;body.material.color.setHex(0xffffff);body.material.roughness=.86;body.material.metalness=0;body.material.needsUpdate=true;
@@ -100,8 +103,8 @@ export async function attachCrew(T,actor){
  const samples=feet.map(indices=>indices.filter((_,i)=>i%Math.max(1,Math.ceil(indices.length/80))===0));
  if(samples.some(a=>!a.length))throw Error('Missing foot geometry: '+id);
  actor.add(model);mixer.update(0);actor.updateMatrixWorld(true);
- const gait=createNaturalGait(T,actor,model,body,newCast.has(id)?'lou':cleanerBases[id]||actor.userData.role||'alice');
- const sitting=createSeatedController(T,actor,model,body,newCast.has(id)?'lou':cleanerBases[id]||actor.userData.role||'alice');
+ const gait=createNaturalGait(T,actor,model,body,id==='marta'?'elisabetta':newCast.has(id)?'lou':cleanerBases[id]||actor.userData.role||'alice');
+ const sitting=createSeatedController(T,actor,model,body,id==='marta'?'elisabetta':newCast.has(id)?'lou':cleanerBases[id]||actor.userData.role||'alice');
  const basePose=createPoseCache(body);
  const stageBone=body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='head');const stageBase=new T.Quaternion();if(stageBone)stageBase.copy(stageBone.quaternion);const stageQ=new T.Quaternion(),stageP=new T.Quaternion(),stageA=new T.Quaternion(),stageDelta=new T.Quaternion(),stageAxis=new T.Vector3();
  function stageHead(yaw=0,pitch=0,roll=0){if(!stageBone)return;stageBone.quaternion.copy(stageBase);stageBone.updateWorldMatrix(true,false);stageBone.parent.getWorldQuaternion(stageP);stageBone.getWorldQuaternion(stageQ);actor.getWorldQuaternion(stageA);for(const [axis,a] of [[[0,1,0],yaw],[[1,0,0],pitch],[[0,0,1],roll]]){stageAxis.set(...axis).applyQuaternion(stageA);stageQ.premultiply(stageDelta.setFromAxisAngle(stageAxis,a));}stageBone.quaternion.copy(stageP.invert().multiply(stageQ)).normalize();stageBone.updateWorldMatrix(false,true);}
@@ -153,7 +156,7 @@ export async function attachCrew(T,actor){
  for(const l of actor.userData.limbs??[])if(l.contact)l.contact.visible=false;
  actor.userData.detachedFallback=originals;
  body.geometry.computeBoundingBox();const height=(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
- const castHeadId=body.skeleton.bones.indexOf(stageBone),faceAnchor=new T.Vector3(0,1.71,.13);if(castHeadId>=0)faceAnchor.applyMatrix4(body.bindMatrix).applyMatrix4(body.skeleton.boneInverses[castHeadId]);
+ const castHeadId=body.skeleton.bones.indexOf(stageBone),faceAnchor=new T.Vector3(0,id==='marta'?1.72:1.71,.13);if(castHeadId>=0)faceAnchor.applyMatrix4(body.bindMatrix).applyMatrix4(body.skeleton.boneInverses[castHeadId]);
  actor.userData.aliceModel={update,stageHead,view:()=>{},height,meshes,contacts,...(newCast.has(id)&&stageBone?{faceWorld:()=>stageBone.localToWorld(faceAnchor.clone())}:{}),hand:gait.hand,arms:gait.arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
   const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if((cleanerBases[id]||id==='marta')&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
