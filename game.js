@@ -14,7 +14,7 @@ import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {dialogueDock} from './speech-layout.js?v=139';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
-import {dialogueShot,robyDialogueShot} from './dialogue-camera.js?v=160';
+import {dialogueShot,robyDialogueShot} from './dialogue-camera.js?v=161';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=159';
 import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=159';
 import {sampleCleaner,CLEANER_CYCLE} from './cleaners.js?v=157';
@@ -2756,7 +2756,9 @@ function portraitCamera(dt){
    if(p.dirty||!p.position||now-p.lastCheck>450){
     if(!p.dialogueObstacles)p.dialogueObstacles=cameraOccluders(T,roomGroup);
     const heading=partner.rotation.y+(partner.userData.ambient?.seated?(partner.userData.robyLook||0):0);
-    const opts={face:actorFaceWorld(T,partner),heading,playerFace:actorFaceWorld(T,a),aspect:c.aspect,fov:c.fov,room:b,obstacles:p.dialogueObstacles,distance:p.distance,previous:p.dialogueShot};
+    const bubble=$('speechBubble'),rect=!bubble.hidden?bubble.getBoundingClientRect():null;
+    const narrow=c.aspect<.88,topNdc=Math.min(narrow?.34:.58,rect?.height?1-2*rect.bottom/innerHeight-.045:narrow?.31:.58);
+    const opts={face:actorFaceWorld(T,partner),heading,robyOrigin:partner.position,playerFace:actorFaceWorld(T,a),playerOrigin:a.position,playerHeading:a.rotation.y,aspect:c.aspect,fov:c.fov,room:b,obstacles:p.dialogueObstacles,distance:p.distance,previous:p.dialogueShot,topNdc};
     let shot=robyDialogueShot(T,opts);
     if(!shot||!shot.visible)shot=robyDialogueShot(T,{...opts,obstacles:[]})||shot;
     if(shot){p.dialogueShot=shot;p.position=shot.position;p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;p.dirty=false;p.lastCheck=now;}

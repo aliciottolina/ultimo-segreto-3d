@@ -72,45 +72,83 @@ export function dialogueShot(T,{faces,headings,aspect,fov=48,room,obstacles=[],p
  return best;
 }
 
-// Roby is a seated colleague or barista. The shot must show HIS face,
-// even when the ordinary side-by-side dialogue composition prefers his back.
-// The front angle is defined by the direction of his head, not the player.
-export function robyDialogueShot(T,{face,heading,playerFace,aspect,fov=48,room,obstacles=[],distance=4.8,previous=null}){
- const clamp=(n,min,max)=>Math.max(min,Math.min(max,n)),vert=Math.tan(fov*Math.PI/360);
- const center=face.clone();center.y-=.20;
- const offsets=[0,.12,-.12,.25,-.25,.40,-.40,.56,-.56,.75,-.75,.95,-.95,1.08,-1.08];
+// Frontal two-shot for Roby: both characters, including the standing Diva,
+// must fit the actual viewport. A front three-quarter angle is preferred over
+// a straight-on close-up which would leave the other person offscreen.
+export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,playerOrigin=null,robyOrigin=null,aspect,fov=48,room,obstacles=[],distance=4.8,previous=null,topNdc=null}){
+ const clamp=(n,min,max)=>Math.max(min,Math.min(max,n)),vert=Math.tan(fov*Math.PI/360),ratio=Math.max(.30,aspect);
+ const people=[
+  {face:playerFace,origin:playerOrigin||playerFace,width:.44,bottom:.07,heading:playerHeading},
+  {face,origin:robyOrigin||face,width:.45,bottom:.07,heading}
+ ];
+ const center=playerFace.clone().add(face).multiplyScalar(.5);
+ const highest=Math.max(playerFace.y,face.y)+.24;
+ // Leave space for the on-screen line of dialogue ABOVE the heads.
+ // Aim intentionally above the body midpoint, not at either speaker alone.
+ center.y=(highest+.07)/2+.24;
+ const safeTop=clamp(topNdc??(ratio<.88?.31:.58),.14,.65);
+ const safeBottom=ratio<.88?.86:.88,safeSide=ratio<.88?.79:.86;
+ const line=Math.atan2(face.x-playerFace.x,face.z-playerFace.z);
+ const sep=Math.hypot(face.x-playerFace.x,face.z-playerFace.z);
+ const candidates=[];
+ for(const sign of [-1,1])for(const offset of [0,.16,-.16,.33,-.33,.52,-.52,.76,-.76,1.0,-1.0])candidates.push(line+sign*Math.PI/2+offset);
+ for(const offset of [0,.25,-.25,.48,-.48,.72,-.72,.97,-.97,1.22,-1.22,1.47,-1.47])candidates.push(heading+offset);
+ if(previous)candidates.unshift(previous.yaw);
+ const unique=[...new Map(candidates.map(y=>[Math.round(Math.atan2(Math.sin(y),Math.cos(y))*100),y])).values()];
+ const forward=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),worldUp=new T.Vector3(0,1,0),delta=new T.Vector3();
  let best=null;
- for(const offset of offsets)for(const pitch of [.12,.22,.33,.06]){
-  const yaw=heading+offset,u=new T.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
-  let limit=Math.min(4.5,Math.max(1.7,distance));
-  if(u.x>.0001)limit=Math.min(limit,(room.x-.18-center.x)/u.x);else if(u.x<-.0001)limit=Math.min(limit,(-room.x+.18-center.x)/u.x);
-  if(u.z>.0001)limit=Math.min(limit,(room.z-.18-center.z)/u.z);else if(u.z<-.0001)limit=Math.min(limit,(-room.z+.18-center.z)/u.z);
+ const visibility=(p,pos)=>{const ray=pos.clone().sub(p),len=ray.length();return len>.45&&!Number.isFinite(closestCameraObstacle(T,obstacles,p,ray.normalize(),len-.12,.10));};
+ for(const yaw of unique)for(const pitch of [.08,.17,.27,.39]){
+  const u=new T.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
+  let limit=clamp(Math.max(distance,sep*1.65+1.50),3.0,6.6);
+  if(u.x>.0001)limit=Math.min(limit,(room.x-.20-center.x)/u.x);else if(u.x<-.0001)limit=Math.min(limit,(-room.x+.20-center.x)/u.x);
+  if(u.z>.0001)limit=Math.min(limit,(room.z-.20-center.z)/u.z);else if(u.z<-.0001)limit=Math.min(limit,(-room.z+.20-center.z)/u.z);
   if(u.y>.0001)limit=Math.min(limit,(room.h-.38-center.y)/u.y);
-  if(limit<.62)continue;
-  // Offer a tighter camera in the space between Roby and the player when
-  // a body or the table would otherwise cover his face.
-  for(const d of [...new Set([Math.min(limit,3.10),Math.min(limit,2.25),Math.min(limit,1.65),Math.min(limit,1.15),Math.min(limit,.83)])]){
-   if(d<.62)continue;
+  if(limit<1.10)continue;
+  for(const d of [...new Set([limit,Math.min(limit,3.8),Math.min(limit,2.7),Math.min(limit,1.7)])]){
+   if(d<1.1)continue;
    const pos=center.clone().addScaledVector(u,d);
    if(obstacles.some(o=>o.containsPoint(pos)))continue;
-   const sight=pos.clone().sub(face),len=sight.length();
-   if(len<.57)continue;
-   const visible=!Number.isFinite(closestCameraObstacle(T,obstacles,face,sight.clone().normalize(),len-.10,.08));
-   // Detect a player between the lens and Roby at chest/head height.
-   const dx=pos.x-face.x,dz=pos.z-face.z,len2=dx*dx+dz*dz;
-   const t=((playerFace.x-face.x)*dx+(playerFace.z-face.z)*dz)/Math.max(.0001,len2);
-   const cross=Math.hypot(playerFace.x-face.x-dx*t,playerFace.z-face.z-dz*t);
-   const rayHeight=face.y+(pos.y-face.y)*t;
-   // At very close distances the camera can be inside the player.
-   const playerCover=t>.08&&t<1.10&&cross<.29&&rayHeight<playerFace.y+.20&&rayHeight>playerFace.y-1.10;
-   // Maintain a readable medium close-up on a narrow phone as well as a PC.
-   const halfHeight=Math.max(.68,.42/Math.max(.30,aspect));
-   const depth=center.distanceTo(pos);
-   const zoom=clamp(depth*vert/halfHeight,.28,2.05);
-   const actualYaw=Math.atan2(pos.x-face.x,pos.z-face.z),front=Math.cos(actualYaw-heading);
-   if(front<.42)continue; // never return a rear-facing or full-profile shot
-   const score=(visible?100:-100)+(playerCover?-140:0)+front*66+Math.min(d,3.1)*2.1-.6*Math.abs(pitch-.15)+(previous?.yaw!==undefined?Math.cos(yaw-previous.yaw)*.35:0);
-   if(!best||score>best.score)best={position:pos,look:center.clone(),zoom,yaw,pitch,score,visible,front,playerCover};
+   forward.copy(center).sub(pos).normalize();right.crossVectors(forward,worldUp).normalize();up.crossVectors(right,forward).normalize();
+   let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity,invalid=false;
+   const heads=[],visible=[],envelopes=[];
+   for(const p of people){
+    delta.copy(p.face).sub(pos);let depth=delta.dot(forward);
+    if(depth<.60){invalid=true;break;}
+    heads.push({x:delta.dot(right)/(depth*vert*ratio),y:delta.dot(up)/(depth*vert),depth,r:.15/(depth*vert*ratio)});
+    const envelope={minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity};
+    // Conservative whole-body framing. The shoulder/hand volume has its
+    // own width; the head has a tighter bound but extra overhead clearance.
+    for(const [y,w,base] of [[p.face.y+.23,.22,p.face],[p.face.y-.08,.24,p.face],[p.face.y-.33,p.width,p.origin],[p.face.y-.65,p.width+.06,p.origin],[Math.max(.11,p.face.y-1.03),p.width,p.origin],[p.bottom,.29,p.origin]]){
+     for(const side of [-1,1]){
+      delta.set(base.x,y,base.z).addScaledVector(right,side*w).sub(pos);
+      depth=delta.dot(forward)-.14;if(depth<.35){invalid=true;break;}
+      const x=delta.dot(right)/(depth*vert*ratio),yNdc=delta.dot(up)/(depth*vert);
+      minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,yNdc);maxY=Math.max(maxY,yNdc);
+      envelope.minX=Math.min(envelope.minX,x);envelope.maxX=Math.max(envelope.maxX,x);envelope.minY=Math.min(envelope.minY,yNdc);envelope.maxY=Math.max(envelope.maxY,yNdc);
+     }
+    }
+    if(invalid)break;
+    envelopes.push(envelope);visible.push(visibility(p.face,pos));
+   }
+   if(invalid||heads.length!==2)continue;
+   const zoom=Math.min(1.40,safeSide/Math.max(.001,-minX),safeSide/Math.max(.001,maxX),safeTop/Math.max(.001,maxY),safeBottom/Math.max(.001,-minY));
+   if(!Number.isFinite(zoom)||zoom<.12)continue;
+   const gap=Math.abs(heads[0].x-heads[1].x)*zoom;
+   const radii=(heads[0].r+heads[1].r)*zoom;
+   // Reject an over-the-shoulder composition: two heads must stay apart
+   // even if the nearer character is standing and the other is seated.
+   if(gap<Math.max(.21,radii+.075))continue;
+   const front=Math.cos(Math.atan2(pos.x-face.x,pos.z-face.z)-heading);
+   const otherFront=Math.cos(Math.atan2(pos.x-playerFace.x,pos.z-playerFace.z)-playerHeading);
+   // Back or near-back shots of Roby are never selected. A front quarter
+   // angle is the right compromise when the two speakers face one another.
+   if(front<.12)continue;
+   const both=visible.every(Boolean),preferred=heads[0].x<heads[1].x;
+   const headSize=Math.min(...heads.map(h=>h.r*zoom*ratio));
+   const score=(both?125:visible.filter(Boolean).length*20)+front*35+otherFront*8+Math.min(1.1,gap)*21+Math.min(.13,headSize)*180+Math.min(d,4.7)*1.7+(preferred?3:0)+(previous?Math.cos(yaw-previous.yaw)*1.8:0)-Math.max(0,.39-gap)*36;
+   const scaleBox=b=>Object.fromEntries(Object.entries(b).map(([k,v])=>[k,v*zoom]));
+   if(!best||score>best.score)best={position:pos,look:center.clone(),zoom,yaw,pitch,score,visible:both,front,headNdc:heads.map(h=>({x:h.x*zoom,y:h.y*zoom,r:h.r*zoom})),envelopes:envelopes.map(scaleBox),gap,safeTop,safeBottom,safeSide};
   }
  }
  return best;
