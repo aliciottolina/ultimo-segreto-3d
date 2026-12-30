@@ -14,13 +14,69 @@ export function martaStage(seconds){const t=wrap(seconds,MARTA_CYCLE),cycle=Math
  if(t<28.1)return {x:12.60,z:8.74,yaw:-Math.PI/2,kind:'stand',seated:false};
  return route([...path].reverse(),(t-28.1)/5.9);
 }
-export const MEETING_CYCLE=24;
-export const MEETING_CUES=[{at:2,end:6,speaker:'fra',line:'Guardate qui, vi faccio vedere una cosa.'},{at:8,end:12,speaker:'mirko',line:'Aspetta, torna alla slide di prima.'},{at:13,end:17,speaker:'andre',line:'Sì, adesso è più chiaro!'},{at:18,end:22,speaker:'fra',line:'Esatto, è proprio questo il punto.'}];
-export function meetingStage(seconds){const t=wrap(seconds,MEETING_CYCLE),round=Math.floor(seconds/MEETING_CYCLE);const cue=MEETING_CUES.find(c=>t>=c.at&&t<c.end);const turn=t<2?0:t<6?1:t<9?2:t<13?3:t<18?4:t<22?5:6;
- // Fra strolls along the cleared front aisle without crossing the table.
- const pts=[[0,13.50,2.38],[3,13.50,2.38],[6,15.85,2.38],[9,15.85,2.38],[12,16.75,2.38],[15,16.75,2.38],[19,14.4,2.38],[22,13.5,2.38],[24,13.5,2.38]];
+// A rotating presentation of eight absurdly "brilliant" initiatives.
+// Each round is a complete little exchange, not a random unrelated phrase.
+export const MEETING_CYCLE=32;
+export const MEETING_ROUNDS=[
+ [
+ ['fra','Vedete, se apportiamo questa piccola modifica, le Dive dovranno fare il doppio del lavoro.'],
+ ['mirko','Mi sembra perfetto! Così gli complichiamo la vita senza cambiare il risultato.'],
+ ['andre','Ottimo. E nella presentazione scriviamo: semplificazione del processo.'],
+ ['fra','Geniale! Un passaggio in più per loro, una bella slide in più per noi.']
+ ],
+ [
+ ['fra','Il sistema oggi richiede tre clic. Io propongo di portarlo a undici.'],
+ ['andre','Undici? Possiamo arrivare a dodici con una conferma della conferma.'],
+ ['mirko','Bellissimo. Le Dive saranno occupatissime!'],
+ ['fra','Esatto. Lo chiameremo flusso di lavoro intelligente.']
+ ],
+ [
+ ['fra','Vorrei rendere obbligatorio un nuovo modulo per ogni contratto.'],
+ ['mirko','Anche quando il modulo contiene gli stessi dati del contratto?'],
+ ['andre','Soprattutto in quel caso! È il nostro nuovo controllo qualità.'],
+ ['fra','Perfetto. Aggiungiamo pure il riepilogo del riepilogo.']
+ ],
+ [
+ ['fra','Cosa ne pensate di spostare ogni settimana tutti i pulsanti del gestionale?'],
+ ['andre','Splendido. Appena le Dive imparano dove sono, li cambiamo di nuovo.'],
+ ['mirko','Così alleniamo anche la loro capacità di adattamento!'],
+ ['fra','Bravissimi. La prossima slide si chiamerà innovazione continua.']
+ ],
+ [
+ ['fra','Ho pensato a un nuovo sistema: per ogni operazione, due approvazioni.'],
+ ['mirko','E se la seconda approvazione richiedesse una prima approvazione?'],
+ ['andre','Fantastico! Il lavoro diventa praticamente infinito.'],
+ ['fra','Adoro questa idea. La presentiamo come maggiore rapidità.']
+ ],
+ [
+ ['fra','Guardate il grafico. Più passaggi inseriamo, più aumenta la complessità.'],
+ ['andre','Quindi, se aggiungiamo un altro passaggio, miglioriamo il grafico!'],
+ ['mirko','Esattamente. Le Dive impazziranno, ma il grafico sarà bellissimo.'],
+ ['fra','Questo sì che è un risultato misurabile. Approvatissimo.']
+ ],
+ [
+ ['fra','Propongo di introdurre un aggiornamento proprio quando le Dive finiscono il turno.'],
+ ['mirko','E far leggere loro un manuale di quaranta pagine il giorno dopo.'],
+ ['andre','Con il nuovo aggiornamento già diverso dal manuale!'],
+ ['fra','Magnifico. Finalmente una procedura davvero dinamica.']
+ ],
+ [
+ ['fra','Il nostro obiettivo è rendere difficile anche quello che funziona perfettamente.'],
+ ['andre','Mi sembra una strategia rivoluzionaria.'],
+ ['mirko','Mettiamoci la parola ottimizzazione, così nessuno farà domande.'],
+ ['fra','Ottimizzazione, innovazione, complessità. Direi che il progetto è un successo!']
+ ]
+];
+const slots=[[.8,7.5],[8.2,15.1],[15.8,22.3],[23,30.2]];
+export const MEETING_CUES=MEETING_ROUNDS[0].map(([speaker,line],i)=>({at:slots[i][0],end:slots[i][1],speaker,line}));
+export function meetingStage(seconds){
+ const t=wrap(seconds,MEETING_CYCLE),round=Math.floor(seconds/MEETING_CYCLE),lines=MEETING_ROUNDS[round%MEETING_ROUNDS.length];
+ const i=slots.findIndex(([at,end])=>t>=at&&t<end),cue=i<0?null:{at:slots[i][0],end:slots[i][1],speaker:lines[i][0],line:lines[i][1],key:round+':'+i};
+ // Francesco moves between his presentation turns; the seated colleagues
+ // turn to follow him and reply from either side of the table.
+ const pts=[[0,13.50,2.38],[7.5,13.50,2.38],[10.8,15.80,2.38],[20.7,15.80,2.38],[22.5,16.4,2.38],[30.2,16.4,2.38],[32,13.5,2.38]];
  let j=0;while(j<pts.length-2&&t>pts[j+1][0])j++;const a=pts[j],b=pts[j+1],u=clamp((t-a[0])/(b[0]-a[0])),f=u*u*(3-2*u),x=mix(a[1],b[1],f),z=mix(a[2],b[2],f),walking=Math.abs(b[1]-a[1])>.1&&u>.05&&u<.95;
- const pointing=!walking&&((t>=6&&t<7.7)||(t>=14&&t<15));
- return {t,screen:t>=2&&t<21?1+(Math.floor((t-2)/6)%3):0,cue:cue?{...cue,key:round+':'+cue.speaker+':'+cue.at}:null,fra:{x,z,yaw:walking?Math.sign(b[1]-a[1])*Math.PI/2:pointing?Math.atan2(15-x,.3-z):Math.atan2(15-x,5.1-z),moving:walking,pointing},turn};
+ const pointing=!walking&&cue?.speaker==='fra'&&((t>2&&t<4.2)||(t>24&&t<26));
+ return {t,screen:t>=.5&&t<31?1+(Math.floor((t-.5)/10.5)%3):0,cue,fra:{x,z,yaw:walking?Math.sign(b[1]-a[1])*Math.PI/2:pointing?Math.atan2(15-x,.3-z):Math.atan2(15-x,5.1-z),moving:walking,pointing},turn:i+1};
 }
 export const STAGED_NPCS={marta:{x:9.18,z:6.53,yaw:Math.PI},mike:{x:14.40,z:10.85,yaw:Math.PI/2},fra:{x:13.50,z:2.38,yaw:0},mirko:{x:12.85,z:4.95,yaw:Math.PI/2,seated:true},andre:{x:17.15,z:4.95,yaw:-Math.PI/2,seated:true}};
