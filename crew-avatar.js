@@ -3,19 +3,17 @@ import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
-import {createCastHead,disposeCastHead} from './npc-portrait.js?v=134';
-import {castBodyStyle,createCastTorso} from './npc-clothes.js?v=134';
 // Only the approved six models are attached here; Alice keeps her existing Rodin rig.
 const cleanerBases={cleaner1:'elisabetta',cleaner2:'lou'};
 const newCast=new Set(['marta','mike','fra','mirko','andre']);const males=new Set(['mike','fra','mirko','andre']);
-let trimTask;const getTrim=()=>trimTask??=fetch(new URL('./assets/npcs/cast-trim-v132.bin',import.meta.url)).then(r=>{if(!r.ok)throw Error('Missing cast trim');return r.arrayBuffer()}).then(b=>new Uint8Array(b));
+
 const models={marta:'lou',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'eli',cleaner2:'lou',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
-const heights={marta:1.19,mike:1.24,fra:1.30,mirko:1.25,andre:1.23,cleaner1:1.04,cleaner2:.98,sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
+const heights={marta:1.06,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.04,cleaner2:.98,sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
 const cache=new Map();
 function load(id){
  if(!cache.has(id)){
   const legacy=new URL(`./assets/crew/${models[id]}-rigged.glb?v=90`,import.meta.url);
-  const url=id==='elisabetta'?new URL('./assets/crew/eli-face-v93.glb',import.meta.url):legacy;
+  const url=males.has(id)?new URL('./assets/npcs/'+id+'-rig-v135.glb',import.meta.url):id==='elisabetta'?new URL('./assets/crew/eli-face-v93.glb',import.meta.url):legacy;
   const loader=new GLTFLoader();
   // Preserve gameplay if the new asset ever fails to download; the previous Eli is retained.
   const loading=loader.loadAsync(url.href).catch(error=>{
@@ -30,9 +28,9 @@ export async function attachCrew(T,actor){
  const id=actor.userData.role;if(!models[id]||actor.userData.aliceModel||actor.userData.crewLoading)return;
  actor.userData.crewLoading=true;
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
- let gltf,skinPatch;try{[gltf,skinPatch]=await Promise.all([load(newCast.has(id)||id==='cleaner2'?'lou':id),loadArmSkinPatch(newCast.has(id)?'lou':cleanerBases[id]||id)])}finally{actor.userData.crewLoading=false}
+ let gltf,skinPatch,martaTexture,martaHair;try{[gltf,skinPatch,martaTexture,martaHair]=await Promise.all([load(id==='marta'||id==='cleaner2'?'lou':id),males.has(id)?null:loadArmSkinPatch(id==='marta'?'lou':cleanerBases[id]||id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-detailed-v135.jpg',import.meta.url).href):null,id==='marta'?fetch(new URL('./assets/npcs/cast-hair-v131.bin',import.meta.url)).then(r=>r.ok?r.arrayBuffer():null).then(b=>b?new Uint8Array(b):null):null])}finally{actor.userData.crewLoading=false}
  if(!actor.parent||actor.userData.aliceModel)return;
- const model=clone(gltf.scene);model.scale.setScalar(heights[id]);applyArmSkinPatch(T,model,skinPatch);
+ const model=clone(gltf.scene);model.scale.setScalar(heights[id]);if(!males.has(id))applyArmSkinPatch(T,model,skinPatch);
  const meshes=[];
  const rebuiltEli=id==='elisabetta'&&gltf.parser?.json?.asset?.generator?.includes('continuous facial retopology');
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=!o.isSkinnedMesh;
@@ -70,53 +68,23 @@ export async function attachCrew(T,actor){
   p.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
   // The actual imported skeleton and hands keep the trolley motions articulated.
  }
- let replacementHead=null,replacementTorso=null;
- if(newCast.has(id)){
-  const trim=await getTrim();
-  if(!actor.parent||actor.userData.aliceModel)return;
-  body.material.dispose();body.material=new T.MeshStandardMaterial({vertexColors:true,roughness:.90,side:T.DoubleSide});
-  const g=body.geometry.clone(),p=g.attributes.position,skin=g.attributes.skinIndex,weights=g.attributes.skinWeight,ss=T.MathUtils.smoothstep;
-  const headId=body.skeleton.bones.findIndex(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='head');
-  if(headId<0||trim.length!==p.count)throw Error('Invalid original cast rig');
-  const armIDs=new Set(body.skeleton.bones.map((b,i)=>/^(upperarm|forearm|hand|clavicle|shoulder)[lr]$/.test(b.name.toLowerCase().replace(/[^a-z]/g,''))?i:-1).filter(i=>i>=0));
-  const palette=castBodyStyle(T,id),colors=new Float32Array(p.count*3),armInfluence=new Float32Array(p.count),authoredY=new Float32Array(p.count);
+ // The five NPCs have fully modeled surfaces and native UVs. No face
+ // projection, cut-off head, separate sleeves, or photo-stretched cheek.
+ if(id==='marta'){
+  const source=body.geometry,g=source.clone(),p=g.attributes.position,ss=T.MathUtils.smoothstep;
   for(let i=0;i<p.count;i++){
-   let x=p.getX(i),y=p.getY(i),z=p.getZ(i),ax=Math.abs(x);
-   let arm=0;for(let k=0;k<4;k++)if(armIDs.has(skin.getComponent(i,k)))arm+=weights.getComponent(i,k);arm=T.MathUtils.clamp(arm,0,1);
-   // Preserve the animated sleeves and hands; replace the whole lanyard-bearing torso.
-   armInfluence[i]=arm;authoredY[i]=y;
-   let c=palette.pants.clone();if(arm>.44){c.copy(palette.shirt).lerp(palette.skin,1-ss(y,.965,1.008));}
-   else if(y<.15)c.copy(palette.shoe);
-   c.multiplyScalar(.95+.035*Math.sin(x*30+y*42)+.015*Math.sin(z*65));colors.set([c.r,c.g,c.b],i*3);
-   if(males.has(id)){
-    const trunk=1-arm,upper=ss(y,.94,1.10)*(1-ss(y,1.34,1.49))*trunk,hip=ss(y,.36,.78)*(1-ss(y,.99,1.14))*trunk;
-    if(z>0&&ax<.255&&y>1.00&&y<1.46){const panel=ss(y,1.00,1.15)*(1-ss(y,1.34,1.46))*(1-ss(ax,.18,.255))*trunk;z=T.MathUtils.lerp(z,.105-.021*Math.pow(Math.min(1,ax/.245),2),panel);}
-    const corp=id==='mike'?1:id==='fra'?-1:id==='mirko'?.16:.26;
-    x*=1+upper*(.22+corp*.37)+hip*(corp*.27-.11);z*=1+upper*(.05+corp*.43)+hip*corp*.28;
-    if(id==='mike'&&z>0&&ax<.25)z+=.075*ss(y,.77,.95)*(1-ss(y,1.18,1.34))*trunk;
-    if(id==='fra'&&y<1.08&&y>.20){const q=ss(y,.2,.62)*(1-ss(y,.89,1.08));x*=1-.14*q;z*=1-.13*q;}
-   }
-   p.setXYZ(i,x,y,z);
+   let x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+   const face=ss(y,1.49,1.57)*(1-ss(y,1.73,1.83))*ss(z,.045,.13);
+   x*=1+.09*face;z+=.009*face;
+   const locks=(martaHair?.[i]??0)*ss(y,1.38,1.48)*(1-ss(y,1.62,1.77))*Math.max(ss(Math.abs(x),.09,.16),1-ss(z,-.12,-.045));
+   x*=1+.09*locks;y-=.06*locks;p.setXYZ(i,x,y,z);
   }
-  // Old head and its long hair are not reshaped or shown. Remove their faces
-  // from the original mesh, retaining the existing skinned body and joints.
-  const source=g.index,indices=[],extra=[],legCopies=new Map();
-  function legVertex(i){const y=authoredY[i];if(y<=.735)return i;if(legCopies.has(i))return legCopies.get(i);const newIndex=p.count+extra.length;extra.push(i);legCopies.set(i,newIndex);return newIndex;}
-  for(let i=0;i<source.count;i+=3){const a=source.getX(i),b=source.getX(i+1),c=source.getX(i+2);const ay=authoredY[a],by=authoredY[b],cy=authoredY[c],lo=Math.min(ay,by,cy),hi=Math.max(ay,by,cy),mean=(ay+by+cy)/3,arm=(armInfluence[a]+armInfluence[b]+armInfluence[c])/3;
-   // Keep complete lower-body triangles, including those crossing the hem.
-   // Cutting on a per-vertex boolean previously left a jagged gap in the pants.
-   const leg=lo<.875&&arm<.5, sleeve=arm>.45&&mean<1.028&&hi<1.065&&trim[a]+trim[b]+trim[c]<2;
-   if(leg)indices.push(legVertex(a),legVertex(b),legVertex(c));else if(sleeve)indices.push(a,b,c);}
-  g.setAttribute('color',new T.BufferAttribute(colors,3));
-  // Duplicate only the upper trousers vertices before tucking them into the
-  // shirt. Sleeve triangles retain their original unmodified coordinates.
-  for(const [name,attr] of Object.entries(g.attributes)){const a=new attr.array.constructor((attr.count+extra.length)*attr.itemSize);a.set(attr.array);for(let n=0;n<extra.length;n++){const old=extra[n]*attr.itemSize,dst=(attr.count+n)*attr.itemSize;for(let k=0;k<attr.itemSize;k++)a[dst+k]=attr.array[old+k];if(name==='position'){const q=ss(a[dst+1],.735,.815);a[dst]*=1-.34*q;a[dst+2]=-.023+(a[dst+2]+.023)*(1-.43*q);a[dst+1]=Math.min(a[dst+1],.875);}}g.setAttribute(name,new T.BufferAttribute(a,attr.itemSize,attr.normalized));}
-  g.setIndex(indices);g.morphAttributes={};g.morphTargetsRelative=false;g.computeVertexNormals();g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
-  replacementTorso=createCastTorso(T,id,body);meshes.push(replacementTorso);
-  replacementHead=await createCastHead(T,id);if(!actor.parent||actor.userData.aliceModel){disposeCastHead(replacementHead);body.geometry.dispose();body.material.map?.dispose();body.material.dispose();replacementTorso.geometry.dispose();replacementTorso.material.map?.dispose();replacementTorso.material.dispose();return;}replacementHead.matrixAutoUpdate=false;
-  replacementHead.matrix.copy(body.skeleton.boneInverses[headId]).multiply(body.bindMatrix);
-  body.skeleton.bones[headId].add(replacementHead);
-  for(const mesh of replacementHead.userData.meshes){mesh.userData.aliceImported=true;meshes.push(mesh);}
+  p.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;
+  // Preserve the supplied smooth normals at all seams and all native UVs.
+  g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();
+  martaTexture.flipY=false;martaTexture.colorSpace=T.SRGBColorSpace;martaTexture.anisotropy=4;
+  body.material.map=martaTexture;body.material.color.setHex(0xffffff);body.material.roughness=.86;body.material.metalness=0;body.material.needsUpdate=true;
+  body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
  }
  if(cleanerBases[id]){
   const pos=body.geometry.attributes.position,h=body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y,hip=h*.465;
@@ -184,11 +152,11 @@ export async function attachCrew(T,actor){
  for(const o of originals){o.visible=false;o.removeFromParent();}
  for(const l of actor.userData.limbs??[])if(l.contact)l.contact.visible=false;
  actor.userData.detachedFallback=originals;
- body.geometry.computeBoundingBox();const height=(newCast.has(id)?1.90:(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y))*model.scale.y;
- actor.userData.aliceModel={update,stageHead,view:()=>{},height,meshes,contacts,...(replacementHead?{faceWorld:()=>replacementHead.localToWorld(new T.Vector3(0,1.66,.08))}:{}),hand:gait.hand,arms:gait.arms,dispose(){
+ body.geometry.computeBoundingBox();const height=(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
+ const castHeadId=body.skeleton.bones.indexOf(stageBone),faceAnchor=new T.Vector3(0,1.71,.13);if(castHeadId>=0)faceAnchor.applyMatrix4(body.bindMatrix).applyMatrix4(body.skeleton.boneInverses[castHeadId]);
+ actor.userData.aliceModel={update,stageHead,view:()=>{},height,meshes,contacts,...(newCast.has(id)&&stageBone?{faceWorld:()=>stageBone.localToWorld(faceAnchor.clone())}:{}),hand:gait.hand,arms:gait.arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
-  if(replacementHead)disposeCastHead(replacementHead);
-  const skeletons=new Set();for(const mesh of meshes){if(replacementHead?.userData.meshes.includes(mesh))continue;if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if((cleanerBases[id]||newCast.has(id))&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}if(mesh===replacementTorso){mesh.geometry.dispose();mesh.material.map?.dispose();}for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
+  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if((cleanerBases[id]||id==='marta')&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
   for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();
  }};
  actor.userData.crewRigged=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;
