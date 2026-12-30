@@ -5,10 +5,10 @@ import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
 import {createMirkoCurls} from './mirko-curly.js?v=139';
 // Only the approved six models are attached here; Alice keeps her existing Rodin rig.
-const cleanerBases={cleaner1:'elisabetta',cleaner2:'lou'};
+const cleanerBases={cleaner1:'lou',cleaner2:'lou'};
 const newCast=new Set(['marta','mike','fra','mirko','andre']);const males=new Set(['mike','fra','mirko','andre']);
 
-const models={marta:'eli',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'eli',cleaner2:'lou',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
+const models={marta:'eli',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'lou',cleaner2:'lou',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
 const heights={marta:1.02,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.04,cleaner2:.98,sofia:1.04,annalisa:.97,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
 const cache=new Map();
 function load(id){
@@ -29,7 +29,7 @@ export async function attachCrew(T,actor){
  const id=actor.userData.role;if(!models[id]||actor.userData.aliceModel||actor.userData.crewLoading)return;
  actor.userData.crewLoading=true;
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
- let gltf,skinPatch,martaTexture;try{[gltf,skinPatch,martaTexture]=await Promise.all([load(id==='cleaner2'?'lou':id),males.has(id)?null:loadArmSkinPatch(id==='marta'?'elisabetta':cleanerBases[id]||id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-v137.jpg',import.meta.url).href):null])}finally{actor.userData.crewLoading=false}
+ let gltf,skinPatch,martaTexture;try{[gltf,skinPatch,martaTexture]=await Promise.all([load(cleanerBases[id]||id),males.has(id)?null:loadArmSkinPatch(id==='marta'?'elisabetta':cleanerBases[id]||id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-v137.jpg',import.meta.url).href):null])}finally{actor.userData.crewLoading=false}
  if(!actor.parent||actor.userData.aliceModel)return;
  const model=clone(gltf.scene);model.scale.setScalar(heights[id]);if(!males.has(id))applyArmSkinPatch(T,model,skinPatch);
  const meshes=[];let martaTrousers=null;
@@ -40,7 +40,10 @@ export async function attachCrew(T,actor){
  const body=meshes.filter(o=>o.isSkinnedMesh).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];if(!body)throw Error('Missing crew skinned mesh: '+id);
  if(id==='mirko'){const curls=createMirkoCurls(T,body);if(curls)meshes.push(curls);}
  if(cleanerBases[id]){
-  const tex=await new T.TextureLoader().loadAsync(new URL('./assets/npcs/'+id+'-uniform-v129.jpg',import.meta.url).href);
+  const [tex,hair]=await Promise.all([
+   new T.TextureLoader().loadAsync(new URL(id==='cleaner1'?'./assets/npcs/cleaner1-v140.jpg':'./assets/npcs/'+id+'-uniform-v129.jpg',import.meta.url).href),
+   id==='cleaner1'?fetch(new URL('./assets/npcs/cast-hair-v131.bin',import.meta.url)).then(r=>{if(!r.ok)throw Error('Missing hair mask');return r.arrayBuffer()}).then(b=>new Uint8Array(b)):null
+  ]);
   if(!actor.parent||actor.userData.aliceModel)return;
   tex.flipY=false;tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
   body.material.map=tex;body.material.color.setHex(0xffffff);body.material.normalMap=null;body.material.roughnessMap=null;body.material.metalnessMap=null;body.material.metalness=0;body.material.roughness=.88;body.material.needsUpdate=true;
@@ -49,21 +52,26 @@ export async function attachCrew(T,actor){
   for(let i=0;i<p.count;i++){
    let x=p.getX(i),y=p.getY(i),z=p.getZ(i);const ax=Math.abs(x),ss=T.MathUtils.smoothstep;
    if(id==='cleaner1'){
-    // More rounded waist, belly, hips and thighs; taper gently at the shoulders
-    // and ankles so the existing skeleton still bends naturally.
-    const torso=ss(y,.66,.90)*(1-ss(y,1.22,1.45))*(1-ss(ax,.20,.31));
-    const hips=ss(y,.24,.63)*(1-ss(y,.91,1.12))*(1-ss(ax,.21,.33));
-    const belly=ss(y,.83,.98)*(1-ss(y,1.10,1.25));
-    let arm=0;for(let k=0;k<4;k++)if(armIDs.has(skinIndex.getComponent(i,k)))arm+=skinWeight.getComponent(i,k);arm=T.MathUtils.clamp(arm,0,1);const trunk=1-arm;
-    x*=1+trunk*(Math.max(.76*torso,.63*hips)+.12*Math.min(torso,hips));z*=1+trunk*(Math.max(.64*torso,.46*hips)+.10*Math.min(torso,hips));
-    x+=Math.sign(x)*.047*arm*ss(y,.69,.86)*(1-ss(y,1.27,1.43));
-    if(z>0&&ax<.23)z+=.055*belly*(1-ss(ax,.15,.23))*trunk;
-    // Rounder cheeks and jaw, thicker neck and a softly shortened face.
-    // All face vertices move continuously together, preserving eyes, nose, lips and UVs.
-    if(y>1.37){const round=ss(y,1.37,1.52)*(1-ss(y,1.72,1.88));const crown=ss(y,1.49,1.72);x*=1+.32*round+.12*crown;z*=1+.105*round+.045*crown;y=1.67+(y-1.67)*(1-.052*ss(y,1.39,1.56));}
-
-    // Flatten the former neck accessory into a soft raised uniform collar.
-    if(y>1.34&&y<1.53&&z>.065&&ax>.055&&ax<.19){const v=ss(y,1.34,1.40)*(1-ss(y,1.47,1.53))*ss(z,.065,.12)*(1-ss(ax,.15,.19));z*=1-.30*v;x*=1-.13*v;}
+    // Keep the native rig and UVs, sculpt a rounder face and a soft, full silhouette.
+    const ox=x,oy=y,oz=z,h=hair?.[i]??0;
+    let arm=0;for(let k=0;k<4;k++)if(armIDs.has(skinIndex.getComponent(i,k)))arm+=skinWeight.getComponent(i,k);
+    arm=T.MathUtils.clamp(arm,0,1);const trunk=(1-arm)*(1-h);
+    const torso=ss(y,.78,.93)*(1-ss(y,1.28,1.48)),hip=ss(y,.49,.74)*(1-ss(y,.96,1.15)),leg=ss(y,.18,.42)*(1-ss(y,.64,.91));
+    x*=1+trunk*(.53*Math.max(torso,hip*.54)+.08*Math.min(torso,hip)+.18*leg);
+    z*=1+trunk*(.61*Math.max(torso,hip*.60)+.08*Math.min(torso,hip)+.16*leg);
+    if(z>0)z+=.065*ss(y,.79,.98)*(1-ss(y,1.13,1.35))*(1-ss(ax,.18,.27))*trunk;
+    const center=oy<=.96?.335:oy<=1.15?T.MathUtils.lerp(.335,.263,(oy-.96)/.19):oy<=1.44?T.MathUtils.lerp(.263,.183,(oy-1.15)/.29):.183;
+    const armfull=arm*ss(oy,.97,1.09)*(1-ss(oy,1.42,1.49));
+    x+=Math.sign(ox)*((ax-center)*.27+.033)*armfull;z+=(oz+.01)*.18*armfull;
+    const ang=-.12*ss(oy,1.46,1.68),dx=x+.005,dy=y-1.61;
+    x=Math.cos(ang)*dx-Math.sin(ang)*dy-.005;y=Math.sin(ang)*dx+Math.cos(ang)*dy+1.61;
+    const head=ss(oy,1.49,1.64),cheeks=ss(oy,1.53,1.62)*(1-ss(oy,1.72,1.83)),jaw=ss(oy,1.46,1.55)*(1-ss(oy,1.64,1.74));
+    x*=1+.105*head+.21*cheeks+.24*jaw;z*=1+.07*cheeks+.09*jaw;
+    z+=.023*cheeks*ss(Math.abs(x),.025,.065)*ss(oz,.025,.11)*(1-ss(Math.abs(x),.14,.20));
+    y-=.020*jaw*(1-h);
+    const locks=h*ss(oy,1.39,1.47)*(1-ss(oy,1.53,1.78));x*=1+.055*locks;y-=.205*locks;z-=.016*locks;
+    const badge=ss(oy,1.10,1.16)*(1-ss(oy,1.27,1.36))*ss(oz,.11,.18)*(1-ss(ax,.045,.100));
+    z=z*(1-.46*badge)+.155*.46*badge;
    }else{const t=ss(y,.20,.75)*(1-ss(y,1.30,1.49))*(1-ss(ax,.17,.32));x*=1-.09*t;z*=1-.05*t;}
    p.setXYZ(i,x,y,z);
   }
