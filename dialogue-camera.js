@@ -75,7 +75,7 @@ export function dialogueShot(T,{faces,headings,aspect,fov=48,room,obstacles=[],p
 // Frontal two-shot for Roby: both characters, including the standing Diva,
 // must fit the actual viewport. A front three-quarter angle is preferred over
 // a straight-on close-up which would leave the other person offscreen.
-export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,playerOrigin=null,robyOrigin=null,aspect,fov=48,room,obstacles=[],distance=4.8,previous=null,topNdc=null}){
+export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,playerOrigin=null,robyOrigin=null,aspect,fov=48,room,obstacles=[],distance=4.8,previous=null,topNdc=null,bothFaces=false,turnLimits=[.62,.62],roomLimit=null}){
  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n)),vert=Math.tan(fov*Math.PI/360),ratio=Math.max(.30,aspect);
  const people=[
   {face:playerFace,origin:playerOrigin||playerFace,width:.44,bottom:.07,heading:playerHeading},
@@ -104,6 +104,7 @@ export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,play
   if(u.x>.0001)limit=Math.min(limit,(room.x-.20-center.x)/u.x);else if(u.x<-.0001)limit=Math.min(limit,(-room.x+.20-center.x)/u.x);
   if(u.z>.0001)limit=Math.min(limit,(room.z-.20-center.z)/u.z);else if(u.z<-.0001)limit=Math.min(limit,(-room.z+.20-center.z)/u.z);
   if(u.y>.0001)limit=Math.min(limit,(room.h-.38-center.y)/u.y);
+  if(roomLimit)limit=roomLimit(center,u,limit);
   if(limit<1.10)continue;
   for(const d of [...new Set([limit,Math.min(limit,3.8),Math.min(limit,2.7),Math.min(limit,1.7)])]){
    if(d<1.1)continue;
@@ -143,12 +144,15 @@ export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,play
    const otherFront=Math.cos(Math.atan2(pos.x-playerFace.x,pos.z-playerFace.z)-playerHeading);
    // Back or near-back shots of Roby are never selected. A front quarter
    // angle is the right compromise when the two speakers face one another.
-   if(front<.12)continue;
+   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+   const facing=people.map((p,i)=>{const a=Math.atan2(pos.x-p.face.x,pos.z-p.face.z);return Math.cos(Math.max(0,Math.abs(wrap(a-p.heading))-turnLimits[i]));});
+   if(!bothFaces&&front<.12)continue;
+   const minFace=Math.min(...facing);
    const both=visible.every(Boolean),preferred=heads[0].x<heads[1].x;
    const headSize=Math.min(...heads.map(h=>h.r*zoom*ratio));
-   const score=(both?125:visible.filter(Boolean).length*20)+front*35+otherFront*8+Math.min(1.1,gap)*21+Math.min(.13,headSize)*180+Math.min(d,4.7)*1.7+(preferred?3:0)+(previous?Math.cos(yaw-previous.yaw)*1.8:0)-Math.max(0,.39-gap)*36;
+   const score=(both?125:visible.filter(Boolean).length*20)+(bothFaces?minFace*115+(facing[0]+facing[1])*18-Math.max(0,.15-minFace)*180:front*35+otherFront*8)+Math.min(1.1,gap)*21+Math.min(.13,headSize)*180+Math.min(d,4.7)*1.7+(preferred?3:0)+(previous?Math.cos(yaw-previous.yaw)*1.8:0)-Math.max(0,.39-gap)*36;
    const scaleBox=b=>Object.fromEntries(Object.entries(b).map(([k,v])=>[k,v*zoom]));
-   if(!best||score>best.score)best={position:pos,look:center.clone(),zoom,yaw,pitch,score,visible:both,front,headNdc:heads.map(h=>({x:h.x*zoom,y:h.y*zoom,r:h.r*zoom})),envelopes:envelopes.map(scaleBox),gap,safeTop,safeBottom,safeSide};
+   if(!best||score>best.score)best={position:pos,look:center.clone(),zoom,yaw,pitch,score,visible:both,front,facing,headNdc:heads.map(h=>({x:h.x*zoom,y:h.y*zoom,r:h.r*zoom})),envelopes:envelopes.map(scaleBox),gap,safeTop,safeBottom,safeSide};
   }
  }
  return best;

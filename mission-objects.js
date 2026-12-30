@@ -1,4 +1,4 @@
-import {RELAX_LAYOUT} from './relax-layout.js';
+import {RELAX_LAYOUT} from './relax-layout.js?v=162';
 // Provisional collection targets for the first gameplay test.
 // Replace these records when the personal objects have been agreed, leaving
 // the gameplay, synchronization, interaction animations and delivery intact.

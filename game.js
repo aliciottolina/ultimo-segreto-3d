@@ -1,12 +1,11 @@
-import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=158';
-import {sofaSpots,ROBY_STAGE} from './relax-layout.js?v=159';
-import {createRelaxNight} from './relax-night.js?v=157';
+import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
+import {ROBY_STAGE} from './relax-layout.js?v=162';
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
-import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=159';
+import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
+import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=162';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=146';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=157';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=162';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=149';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
@@ -14,16 +13,16 @@ import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {dialogueDock} from './speech-layout.js?v=139';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
-import {dialogueShot,robyDialogueShot} from './dialogue-camera.js?v=161';
+import {dialogueShot,robyDialogueShot} from './dialogue-camera.js?v=162';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=159';
-import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=159';
+import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=162';
 import {sampleCleaner,CLEANER_CYCLE} from './cleaners.js?v=157';
 import {cleanerMotionTargets} from './cleaner-motion.js?v=148';
 import {makeCleanerProps} from './cleaner-props.js?v=128';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=152';
-import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOFIA_LINE,finaleEligible,finaleSnapshot,gossipCue,cleanerMeetingPose,relaxSlots,relaxPose} from './finale.js?v=157';
+import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOFIA_LINE,finaleEligible,finaleSnapshot,gossipCue,cleanerMeetingPose,relaxSlots,relaxPose} from './finale.js?v=162';
 import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=86';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
@@ -92,11 +91,10 @@ function lightRoom(id){
  softFill.intensity=bright?.48:.20;r.toneMappingExposure=bright?(mobileRender?1.16:1.13):(mobileRender?1.04:.98);
  s.environmentIntensity=bright?(mobileRender?.47:.43):(mobileRender?.38:.33);
  if(id==='room4'){
-  roomHemisphere.color.setHex(0xf6ded8);roomHemisphere.groundColor.setHex(0x9c8178);roomHemisphere.intensity=1.04;
-  sun.intensity=1.03;windowFill.intensity=.48;softFill.intensity=.40;r.toneMappingExposure=mobileRender?1.13:1.08;s.environmentIntensity=.38;
-  const pos=[[5.51,2.1,5.52],[12,2.1,4.65],[13.45,3.05,6.6]];
-  interiorLights.forEach((light,i)=>{const [x,y,z]=pos[i];light.position.set(X(x),y,Z(z));light.color.setHex([0xffdbac,0xffd7a8,0xffe6c6][i]);light.intensity=[17,17,28][i]*(lowGraphics?.76:1);light.distance=9;});
+  roomHemisphere.color.setHex(0xf6f5eb);roomHemisphere.groundColor.setHex(0xc0b4a1);roomHemisphere.intensity=1.18;
+  sun.intensity=1.96;windowFill.intensity=.74;softFill.intensity=.32;r.toneMappingExposure=mobileRender?1.09:1.04;s.environmentIntensity=.40;
  }
+
 }
 // A small image-based lighting probe with window-shaped reflectors gives
 // polished surfaces a real range of reflections instead of a uniform shine.
@@ -580,7 +578,7 @@ function ensureRoom(to){
   // Even an exception during room construction must never replace the
   // current collision map, door list, lighting context or active room.
   zone=from;restoreRoom(old);old.group.visible=true;if(old.group.parent!==s)s.add(old.group);
-  if(cityGroup){cityGroup.visible=from!=='room3'&&from!=='room4';if(cityGroup.visible)old.group.add(cityGroup);}
+  if(cityGroup){cityGroup.visible=from!=='room3';if(cityGroup.visible)old.group.add(cityGroup);}
   $('zone').textContent=OFFICE_ZONES[from];
  }
 }
@@ -595,7 +593,7 @@ function activateRoom(to){
   if(old.group!==state.group){old.group.visible=false;old.group.removeFromParent();}
   zone=to;if(from==='room3'&&to!=='room3')stopMartaMutter();restoreRoom(state);state.group.visible=true;if(state.group.parent!==s)s.add(state.group);
   hideDoorwayPreviews();shadowDirty=true;
-  if(cityGroup){cityGroup.visible=zone!=='room3'&&zone!=='room4';if(cityGroup.visible)roomGroup.add(cityGroup);}
+  if(cityGroup){cityGroup.visible=zone!=='room3';if(cityGroup.visible)roomGroup.add(cityGroup);}
   lightRoom(zone);r.shadowMap.needsUpdate=true;
   if(zone==='boss'&&pressed&&sceneSeen&&!cinematic){try{animatePauDamage(makePauDamage(state),PAU_BLAST.settled)}catch(e){console.warn('PAU room effect:',e)}}
   if(zone==='carla'&&second&&!cinematic&&!salaryCelebration)settleSalaryCelebration(state);
@@ -605,7 +603,7 @@ function activateRoom(to){
  }catch(e){
   if(state.group!==old.group){state.group.visible=false;state.group.removeFromParent();}
   zone=from;restoreRoom(old);old.group.visible=true;if(old.group.parent!==s)s.add(old.group);
-  if(cityGroup){cityGroup.visible=from!=='room3'&&from!=='room4';if(cityGroup.visible)old.group.add(cityGroup);}
+  if(cityGroup){cityGroup.visible=from!=='room3';if(cityGroup.visible)old.group.add(cityGroup);}
   hideDoorwayPreviews();lightRoom(from);$('zone').textContent=OFFICE_ZONES[from];throw e;
  }
 }
@@ -814,7 +812,7 @@ function buildRoom(){
 let availableFurniture=new Set();
 function constructRoom(){
  ambientPeople=[];roomGroup=new T.Group();s.add(roomGroup);targets=[];doorVisuals=new Map();doorPortals=new Map();conferenceDoor=null;conferenceOpen=false;conferenceAngle=0;conferenceBlock=null;floor();
- const layout=officeLayout(zone,R,availableFurniture);buildPortalGlances(layout);roomGroup.userData.rugs=layout.rugSurfaces.map(q=>({...q,x:X(q.x),z:Z(q.z)}));obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);buildObjectProps(layout.props||[]);for(const placement of layout.models){let model=null;try{model=makeFurniture(placement);}catch(e){console.warn('Furniture fallback',placement.kind,e);}if(model){model.userData.furnitureKind=placement.kind;roomGroup.add(model);}else makeOfficeMesh(placement.fallback);}makeOfficeMesh(layout.roof,false,false,true);makeOfficeMesh(layout.glass,true);if(layout.partition?.length)makeOfficeMesh(layout.partition,false,false,false,true);if(layout.partitionGlass?.length)makeOfficeMesh(layout.partitionGlass,true,false,false,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);wallDecor(zone);windowShades(zone);if(zone==='dive')for(const q of R)deskDisplays(q);if(zone==='room4')roomGroup.add(createRelaxNight(T));else if(zone!=='room3')cityExterior();
+ const layout=officeLayout(zone,R,availableFurniture);buildPortalGlances(layout);roomGroup.userData.rugs=layout.rugSurfaces.map(q=>({...q,x:X(q.x),z:Z(q.z)}));obs=layout.obstacles.map(o=>({...o,x:X(o.x),z:Z(o.z)}));makeOfficeMesh(layout.solid);buildObjectProps(layout.props||[]);for(const placement of layout.models){let model=null;try{model=makeFurniture(placement);}catch(e){console.warn('Furniture fallback',placement.kind,e);}if(model){model.userData.furnitureKind=placement.kind;roomGroup.add(model);}else makeOfficeMesh(placement.fallback);}makeOfficeMesh(layout.roof,false,false,true);makeOfficeMesh(layout.glass,true);if(layout.partition?.length)makeOfficeMesh(layout.partition,false,false,false,true);if(layout.partitionGlass?.length)makeOfficeMesh(layout.partitionGlass,true,false,false,true);makeOfficeMesh(layout.corridor,false,true);contactShadows(layout.shadowPoints);wallDecor(zone);windowShades(zone);if(zone==='dive')for(const q of R)deskDisplays(q);if(zone!=='room3')cityExterior();
  for(const d of OFFICE_DOORS[zone])makeDoorVisual(d);
  if(zone==='hall'){mainEntrance();buildConferenceDoor()}if(zone==='room3'){mirror(10,2.02,4.89,3.28,1.32,0,'back');const lamp=box(3.21,.055,.10,0xfff1de,X(10),2.77,Z(4.96));lamp.userData.wall='back';}
  const seats=(id,name,x,z)=>station(id,name,x,z+.86,null,'seat',{sx:X(x),sz:Z(z),heading:0});
@@ -835,7 +833,6 @@ function constructRoom(){
   if(zone==='room4'){
    const {sofas,table,dining,coffee:counter,microwave,guest3}=RELAX_LAYOUT;
    for(const slot of relaxSlots(sofas))station('finale-seat-'+slot.role,'Divano relax',slot.approachX,slot.approachZ,null,'seat',{sx:X(slot.x),sz:Z(slot.z),heading:slot.heading});
-   for(const [i,slot] of sofaSpots(sofas[1]).entries())station('relax-side-'+i,'Divano relax',slot.approachX,slot.approachZ,null,'seat',{sx:X(slot.x),sz:Z(slot.z),heading:slot.heading});
    for(const [row,cz] of dining.chairZs.entries())for(const [col,cx] of dining.chairXs.entries()){
     station('mensa-seat-'+row+'-'+col,'Sedia mensa',cx+(col===0?-.64:.64),cz,[cx,.65,cz],'seat',{sx:X(cx),sz:Z(cz),heading:row===0?0:Math.PI,afterSalary:row===0&&col===1});
    }
@@ -889,7 +886,7 @@ function addOfficeInteractions(){
   obj('relax-book','Riviste',table.x-.16,.56,table.z-.06,table.x-1.48,table.z,'read','Legge un articolo impegnatissimo.',.38);
   obj('relax-mug','Tazza',table.x+.35,.59,table.z+.08,table.x+.35,table.z+.91,'coffee','Ancora un caffè.',.22);
   obj('relax-archive','Mobiletto',counter.x,0.62,counter.z+.4,counter.x,counter.z+.93,'search','Cerca snack nascosti.',.55);
-  obj('relax-plant','Pianta',14.6,.7,12.05,13.8,11.5,'hug','Un abbraccio vegetale.',.55);
+  obj('relax-plant','Pianta',15.85,.7,13.05,15.10,13.05,'hug','Un abbraccio vegetale.',.55);
  }else if(zone==='room3'){
   obj('bath-sink','Lavabo',9.18,1.18,5.62,9.2,6.85,'wash','Lava le mani con grande entusiasmo.',.40);
   obj('bath-mirror-action','Specchio',10.82,2.1,4.90,10.7,6.79,'groom','Prova una posa da copertina.',.68);
@@ -2263,7 +2260,7 @@ function startRelaxFinale(){
 function relaxCamera(t){
  // Three interior camera setups; the real room stays intact, including its
  // furniture, walls and floor. An orthogonal side angle keeps all seats in view.
- const view=t<6.2?{pos:[10.5,2.2,11.15],aim:[13.05,1.30,8.0],zoom:1.0}:t<12?{pos:[13.5,2.6,11.7],aim:[9.7,1.15,6.4],zoom:.92}:{pos:[9.05,2.25,12.25],aim:[8.95,1.45,5.48],zoom:.94};
+ const view=t<6.2?{pos:[10.5,2.2,10.2],aim:[13.55,1.30,7.6],zoom:1.0}:t<12?{pos:[11.7,2.6,11.9],aim:[8.45,1.15,7.85],zoom:.92}:{pos:[10.6,2.40,4.55],aim:[6.8,1.20,8.2],zoom:.94};
  c.position.set(X(view.pos[0]),view.pos[1],Z(view.pos[2]));c.lookAt(X(view.aim[0]),view.aim[1],Z(view.aim[2]));c.zoom=t>=12?Math.min(view.zoom,.88*c.aspect):mobileRender?view.zoom*.73:view.zoom;c.updateProjectionMatrix();
 }
 function renderRelaxFinale(now){
@@ -2282,7 +2279,7 @@ function renderRelaxFinale(now){
    const bar=roomGroup.userData.robyBar,carry=sofiaPose.tray==='hand',onTable=sofiaPose.tray==='table';
    if(bar)bar.tray.visible=!carry&&!onTable;shot.tray.visible=carry||onTable;
    if(carry){for(const arm of interactionArms(sofia))reachArm(T,sofia,arm,[arm.side*.235,1.10,.39],1);sofia.updateMatrixWorld(true);shot.tray.position.copy(roomGroup.worldToLocal(sofia.localToWorld(new T.Vector3(0,1.06,.40))));shot.tray.rotation.y=sofia.rotation.y;}
-   else if(onTable){shot.tray.position.set(X(RELAX_LAYOUT.table.x+.75),.51,Z(RELAX_LAYOUT.table.z+.05));shot.tray.rotation.y=0;}
+   else if(onTable){shot.tray.position.set(X(RELAX_LAYOUT.table.x+.48),.51,Z(RELAX_LAYOUT.table.z+.05));shot.tray.rotation.y=0;}
    else if(t>4800){const reach=new T.Vector3(X(BAR.x-.19),1.16,Z(BAR.z+.10));cinematicReach(sofia,reach,.85);}
   }
   relaxCamera(t/1000);shotRender(now);
@@ -2636,7 +2633,7 @@ function performSocial(q){
  playGesture(gesture,'',INTERACTION_DURATION[gesture],q);socialState={gesture,partner};
  if(partner.userData.npc){reactNPC(partner,a,gesture,role);const line=npcLine(partner.userData.npc,gesture,role,second);if(partner.userData.npc==='pau'&&line.toLowerCase().includes('sofia'))partner.userData.socialAngry=true;if(gesture==='kicknpc'){setTimeout(()=>{if(socialState?.partner===partner&&socialState.gesture===gesture&&partner.visible)speak(partner,actorName(partner),line);},1000);}else speak(partner,actorName(partner),line);}
  if(portraitView){portraitView.companion=partner;portraitView.distance=mobileRender?5.1:4.5;portraitView.dirty=true;
-  if(portraitView.robyShot){
+  if(portraitView.twoShot){
    // The NPC turns only after the interaction starts; rebuild the frontal
    // shot immediately and hold it for the complete spoken reply.
    portraitView.dialogueShot=null;portraitView.position=null;
@@ -2689,6 +2686,7 @@ function endPortraitView(){
 // End only the temporary interaction camera. Manual photo mode is independent.
 function finishInteractionView(){
  if(portraitView?.kind!=='interaction')return false;
+ if(portraitView.twoShot&&portraitView.companion){const p=portraitView.companion;a.rotation.y=Math.atan2(p.position.x-a.position.x,p.position.z-a.position.z);}
  if(speech)clearSpeech();endPortraitView();cameraTransition=null;chaseAssist=null;mobileChasePose=null;
  manualLook=false;mobileOrbit=false;mobileCameraYaw=mobileYawTarget=a.rotation.y;
  lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true;
@@ -2726,14 +2724,32 @@ function beginInteractionView(q=null,sitting=false,expiresAt=performance.now()+(
  endPortraitView();manualLook=false;mobileOrbit=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true;
  // An open side-on (or forward three-quarter) view of the gesture, with
  // framing independent from the persistent walking-camera zoom.
- const companion=q?.type==='social'&&q.actor!==a?q.actor:null,managerShot=!!companion?.userData.manager,robyShot=companion?.userData.npc==='roby'&&q?.gesture!=='socialhug';
+ const companion=q?.type==='social'&&q.actor!==a?q.actor:null,managerShot=!!companion?.userData.manager,robyShot=companion?.userData.npc==='roby'&&q?.gesture!=='socialhug',twoShot=!!companion&&['talk','insult'].includes(q?.gesture);
  const managerHeading=managerShot?(companion.userData.ambient?.heading??companion.rotation.y):heading;
  const cameraSide=side;
  const distance=companion?(mobileRender?5.1:4.5):(mobileRender?4.55:4.30);
- portraitView={kind:'interaction',yaw:managerShot?managerHeading+cameraSide*.94:heading+side*(sitting?.92:.70),heading:managerShot?managerHeading:heading,side:cameraSide,preferredSide:cameraSide,pitch:managerShot?.10:.29,distance,companion,managerShot,robyShot,hit:sitting||managerShot||robyShot?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
+ portraitView={kind:'interaction',yaw:managerShot?managerHeading+cameraSide*.94:heading+side*(sitting?.92:.70),heading:managerShot?managerHeading:heading,side:cameraSide,preferredSide:cameraSide,pitch:managerShot?.10:.29,distance,companion,managerShot,robyShot,twoShot,hit:sitting||managerShot||twoShot||robyShot?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
  $('portraitView').setAttribute('aria-pressed','true');followCamera(0);
 }
 function portraitZoom(factor){if(!portraitView)return;portraitView.distance=T.MathUtils.clamp(portraitView.distance*factor,1.05,5.8);portraitView.dirty=true;followCamera(0)}
+// Stage both faces toward the selected camera, without moving the chairs.
+function conversationHeadings(partner){
+ const player=Math.atan2(partner.position.x-a.position.x,partner.position.z-a.position.z);
+ const peer=Math.atan2(a.position.x-partner.position.x,a.position.z-partner.position.z);
+ const d=partner.userData,fixed=!!d.manager||d.npc==='roby'&&d.ambient?.seated;
+ return {player,partner:fixed?(d.ambient?.heading??partner.rotation.y):peer,fixed,limit:d.manager?.78:.68};
+}
+function openConversationFaces(partner,camera){
+ const h=conversationHeadings(partner),turn=(actor,base,limit)=>T.MathUtils.clamp(wrapAngle(Math.atan2(camera.x-actor.position.x,camera.z-actor.position.z)-base),-limit,limit);
+ a.rotation.y=h.player+turn(a,h.player,.66);
+ const d=partner.userData;
+ if(h.fixed){
+  const yaw=turn(partner,h.partner,h.limit);
+  partner.rotation.y=h.partner;
+  if(d.manager){d.managerLook=yaw;if(!d.managerModel&&d.ambient?.head)d.ambient.head.rotation.y=yaw;}
+  else{d.robyLook=yaw;if(d.aliceModel?.stageHead)d.aliceModel.stageHead(yaw,0);else if(d.ambient?.head)d.ambient.head.rotation.y=yaw;}
+ }else partner.rotation.y=h.partner+turn(partner,h.partner,.66);
+}
 function portraitCamera(dt){
  const p=portraitView,b=bounds();
  if(!p)return false;
@@ -2752,18 +2768,21 @@ function portraitCamera(dt){
  // Dedicated two-shot for dialogue gestures. Both participants' heads and
  // shoulders must fit the viewport; room obstacles are lightweight boxes.
  if(partner&&interaction&&!p.manual){
-  if(p.robyShot){
+  if(p.twoShot){
    if(p.dirty||!p.position||now-p.lastCheck>450){
     if(!p.dialogueObstacles)p.dialogueObstacles=cameraOccluders(T,roomGroup);
-    const heading=partner.rotation.y+(partner.userData.ambient?.seated?(partner.userData.robyLook||0):0);
+    const base=conversationHeadings(partner);
+    const heading=base.partner;
+    const hallLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u.x)>.001&&center.x*u.x<0){const cross=-center.x/u.x,z=center.z+u.z*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
     const bubble=$('speechBubble'),rect=!bubble.hidden?bubble.getBoundingClientRect():null;
     const narrow=c.aspect<.88,topNdc=Math.min(narrow?.34:.58,rect?.height?1-2*rect.bottom/innerHeight-.045:narrow?.31:.58);
-    const opts={face:actorFaceWorld(T,partner),heading,robyOrigin:partner.position,playerFace:actorFaceWorld(T,a),playerOrigin:a.position,playerHeading:a.rotation.y,aspect:c.aspect,fov:c.fov,room:b,obstacles:p.dialogueObstacles,distance:p.distance,previous:p.dialogueShot,topNdc};
+    const opts={face:actorFaceWorld(T,partner),heading,robyOrigin:partner.position,playerFace:actorFaceWorld(T,a),playerOrigin:a.position,playerHeading:base.player,aspect:c.aspect,fov:c.fov,room:b,obstacles:p.dialogueObstacles,distance:p.distance,previous:p.dialogueShot,topNdc,bothFaces:true,turnLimits:[.66,base.fixed?base.limit:.66],roomLimit:hallLimit};
     let shot=robyDialogueShot(T,opts);
     if(!shot||!shot.visible)shot=robyDialogueShot(T,{...opts,obstacles:[]})||shot;
     if(shot){p.dialogueShot=shot;p.position=shot.position;p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;p.dirty=false;p.lastCheck=now;}
    }
    if(p.dialogueShot&&p.position){
+    openConversationFaces(partner,p.position);
     c.position.copy(p.position);c.lookAt(p.look);if(c.zoom!==p.renderZoom){c.zoom=p.renderZoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
     const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
     return true;
@@ -3141,7 +3160,7 @@ function loop(){
  movingNow=moving||!!seatTransfer||!!(x||z);
  if(path.length&&!moving&&!modal){stuckRoute+=dt;if(stuckRoute>1.3){path=[];target=null;stuckRoute=0;toast('Passaggio bloccato. Scegli un altro punto.')}}else stuckRoute=0;
  restoreWalkingZoom(dt,!!(x||z));
- const incoming=!action&&!moving&&!seated&&others.find(p=>p.zone===zone&&decodeSocial(p.action)?.target===role&&Math.hypot(X(p.x)-a.position.x,Z(p.y)-a.position.z)<1.7);
+ const incoming=!action&&!moving&&!seated&&others.find(p=>p.zone===zone&&decodeSocial(p.action)?.target===role&&Math.hypot(X(p.x)-a.position.x,Z(p.y)-a.position.z)<1.95);
  updateActionLifecycle(now,moving,!!incoming);a.userData.socialPartner=incoming?remote.get(incoming.player_id):socialState?.partner??null;if(incoming)a.rotation.y=Math.atan2(X(incoming.x)-a.position.x,Z(incoming.y)-a.position.z);
  animateActor(a,moving,dt,incoming?(decodeSocial(incoming.action).gesture==='insult'?'defend':decodeSocial(incoming.action).gesture):action);
  updateInteractionChoices(now,movingNow);
@@ -3159,12 +3178,21 @@ function loop(){
   const remoteSocial=decodeSocial(o.action);let poseAction=remoteSocial?.gesture||o.action;
   b.userData.socialPartner=remoteSocial?(remoteSocial.target===role?a:ambientPeople.find(n=>n.userData.npc===remoteSocial.target)||[...remote.values()].find(n=>n.userData.role===remoteSocial.target)):null;
   if(!m&&remoteSocial&&b.userData.lastSocialPacket!==o.action){const partner=ambientPeople.find(n=>n.userData.npc===remoteSocial.target);if(partner&&Math.hypot(partner.position.x-b.position.x,partner.position.z-b.position.z)<(partner.userData.manager?4.05:2.2)&&!partner.userData.socialUntil)reactNPC(partner,b,remoteSocial.gesture,o.role);b.userData.lastSocialPacket=o.action;}else if(!remoteSocial)b.userData.lastSocialPacket=null;
-  if(!m&&socialState?.partner===b&&socialState.gesture==='socialhug')poseAction='socialhug';
+  if(!m&&socialState?.partner===b&&['socialhug','talk','insult'].includes(socialState.gesture)){
+   poseAction=socialState.gesture==='insult'?'defend':socialState.gesture;
+   b.userData.socialPartner=a;b.rotation.y=Math.atan2(a.position.x-b.position.x,a.position.z-b.position.z);
+  }
   const incoming=others.find(p=>p.player_id!==o.player_id&&decodeSocial(p.action)?.target===o.role&&p.zone===zone&&Math.hypot(X(p.x)-b.position.x,Z(p.y)-b.position.z)<1.9);
   if(!m&&incoming&&!poseAction){const g=decodeSocial(incoming.action).gesture;poseAction=g==='insult'?'defend':g;b.userData.socialPartner=remote.get(incoming.player_id)??null;b.rotation.y=Math.atan2(X(incoming.x)-b.position.x,Z(incoming.y)-b.position.z);}
   animateActor(b,m,dt,poseAction);if(m||poseAction&&poseAction!=='sit')shadowDirty=true;
  }
  for(const [id,b] of remote)if(!ids.has(id)){releaseActor(b);remote.delete(id);shadowDirty=true}
+ // The recipient gets the same two-shot, even when the initiator is remote.
+ const incomingPeer=incoming&&remote.get(incoming.player_id),incomingGesture=incoming&&decodeSocial(incoming.action)?.gesture;
+ if(incomingPeer&&['talk','insult'].includes(incomingGesture)&&!movingNow&&!modal&&!pendingDoor&&!cinematic){
+  if(portraitView?.incomingKey===incoming.player_id)portraitView.expiresAt=now+1200;
+  else if(!portraitView){beginInteractionView({type:'social',actor:incomingPeer,gesture:incomingGesture},false,now+1200);if(portraitView)portraitView.incomingKey=incoming.player_id;}
+ }else if(portraitView?.incomingKey)finishInteractionView();
  ambientElapsed+=dt;if(ambientElapsed>=1/25){updateAmbient(ambientElapsed);ambientElapsed=0;}
  followCamera(dt);updateSpeech(now);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);
  // Static contact shadows remain in every frame, while the expensive sun

@@ -1,4 +1,4 @@
-import {RELAX_LAYOUT,sofaSpots} from './relax-layout.js';
+import {RELAX_LAYOUT,sofaSpots} from './relax-layout.js?v=162';
 // Shared room finale: server and client use the same timing and permissions.
 // A real MP4 will be installed at src and its measured duration filled in.
 // Until then the final animated scene returns to free play, never a fake film.
@@ -40,7 +40,7 @@ export function finaleSnapshot(row,now,duration=FINAL_VIDEO.durationMs){
  return {startAt:row.start_at,videoAt,positionMs:position,playing:!!row.playing,finished:now>=videoAt&&position>=duration,hasVideo:duration>0};
 }
 export function relaxSlots(sofas=RELAX_LAYOUT.sofas){
- const order=['alice','annalisa','michela','elisabetta','federica','lou','sofia'],spots=sofaSpots(sofas[0]);
+ const order=['alice','annalisa','michela','elisabetta','federica','lou','sofia'],spots=sofas.flatMap(sofaSpots);
  return FINAL_ROLES.map(role=>({...spots[order.indexOf(role)],role}));
 }
 function route(points,u){
@@ -50,13 +50,13 @@ function route(points,u){
 }
 export function relaxPose(role,ms,slots){
  const i=FINAL_ROLES.indexOf(role),slot=slots[i],t=ms/1000;
- const arrival=[[6.76,8.05],[13.47,8.48],[7.49,6.96],[8.22,6.70],[8.95,7.02],[9.68,6.73],[10.41,6.98]][i],destination=[slot.x,slot.z],approach=[slot.approachX,slot.approachZ],aisle=11.05;
+ const destination=[slot.x,slot.z],approach=[slot.approachX,slot.approachZ],arrival=role==='sofia'?[BAR.frontX,BAR.frontZ]:approach;
  if(role==='sofia'){
   const counter=[BAR.frontX,BAR.frontZ],table=[RELAX_LAYOUT.table.x+RELAX_LAYOUT.table.w/2+.5,RELAX_LAYOUT.table.z];
   if(t<6.4)return {x:counter[0],z:counter[1],heading:t<4.8?-1.15:Math.PI,action:'',tray:t>=5.6?'hand':'bar'};
-  if(t<10.7)return {...route([counter,[11.30,8.60],table],ease((t-6.4)/4.3)),action:'walk',tray:'hand'};
+  if(t<10.7)return {...route([counter,[10.10,7.40],table],ease((t-6.4)/4.3)),action:'walk',tray:'hand'};
   if(t<12)return {x:table[0],z:table[1],heading:-Math.PI/2,action:'',tray:t<11.1?'hand':'table'};
-  if(t<15.8)return {...route([table,[aisle,6.65],[slot.approachX,6.65],approach,destination],ease((t-12)/3.8)),action:'walk',tray:'table'};
+  if(t<15.8)return {...route([table,[table[0],6.20],[slot.approachX,6.20],approach,destination],ease((t-12)/3.8)),action:'walk',tray:'table'};
   return {x:slot.x,z:slot.z,heading:slot.heading,action:'sit',tray:'table'};
  }
  const order=['alice','annalisa','michela','elisabetta','federica','lou'].indexOf(role),start=4.8+order*.36,end=start+(role==='alice'?3.1:1.55);

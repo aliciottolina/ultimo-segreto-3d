@@ -1,7 +1,7 @@
-import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
+import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 // Shared placement for the Dive lounge table and its interactive objects.
 export const DIVE_RELAX_TABLE={x:17,z:14.95,w:1.2,d:.6,mug:{dx:.28,dz:.07},book:{dx:-.22,dz:0}};
-import {RELAX_LAYOUT} from './relax-layout.js?v=159';
+import {RELAX_LAYOUT} from './relax-layout.js?v=162';
 export {RELAX_LAYOUT};
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
@@ -221,8 +221,8 @@ function couch(x,z,col='#596872',yaw=0){
  modelPlacements.push({kind:'sofa',x,z,col,yaw,start:batch,end:data.length});
 }
 function coffee(x=2.5,z=13,lounge=false){
- box(x,.49,z,2.7,.98,.75,lounge?'#543628':'#c5b8a5');box(x,1.04,z,2.85,.13,.88,lounge?'#bdb1a2':'#b88c57',1);
- if(lounge){for(let j=0;j<31;j++)box(x-1.30+j*.087,.48,z+.389,.043,.86,.033,'#77503b',1);box(x,.09,z+.40,2.7,.10,.045,'#392b2c');}else for(let dx of [-.88,0,.88]){box(x+dx,.49,z+.388,.80,.82,.03,'#e1dacd');box(x+dx,.74,z+.412,.22,.025,.019,'#62696c',12);}
+ box(x,.49,z,2.7,.98,.75,lounge?'#aab5ac':'#c5b8a5');box(x,1.04,z,2.85,.13,.88,lounge?'#c9b396':'#b88c57',1);
+ for(let dx of [-.88,0,.88]){box(x+dx,.49,z+.388,.80,.82,.03,'#e1dacd');box(x+dx,.74,z+.412,.22,.025,.019,'#62696c',12);}
  // Sculpted espresso maker: satin steel shell, separate brewing group,
  // drip-tray grille, water reservoir, pressure controls and cup.
  const m=x-.67;softBox(m,1.36,z-.03,.69,.53,.51,'#343c40',0,.055);softBox(m,1.50,z+.21,.63,.24,.055,'#a8b2b4',12,.02);
@@ -258,7 +258,7 @@ function loungeSofa(q){
  }
  // Color accents refer to the film, without clipping into the seven seat positions.
  for(const side of [-1,1]){
-  const px=x+side*(w/2-.40),pz=z-.20,py=.845,from=data.length,pillow=seats===7?(side<0?'#b76a48':'#b63876'):(side<0?'#b69368':'#a35a72');
+  const px=x+side*(w/2-.40),pz=z-.20,py=.845,from=data.length,pillow=side<0?'#d1c5b3':'#778d84';
   softBox(px,py,pz,.38,.35,.15,pillow,2,.06);softBox(px,py,pz+.081,.32,.30,.027,tint(pillow,1.06),2,.015);
   tiltBatchZ(from,px,py,side*.18);tiltBatchX(from,py,pz,-.24);
  }
@@ -466,7 +466,7 @@ function livedInOffice(carla,l,r,accent,dark,wood,champagne){
 function compactRoom(zone){
  data=[];glassData=[];corridorData=[];obstacles=[];shadowPoints=[];worldLabels=[];lights=[];
  const [w,d,h]=ROOM_SIZES[zone],l=10-w/2,r=10+w/2,b=8.55-d/2,f=8.55+d/2,door=OFFICE_DOORS[zone][0];
- const wall=({carla:'#e8d8d6',boss:'#dce4db',room3:'#e5e3d9',room4:'#cfbbb8'})[zone]||'#e5e2dc',trim='#a79a87',wood='#c7a582',champagne='#b9a17c',bath=zone==='room3',relax=zone==='room4';
+ const wall=({carla:'#e8d8d6',boss:'#dce4db',room3:'#e5e3d9',room4:'#e8e5de'})[zone]||'#e5e2dc',trim='#a79a87',wood='#c7a582',champagne='#b9a17c',bath=zone==='room3',relax=zone==='room4';
  box(10,-.18,8.55,w+.24,.35,d+.24,'#667073');box(10,-.02,8.55,w,.045,d,'#c7ab8b',9);
  // Full-sized furniture, inward walls and the shared ceiling height.
  for(const x of [l-.10,r+.10]){box(x,h/2,8.55,.20,h,d,wall);box(x+(x<10?.11:-.11),.10,8.55,.035,.20,d,trim)}
@@ -476,6 +476,15 @@ function compactRoom(zone){
  if(bath){
   box(10,h/2,b-.10,w,h,.20,wall);
   for(let x=l+.25;x<r;x+=.5)for(let y=.30;y<2.7;y+=.60)box(x,y,b+.025,.49,.59,.045,(Math.round(x*2)%4===0?'#d9e3df':'#e5e6e2'));
+ }else if(relax){
+  const {lo,hi,y0,y1}=RELAX_LAYOUT.window;
+  for(const [a,c] of [[l,lo],[hi,r]])box((a+c)/2,h/2,b-.10,c-a,h,.20,wall);
+  box((lo+hi)/2,y0/2,b-.10,hi-lo,y0,.20,wall);
+  box((lo+hi)/2,(y1+h)/2,b-.10,hi-lo,h-y1,.20,wall);
+  for(let i=0;i<=3;i++)box(lo+(hi-lo)*i/3,(y0+y1)/2,b+.02,.075,y1-y0,.14,'#697674');
+  for(let i=0;i<3;i++){const a=lo+(hi-lo)*i/3+.04,c=lo+(hi-lo)*(i+1)/3-.04,save=data;data=glassData;quad([a,y0,b],[c,y0,b],[c,y1,b],[a,y1,b],'#b4d7e8',10,[0,0,1]);data=save;}
+  for(const y of [y0,y1])box((lo+hi)/2,y,b+.02,hi-lo,.08,.15,'#697674');
+  box((lo+hi)/2,y0-.03,b+.14,hi-lo+.12,.09,.35,'#dcd5c9');
  }else{
   // Panoramic actual exterior glass, with white oak slatted wall sections.
   const lo=l+.72,hi=r-.72,y0=.42,y1=h-.20;
@@ -537,13 +546,27 @@ function compactRoom(zone){
   cabinet(7.10,5.48,1.18,'#d2d2c7');pot(6.82,11.30,.72);pot(13.15,11.43,.78);
   cylinder(7.04,.30,7.3,.22,.21,.6,'#a4a9a7');box(6.26,1.28,8.55,.065,.18,.60,'#a2b9b1',2);box(6.29,1.25,8.55,.055,.075,.64,'#bac4c0');
  }else if(relax){
-  // Velvet lounge by the panoramic night window, two sofas, and the original dining area.
+  // Ordinary daytime staff break room: left seating, right kitchen and dining.
   const layout=RELAX_LAYOUT,{sofas,table,dining,coffee:coffeePos,microwave,lamps}=layout;
-  box(8.95,.024,7.49,6.42,.04,4.76,'#b4a09d',7);
+  box(6.6,.024,7.55,5.5,.04,5.1,'#c4beb1',7);
   for(const sofa of sofas)loungeSofa(sofa);
   for(const lamp of lamps)relaxFloorLamp(lamp.x,lamp.z);
-  for(const x of [12.87,14.05])relaxPendant(x,5.24,h);
-  relaxPendant(13.45,7.40,h);
+  const screen=layout.screen;
+  box(screen.x,screen.y,screen.z,screen.w,screen.h,.10,'#303335');
+  box(screen.x,screen.y,screen.z+.056,screen.w-.09,screen.h-.09,.019,'#20272a');
+  box(screen.x,screen.y-screen.h/2+.033,screen.z+.070,.045,.009,.006,'#626965');
+  cabinet(screen.x,3.55,2.35,'#c8c6b9');
+  // Small kitchenette with everyday cupboards, sink and refrigerator.
+  cabinet(11.12,4.45,1.58,'#b8c2b9');
+  box(11.12,1.022,4.45,.64,.035,.43,'#a8b2b1',12);
+  box(11.12,1.047,4.45,.52,.014,.32,'#71807e',12);
+  rod([11.12,1.05,4.19],[11.12,1.34,4.19],.029,'#b8c1be');
+  rod([11.12,1.34,4.19],[11.12,1.34,4.39],.029,'#b8c1be');
+  rod([11.12,1.34,4.39],[11.12,1.28,4.39],.029,'#b8c1be');
+  softBox(15.65,1.03,4.45,.76,2.06,.77,'#d6dad5',0,.055);
+  box(15.65,1.42,4.85,.70,.025,.02,'#a4aaa8');
+  for(const y of [.94,1.63])box(15.39,y,4.87,.035,.23,.04,'#7f8b87',12);
+  obstacle(15.65,4.45,.77,.82);
   const {x:tx,z:tz,w:tw,d:td}=table;
   ellipse(tx,.44,tz,tw/2,.055,td/2,'#90735a',1,32,12);for(const dx of [-.68,.68]){cylinder(tx+dx,.235,tz,.10,.16,.39,'#75614b',12);cylinder(tx+dx,.045,tz,.18,.20,.045,'#75614b',12);}
   obstacle(tx,tz,tw,td);
@@ -582,9 +605,7 @@ function compactRoom(zone){
    softBox(x+.305,1.115,z+.318,.10,.09,.038,'#3b4548',12,.018);
 
   }
-  pot(5.45,12.0,.83);pot(14.60,12.05,.78);
-  // Walnut ribbed wall behind the coffee area, an acoustic/decorative panel.
-  box(r-.06,2.23,5.86,.075,4.40,2.53,'#544039',1);for(let i=0;i<24;i++)box(r-.105,2.23,4.67+i*.104,.027,4.32,.044,'#80604d',1);
+  for(const p of layout.plants)pot(p.x,p.z,.78);
  }
  // The ceiling keeps the original height and changes only its finish.
  roofStart=data.length/10;finishedCeiling(w,d,h);
