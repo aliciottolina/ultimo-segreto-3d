@@ -21,10 +21,10 @@ function load(id){
   const url=males.has(id)?new URL('./assets/npcs/'+id+'-rig-v135.glb',import.meta.url):id==='elisabetta'?new URL('./assets/crew/eli-face-v93.glb',import.meta.url):legacy;
   const loader=new GLTFLoader();
   // Preserve gameplay if the new asset ever fails to download; the previous Eli is retained.
-  const exactOriginal=id==='annalisa';
+  const exactOriginal=id==='annalisa'||id==='federica';
   const loadOriginal=async()=>{
-   const root=exactOriginal?'./assets/crew/annalisa-v145/':`./assets/npcs/${models[id]}-v148/`;
-   const urls=Array.from({length:exactOriginal?13:id==='cleaner1'?12:11},(_,i)=>new URL(root+'part-'+String(i).padStart(2,'0'),import.meta.url));
+   const root=id==='federica'?'./assets/crew/federica-v151/':exactOriginal?'./assets/crew/annalisa-v145/':`./assets/npcs/${models[id]}-v148/`;
+   const urls=Array.from({length:id==='federica'?14:exactOriginal?13:id==='cleaner1'?12:11},(_,i)=>new URL(root+'part-'+String(i).padStart(2,'0'),import.meta.url));
    const parts=await Promise.all(urls.map(async path=>{const r=await fetch(path);if(!r.ok)throw Error('Original avatar model download');return r.arrayBuffer();}));
    const source=new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
    const glb=await new Response(source).arrayBuffer();
@@ -42,13 +42,16 @@ export async function attachCrew(T,actor){
  const id=actor.userData.role;if(!models[id]||actor.userData.aliceModel||actor.userData.crewLoading)return;
  actor.userData.crewLoading=true;
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
- let gltf,skinPatch,martaTexture;try{[gltf,skinPatch,martaTexture]=await Promise.all([load(id),(males.has(id)||exactCleaners.has(id))?null:loadArmSkinPatch(id==='marta'?'elisabetta':id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-v137.jpg',import.meta.url).href):null])}finally{actor.userData.crewLoading=false}
+ let gltf,skinPatch,martaTexture;try{[gltf,skinPatch,martaTexture]=await Promise.all([load(id),(males.has(id)||exactCleaners.has(id)||id==='federica')?null:loadArmSkinPatch(id==='marta'?'elisabetta':id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-v137.jpg',import.meta.url).href):null])}finally{actor.userData.crewLoading=false}
  if(!actor.parent||actor.userData.aliceModel)return;
  const exactAnnalisa=id==='annalisa'&&gltf.parser?.json?.asset?.generator?.includes('locked original Annalisa');
  const exactCleaner=exactCleaners.has(id)&&gltf.parser?.json?.asset?.generator?.includes('locked original '+models[id]);
  if(exactCleaners.has(id)&&!exactCleaner)throw Error('Wrong approved cleaner model: '+id);
- const locked=exactAnnalisa||exactCleaner;
- const model=clone(gltf.scene);model.scale.setScalar(heights[id]);if(!males.has(id)&&!exactCleaner&&!exactAnnalisa)applyArmSkinPatch(T,model,skinPatch);
+ const exactFederica=id==='federica'&&gltf.parser?.json?.asset?.generator?.includes('locked original federica');
+ const locked=exactAnnalisa||exactCleaner||exactFederica;
+ // A failed download may retain the prior model and its prior arm patch.
+ if(id==='federica'&&!exactFederica){try{skinPatch=await loadArmSkinPatch(id);}catch(e){console.warn('Federica previous arm patch unavailable',e);}if(!actor.parent||actor.userData.aliceModel)return;}
+ const model=clone(gltf.scene);model.scale.setScalar(heights[id]);if(!males.has(id)&&!locked)applyArmSkinPatch(T,model,skinPatch);
  const meshes=[];let martaTrousers=null;
  const rebuiltEli=id==='elisabetta'&&gltf.parser?.json?.asset?.generator?.includes('continuous facial retopology');
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=!o.isSkinnedMesh;
