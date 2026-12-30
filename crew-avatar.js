@@ -3,7 +3,7 @@ import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=90';
-import {createMirkoCurls} from './mirko-curly.js?v=138';
+import {createMirkoCurls} from './mirko-curly.js?v=139';
 // Only the approved six models are attached here; Alice keeps her existing Rodin rig.
 const cleanerBases={cleaner1:'elisabetta',cleaner2:'lou'};
 const newCast=new Set(['marta','mike','fra','mirko','andre']);const males=new Set(['mike','fra','mirko','andre']);
