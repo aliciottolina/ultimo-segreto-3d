@@ -1,11 +1,11 @@
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=56';
-import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=124';
+import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=149';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=146';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=129';
-import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=127';
-import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=123';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=149';
+import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=149';
+import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=149';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter} from './pau-blast.js?v=137';
 import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
@@ -19,7 +19,7 @@ import {cleanerMotionTargets} from './cleaner-motion.js?v=148';
 import {makeCleanerProps} from './cleaner-props.js?v=128';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
-import {makeOfficeVoice} from './voice.js?v=42';
+import {makeOfficeVoice} from './voice.js?v=149';
 import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=86';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
@@ -148,7 +148,7 @@ function resetNoteReading(){delete notesRead[noteKey()];try{localStorage.setItem
 function storyStage(){return noteStage({progress:missionNoteProgress(),mode,role,roles:R,picked,done,pressed,second});}
 const htmlText=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function missionDirection(stage=storyStage()){
- return ({meeting:'Raggiungete la sala convegni.',pressed:'Carla sta cercando il pulsante giusto.',button:'Riunitevi da Carla.',delivery:'Porta a Carla l’oggetto che hai trovato.',board:'Leggi il messaggio di Carla sulla bacheca dell’Ufficio Dive.',desk:mode==='solo'?'Cerca gli indizi sulle scrivanie delle Dive.':'Sulla tua scrivania c’è un indizio lasciato da Carla.',wait:'Aspetta che le altre Dive consegnino i loro oggetti.',search:'Segui l’indizio, trova il tuo oggetto e portalo da Carla.'})[stage];
+ return ({meeting:'Raggiungete la sala convegni.',pressed:'Carla sta cercando il pulsante giusto.',button:'Riunitevi da Carla.',delivery:'Porta a Carla l’oggetto che hai trovato.',board:'Leggi il messaggio di Carla sulla lavagna dell’Ufficio Dive.',desk:mode==='solo'?'Cerca gli indizi sulle scrivanie delle Dive.':'Sulla tua scrivania c’è un indizio lasciato da Carla.',wait:'Aspetta che le altre Dive consegnino i loro oggetti.',search:'Segui l’indizio, trova il tuo oggetto e portalo da Carla.'})[stage];
 }
 
 const missionTest=new URLSearchParams(location.search).get('missiontest')==='1';
@@ -939,7 +939,7 @@ function addMissionProps(){
   box(.22,.04,.06,0xb4a58c,0,.38,.86,lid);
   const button=station('carla','Pulsantone di Carla',x,z+.91,[x,1.29,z],'salary');
   button.hit.radius=.66;button.precise=true;button.prop=g;g.userData.target=button;roomGroup.userData.salaryLid=lid;roomGroup.userData.salaryStand=g;roomGroup.userData.salaryTarget=button;
-  plaque(g,'NON PREMERE',0,.78,.443,.72,.19,1,button,'paper');
+  plaque(g,'BONIFICI',0,.78,.443,.72,.19,1,button,'paper');
   obs.push({x:X(x),z:Z(z),w:1.04,d:1.0});
   // The actual correct switch is a comically tiny, hidden tabletop prop.
   const small=new T.Group();small.position.set(X(10.24),.954,Z(6.43));roomGroup.add(small);
@@ -1722,7 +1722,7 @@ let modal=false;function show(html,wide=false){stopMartaMutter();hideSocialMenu(
 function readMissionNote(q){
  if(q.type==='mission-notice'){
   recordNoteRead();
-  show('<section class="mission-paper board-letter"><div class="paper-kicker">Messaggio sulla bacheca</div><h2>'+htmlText(CARLA_NOTICE.title)+'</h2>'+CARLA_NOTICE.paragraphs.map(p=>'<p>'+htmlText(p)+'</p>').join('')+'<p class="paper-signature">'+htmlText(CARLA_NOTICE.signature)+'</p><div class="buttons"><button id="noteClose">Ho letto</button></div></section>');
+  show('<section class="mission-paper board-letter"><div class="paper-kicker">Messaggio sulla lavagna</div><h2>'+htmlText(CARLA_NOTICE.title)+'</h2>'+CARLA_NOTICE.paragraphs.map(p=>'<p>'+htmlText(p)+'</p>').join('')+'<p class="paper-signature">'+htmlText(CARLA_NOTICE.signature)+'</p><div class="buttons"><button id="noteClose">Ho letto</button></div></section>');
   $('dialog').classList.add('note-dialog');on('noteClose',close);return;
  }
  const owner=q.owner,r=roles[owner];if(!r)return;
@@ -1791,7 +1791,7 @@ function stageSalaryCrowd(shot,atButton){
  for(const [i,entry] of entries.entries()){
   const [x,z]=atButton?SALARY_BUTTON_CROWD[i]:entry.slot;
   const actor=entry.actor;actor.visible=true;actor.position.set(x,0,z);
-  actor.rotation.y=atButton?(i===0?Math.PI:Math.atan2(2.75-x,1.60-z)):Math.atan2(-x,-1.55-z);
+  actor.rotation.y=atButton?(i===0?Math.PI:Math.atan2(X(SALARY_BUTTON_POSITION.x)-x,Z(SALARY_BUTTON_POSITION.z)-z)):Math.atan2(-x,-1.55-z);
   clearInteraction(actor);animateActor(actor,false,1/30,'');
  }
 }
@@ -2090,7 +2090,7 @@ $('tasks').onclick=()=>{
   const status=done[o.role]?'Consegnato':picked[o.role]?'Da portare a Carla':read?DESK_CLUES[o.role]:progress.board?'Indizio sulla scrivania':'Leggi prima il messaggio di Carla';
   return '<li class="mission-journal-row"><b>'+htmlText(name)+'</b><span>'+htmlText(status)+'</span></li>';
  }).join('');
- show('<div class="eyebrow">Missione</div><h2>Operazione stipendi</h2><p>'+htmlText(missionDirection(current))+'</p>'+(!progress.board&&!pressed&&!second?'<p class="mission-journal-hint">Trova la bacheca nell’Ufficio Dive, vicino al mobile dell’archivio. Cerca il foglietto più grande.</p>':'')+'<ul class="mission-journal">'+list+'</ul><p><b>'+count()+'/7 consegnati</b></p><div class="buttons"><button id="close">Torna in ufficio</button>'+(missionTest&&mode==='solo'?'<button id="resetTest">Reset prova</button>':'')+'</div>');
+ show('<div class="eyebrow">Missione</div><h2>Operazione stipendi</h2><p>'+htmlText(missionDirection(current))+'</p>'+(!progress.board&&!pressed&&!second?'<p class="mission-journal-hint">Trova la grande lavagna nera nell’Ufficio Dive. Leggi il messaggio di Carla al centro.</p>':'')+'<ul class="mission-journal">'+list+'</ul><p><b>'+count()+'/7 consegnati</b></p><div class="buttons"><button id="close">Torna in ufficio</button>'+(missionTest&&mode==='solo'?'<button id="resetTest">Reset prova</button>':'')+'</div>');
  on('close',close);on('resetTest',()=>{done={};picked={};pressed=false;second=false;sceneSeen=false;resetNoteReading();persist();hudSignature='';renderUI();resetPauDamage();resetSalaryCelebration();close();});
 };
 $('help').onclick=()=>{if(cinematic)return;show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Tocca direttamente gli oggetti o scegli il loro nome nel menu quando sei vicina. Tocca te stessa o un’altra persona per aprire il menu delle azioni. Durante le interazioni la telecamera si sposta di lato e torna automaticamente alla visuale normale quando termina il gesto, anche se resti ferma. Leggi il foglietto di Carla sulla bacheca dell’Ufficio Dive, poi quello sulla tua scrivania. Il menu Missioni riepiloga gli indizi già letti.</p><p>Online ogni personaggio recupera il proprio oggetto e lo consegna a Carla. Per il pulsantone servono tutti e sette gli oggetti e tutte le DIVE nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};

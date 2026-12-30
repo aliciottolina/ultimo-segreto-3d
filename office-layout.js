@@ -283,7 +283,7 @@ function buildRoom(roles){
  for(let x of [0,20]){box(x,.11,8.5,.13,.22,17.0,trim);box(x,5.58,8.5,.14,.18,17.0,frame)}
  box(10,.11,.04,20,.22,.11,trim);box(10,5.58,.04,20,.18,.12,frame);
  box(10,2.85,.055,8.7,5.48,.10,'#80aaa1');for(let x=5.72;x<14.3;x+=.22)box(x,2.85,.125,.082,5.42,.045,'#d2a678',1);box(10,3.30,.16,8.45,.07,.055,'#b6b8b2',12);
- for(const x of [6.9,13.1]){box(x,2.32,.19,1.26,1.40,.065,'#564c3e',1);box(x,2.32,.232,1.13,1.27,.018,'#e9dcc0');ellipse(x-.22,2.48,.25,.28,.40,.007,'#b87e6f');ellipse(x+.20,2.18,.252,.34,.29,.008,'#6d9786');}
+ for(const x of [6.25,13.75]){box(x,2.32,.19,1.26,1.40,.065,'#564c3e',1);box(x,2.32,.232,1.13,1.27,.018,'#e9dcc0');ellipse(x-.22,2.48,.25,.28,.40,.007,'#b87e6f');ellipse(x+.20,2.18,.252,.34,.29,.008,'#6d9786');}
  // Full-height glass interior wall. Isolated translucent geometry is drawn last.
  function pane(x,z,w,h,axis,cy=2.84){
   const y0=cy-h/2,y1=cy+h/2;
@@ -324,10 +324,7 @@ function buildRoom(roles){
  // Warm continuous ceiling, no distracting square grid.
  roofStart=data.length/10;finishedCeiling(20,17.1,5.7,true);
  roofEnd=data.length/10;
- // A shared storage and project-board wall instead of Carla's console.
- box(10,.42,1.52,3.8,.82,1.03,'#d2d3c7');box(10,.88,1.52,3.95,.10,1.12,'#ddbd98',1);for(let dx of [-1.25,0,1.25]){box(10+dx,.43,2.053,1.16,.65,.025,'#e8e3d8');box(10+dx,.60,2.078,.24,.028,.018,'#677175')}obstacle(10,1.52,3.8,1.03);
- box(10,2.26,.19,4.7,1.26,.07,'#b98099');box(10,2.26,.24,4.48,1.05,.03,'#f4eadf');
- // The physical project board is populated with readable mission notes in mission-notes.js.
+ // Wall-mounted blackboard is built by mission-notes.js. No cabinet or collision in its approach.
  // Neutral call centre furnishing; no changes to mission coordinates.
  roles.forEach(desk);shelving(2.4,2.35,2.6);shelving(17.5,2.35,2.6);coffee();couch(17,13.4,'#5cb4ac');couch(6.1,14.4,'#c484b4');
  const {x:tx,z:tz,w:tw,d:td,mug,book}=DIVE_RELAX_TABLE;
@@ -336,7 +333,7 @@ function buildRoom(roles){
  let mugStart=data.length;cylinder(tx+mug.dx,.49,tz+mug.dz,.071,.061,.14,'#e5ded2',13);cylinder(tx+mug.dx,.565,tz+mug.dz,.055,.055,.006,'#684932');markProp('dive-table-mug',mugStart);
  [[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]].forEach(q=>plant(...q));
  // A subtle New Year's garland still hints at the celebration.
- for(let i=0;i<24;i++){let x=5.73+i*.37,y=3.12-.10*Math.sin(i*.68);ellipse(x,y,.19,.037,.045,.037,['#e6a74f','#e694b7','#8acdc4','#f9df9e'][i%4],3,8,5);if(i>0)rod([x-.37,3.12-.10*Math.sin((i-1)*.68),.18],[x,y,.18],.008,'#555f55')}
+ for(let i=0;i<24;i++){let x=5.73+i*.37,y=3.89-.10*Math.sin(i*.68);ellipse(x,y,.19,.037,.045,.037,['#e6a74f','#e694b7','#8acdc4','#f9df9e'][i%4],3,8,5);if(i>0)rod([x-.37,3.89-.10*Math.sin((i-1)*.68),.18],[x,y,.18],.008,'#555f55')}
 }
 
 // Door frame shared by every room. Leaves the middle genuinely open.

@@ -18,13 +18,13 @@ export const SALARY_FESTIVE_LINEUP=[
 // Around the glass case: the first place is the actual button-presser;
 // the other six leave the handle and pressing arm unobstructed.
 export const SALARY_BUTTON_CROWD=[
- [2.79,2.32],[1.45,1.15],[1.70,.15],[2.80,.28],[3.90,.35],[4.02,1.55],[4.04,2.71]
+ [2.79,1.17],[1.45,.45],[1.45,1.65],[.25,2.20],[1.45,2.70],[3.92,.55],[4.02,1.78]
 ];
 export function salaryCrowdCamera(T,aspect,returnToCarla=false){
- const aim=returnToCarla?new T.Vector3(0,1.15,.22):new T.Vector3(2.76,1.08,1.45);
+ const aim=returnToCarla?new T.Vector3(0,1.15,.22):new T.Vector3(2.10,1.08,1.29);
  const distance=returnToCarla
   ?Math.max(6.7,4.7/(2*Math.tan(24*Math.PI/180)*Math.max(.35,aspect))*1.13+2.6)
-  :Math.max(4.5,3.8/(2*Math.tan(24*Math.PI/180)*Math.max(.35,aspect))*1.08+.85);
+  :Math.max(4.5,4.6/(2*Math.tan(24*Math.PI/180)*Math.max(.35,aspect))*1.08+.85);
  return {aim,position:new T.Vector3(aim.x+distance*(returnToCarla?.15:-.15),aim.y+distance*.38,aim.z+distance),zoom:1};
 }
 

@@ -2,7 +2,7 @@ import {makeVoiceRelay} from './voice-relay.js?v=42';
 /* Group voice: direct WebRTC where possible; ephemeral encrypted audio relay otherwise. */
 export function makeOfficeVoice({identity,notify}){
  const $=id=>document.getElementById(id);
- const btn=$('voiceBtn'),panel=$('voicePanel'),status=$('voiceStatus'),joinBtn=$('voiceJoin'),muteBtn=$('voiceMute'),leaveBtn=$('voiceLeave'),playBtn=$('voicePlayback');
+ const btn=$('voiceBtn'),panel=$('voicePanel'),status=$('voiceStatus'),joinBtn=$('voiceJoin'),muteBtn=$('voiceMute'),leaveBtn=$('voiceLeave'),playBtn=$('voicePlayback'),quickMute=$('quickMute');
  let session=null,secret=null,identityAtJoin=null,stream=null,muted=false,starting=false,active=false,timer=null,polling=false,cursor=0,outbox=[],peers=new Map(),members=[],audioCtx=null,meters=new Map(),meterTimer=null,playBlocked=false,failures=0,generation=0,relay=null,listening=true,lastVoiceRefresh=0;
  const direct=p=>p&& (p.pc.connectionState==='connected'||['connected','completed'].includes(p.pc.iceConnectionState));
  const useRelay=id=>!!relay?.ready(id);
@@ -15,6 +15,7 @@ export function makeOfficeVoice({identity,notify}){
   joinBtn.hidden=active||starting;joinBtn.disabled=!id.online;
   muteBtn.hidden=leaveBtn.hidden=!active;muteBtn.textContent=muted?'Riattiva microfono':'Silenzia microfono';
   muteBtn.setAttribute('aria-pressed',String(muted));
+   quickMute.hidden=!active||!id.joined;quickMute.setAttribute('aria-pressed',String(muted));quickMute.title=muted?'Riattiva microfono':'Silenzia microfono';quickMute.setAttribute('aria-label',quickMute.title);
   playBtn.hidden=!active||(!relay&&!playBlocked);playBtn.textContent=audioCtx?.state==='running'&&!playBlocked?'Verifica audio':'Attiva audio';
   if(!id.joined)panel.hidden=true;
   if(starting)status.textContent='Richiesta di accesso al microfono…';
@@ -125,7 +126,7 @@ export function makeOfficeVoice({identity,notify}){
   if(stream)stream.getTracks().forEach(t=>t.stop());try{audioCtx?.close().catch(()=>{})}catch{}
   stream=null;audioCtx=null;session=secret=identityAtJoin=null;members=[];outbox=[];cursor=0;active=starting=polling=muted=playBlocked=false;failures=0;refresh();
  }
- joinBtn.onclick=start;muteBtn.onclick=toggleMute;leaveBtn.onclick=()=>{stop();notify('Hai lasciato la chat vocale.')};
+ joinBtn.onclick=start;muteBtn.onclick=toggleMute;quickMute.onclick=toggleMute;leaveBtn.onclick=()=>{stop();notify('Hai lasciato la chat vocale.')};
  playBtn.onclick=async()=>{playBlocked=false;try{await audioCtx?.resume();if(audioCtx?.state==='running'){const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();osc.frequency.value=523;gain.gain.setValueAtTime(.055,audioCtx.currentTime);gain.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.18);osc.connect(gain);gain.connect(audioCtx.destination);osc.start();osc.stop(audioCtx.currentTime+.2);notify('Audio riattivato.');}else playBlocked=true}catch{playBlocked=true}for(const p of peers.values())if(p.audio)await playAudio(p.audio);refresh()};
  addEventListener('pagehide',stop);
  return {refresh,stop,toggleMute,setListening:value=>{if(listening===value)return;listening=value;if(!value)relay?.flush();for(const p of peers.values())if(p.audio)p.audio.muted=!value},isSpeaking:id=>active&&!!meters.get(id)?.speaking,get active(){return active}};
