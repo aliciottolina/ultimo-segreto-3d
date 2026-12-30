@@ -13,7 +13,7 @@ const stableCast=id=>newCast.has(id)||exactCleaners.has(id);
 const newCast=new Set(['marta','mike','fra','mirko','andre']);const males=new Set(['mike','fra','mirko','andre']);
 
 const models={marta:'eli',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'bionda',cleaner2:'castana',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
-const heights={marta:1.14,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.25,cleaner2:1.25,sofia:1.04,annalisa:1.10,michela:1.02,elisabetta:1.03,federica:1.02,lou:1.01};
+const heights={marta:1.14,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.25,cleaner2:1.25,sofia:1.04,annalisa:1.10,michela:1.02,elisabetta:1.03,federica:1.16,lou:1.01};
 const cache=new Map();
 function load(id){
  if(!cache.has(id)){
