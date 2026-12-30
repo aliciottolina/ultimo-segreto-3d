@@ -5,14 +5,17 @@ const wrap=(t,period)=>((t%period)+period)%period;
 const path=[[9.18,6.53],[10.44,6.65],[10.68,7.77],[11.68,8.35],[12.10,8.74],[12.60,8.74]];
 function route(points,u){const lengths=points.slice(1).map((b,i)=>Math.hypot(b[0]-points[i][0],b[1]-points[i][1])),total=lengths.reduce((a,b)=>a+b,0);let d=clamp(u)*total,i=0;while(i<lengths.length-1&&d>lengths[i])d-=lengths[i++];const a=points[i],b=points[i+1],f=clamp(d/lengths[i]);return {x:mix(a[0],b[0],f),z:mix(a[1],b[1],f),yaw:angle(a,b),moving:true,kind:'walk',seated:false};}
 export const MARTA_LINES=['Quel contratto è mio.','Ora chiedo riassegnazione.','Adesso vedono…','Me lo faccio restituire.','Anche se dicono che è loro, sarà mio.','Non finisce qui. Quel contratto torna a me.'];
-export const MARTA_CYCLE=34;
+export const MARTA_SINK_SECONDS=60;
+export const MARTA_CYCLE=83;
 export function martaStage(seconds){const t=wrap(seconds,MARTA_CYCLE),cycle=Math.floor(seconds/MARTA_CYCLE);
- if(t<12){const slot=t>=1.2&&t<3.6?0:t>=6&&t<8.4?1:-1;const i=(cycle*2+Math.max(0,slot))%MARTA_LINES.length;return {x:path[0][0],z:path[0][1],yaw:Math.PI,kind:'mirror',seated:false,cue:slot<0?null:{key:cycle+':'+slot,line:MARTA_LINES[i],voice:i}};}
- if(t<17.5)return route(path,(t-12)/5.5);
- if(t<19)return {x:12.60,z:8.74,yaw:-Math.PI/2,kind:'sit',seated:true};
- if(t<27)return {x:12.60,z:8.74,yaw:-Math.PI/2,kind:'sit',seated:true};
- if(t<28.1)return {x:12.60,z:8.74,yaw:-Math.PI/2,kind:'stand',seated:false};
- return route([...path].reverse(),(t-28.1)/5.9);
+ const sink=MARTA_SINK_SECONDS,arrive=sink+5.5,sit=arrive+1.1,rise=sit+9.5,leave=rise+1.3,close=leave+1.0,still={x:12.60,z:8.74,yaw:-Math.PI/2,seated:false};
+ const ease=u=>{u=clamp(u);return u*u*(3-2*u);};
+ if(t<sink){const slot=t>=1.2&&t<3.6?0:t>=18&&t<20.4?1:t>=37&&t<39.4?2:t>=53&&t<55.4?3:-1;const i=(cycle*4+Math.max(0,slot))%MARTA_LINES.length;return {x:path[0][0],z:path[0][1],yaw:Math.PI,kind:'mirror',seated:false,lid:0,cue:slot<0?null:{key:cycle+':'+slot,line:MARTA_LINES[i],voice:i}};}
+ if(t<arrive)return {...route(path,(t-sink)/5.5),lid:0};
+ if(t<sit)return {...still,kind:'open-toilet',lid:ease((t-arrive)/.85)};
+ if(t<rise)return {...still,kind:'sit',seated:true,lid:1};
+ if(t<leave)return {...still,kind:'stand',lid:1};
+ return {...route([...path].reverse(),(t-leave)/(MARTA_CYCLE-leave)),lid:1-ease((t-leave)/(close-leave))};
 }
 // A rotating presentation of eight absurdly "brilliant" initiatives.
 // Each round is a complete little exchange, not a random unrelated phrase.

@@ -38,6 +38,20 @@ function load(id){
  }
  return cache.get(id);
 }
+// Mike's spectacles follow the native head bone in precisely the same bind space
+// as his original skinned face. Dimensions are fitted to the v135 head mesh.
+function addMikeGlasses(T,body,head,meshes){
+ if(!head)return;const bone=body.skeleton.bones.indexOf(head);if(bone<0)return;
+ const group=new T.Group();group.name='Mike prescription glasses';group.applyMatrix4(new T.Matrix4().multiplyMatrices(body.skeleton.boneInverses[bone],body.bindMatrix));head.add(group);
+ const frame=new T.MeshStandardMaterial({color:0x282323,roughness:.43,metalness:.15});
+ const zz=x=>.207-.058*Math.pow(Math.abs(x)/.135,1.5);
+ const tube=(points,r,closed=false)=>{const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)),closed,'centripetal');const mesh=new T.Mesh(new T.TubeGeometry(path,closed?44:16,r,8,closed),frame);mesh.castShadow=true;mesh.userData.aliceImported=true;mesh.userData.ownedMikeGlasses=true;group.add(mesh);meshes.push(mesh);};
+ for(const side of [-1,1]){
+  const points=[];for(let i=0;i<20;i++){const t=i*2*Math.PI/20,co=Math.cos(t),si=Math.sin(t),x=side*.073+.051*Math.sign(co)*Math.pow(Math.abs(co),.68),y=1.727+.033*Math.sign(si)*Math.pow(Math.abs(si),.68);points.push([x,y,zz(x)]);}tube(points,.0047,true);
+  tube([[side*.124,1.742,zz(.124)],[side*.144,1.741,.121],[side*.152,1.731,.054],[side*.143,1.716,-.035]],.0036);
+ }
+ tube([[-.022,1.735,zz(.022)],[0,1.741,.212],[.022,1.735,zz(.022)]],.0042);
+}
 export async function attachCrew(T,actor){
  const id=actor.userData.role;if(!models[id]||actor.userData.aliceModel||actor.userData.crewLoading)return;
  actor.userData.crewLoading=true;
@@ -123,7 +137,7 @@ export async function attachCrew(T,actor){
  const gait=createNaturalGait(T,actor,model,body,id==='marta'?'elisabetta':newCast.has(id)?'lou':actor.userData.role||'alice');
  const sitting=createSeatedController(T,actor,model,body,id==='marta'?'elisabetta':newCast.has(id)?'lou':actor.userData.role||'alice');
  const basePose=createPoseCache(body);
- const stageBone=body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='head');const stageBase=new T.Quaternion();if(stageBone)stageBase.copy(stageBone.quaternion);const stageQ=new T.Quaternion(),stageP=new T.Quaternion(),stageA=new T.Quaternion(),stageDelta=new T.Quaternion(),stageAxis=new T.Vector3();
+ const stageBone=body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='head');const stageBase=new T.Quaternion();if(stageBone)stageBase.copy(stageBone.quaternion);if(id==='mike')addMikeGlasses(T,body,stageBone,meshes);const stageQ=new T.Quaternion(),stageP=new T.Quaternion(),stageA=new T.Quaternion(),stageDelta=new T.Quaternion(),stageAxis=new T.Vector3();
  function stageHead(yaw=0,pitch=0,roll=0){if(!stageBone)return;stageBone.quaternion.copy(stageBase);stageBone.updateWorldMatrix(true,false);stageBone.parent.getWorldQuaternion(stageP);stageBone.getWorldQuaternion(stageQ);actor.getWorldQuaternion(stageA);for(const [axis,a] of [[[0,1,0],yaw],[[1,0,0],pitch],[[0,0,1],roll]]){stageAxis.set(...axis).applyQuaternion(stageA);stageQ.premultiply(stageDelta.setFromAxisAngle(stageAxis,a));}stageBone.quaternion.copy(stageP.invert().multiply(stageQ)).normalize();stageBone.updateWorldMatrix(false,true);}
 
  const v=new T.Vector3(),relative=new T.Matrix4(),inverse=new T.Matrix4(),worldAxis=new T.Vector3(),boneAxis=new T.Vector3(),orientation=new T.Quaternion(),actorOrientation=new T.Quaternion(),coffeeRot=new T.Quaternion();
@@ -176,7 +190,7 @@ export async function attachCrew(T,actor){
  const castHeadId=body.skeleton.bones.indexOf(stageBone),faceAnchor=new T.Vector3(0,id==='marta'?1.72:1.71,.13);if(castHeadId>=0)faceAnchor.applyMatrix4(body.bindMatrix).applyMatrix4(body.skeleton.boneInverses[castHeadId]);
  actor.userData.aliceModel={update,stageHead,view:()=>{},height,meshes,contacts,...(newCast.has(id)&&stageBone?{faceWorld:()=>stageBone.localToWorld(faceAnchor.clone())}:{}),hand:gait.hand,arms:gait.arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
-  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if(id==='marta'&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}if(mesh===martaTrousers||mesh.userData.ownedCurlyHair||mesh.userData.ownedStraightHair||mesh.userData.ownedCleanerGarment)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
+  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if(id==='marta'&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}if(mesh===martaTrousers||mesh.userData.ownedCurlyHair||mesh.userData.ownedStraightHair||mesh.userData.ownedCleanerGarment||mesh.userData.ownedMikeGlasses)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
   for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();
  }};
  actor.userData.crewRigged=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;

@@ -474,7 +474,18 @@ function compactRoom(zone){
   box(12.58,1.26,7.20,2.35,2.40,.08,'#a1b0aa');obstacle(12.58,7.20,2.35,.09);
   box(12.58,1.26,10.25,2.35,2.40,.08,'#a1b0aa');obstacle(12.58,10.25,2.35,.09);
   box(11.50,1.26,9.72,.09,2.40,1.0,'#a1b0aa');obstacle(11.50,9.72,.09,1.0);
-  box(13.24,.58,8.74,.44,.86,.75,'#f4f4ef');ellipse(12.82,.48,8.74,.58,.25,.43,'#f7f7f3',13);ellipse(12.82,.67,8.74,.43,.045,.30,'#a6babb');ellipse(12.82,.70,8.74,.40,.028,.28,'#ebefec');obstacle(13.02,8.74,1.0,.85);
+  box(13.30,.58,8.74,.44,.86,.75,'#f4f4ef');
+   ellipse(12.81,.16,8.74,.33,.16,.28,'#f4f4ef',13);
+   ellipse(12.68,.43,8.74,.48,.215,.38,'#f7f7f3',13);
+   ellipse(12.68,.615,8.74,.31,.022,.215,'#a6babb',13);
+   // Annular seat and sloping inner porcelain: the aperture remains visible when the hinged lid lifts.
+   for(let i=0;i<40;i++){const a=i*Math.PI/20,b=(i+1)*Math.PI/20;
+    const ring=(angle,rx,rz,y)=>[12.68+rx*Math.cos(angle),y,8.74+rz*Math.sin(angle)];
+    quad(ring(a,.44,.34,.62),ring(b,.44,.34,.62),ring(b,.39,.30,.70),ring(a,.39,.30,.70),'#f7f7f3',13);
+    quad(ring(a,.39,.30,.70),ring(b,.39,.30,.70),ring(b,.30,.215,.70),ring(a,.30,.215,.70),'#ebefec',13,[0,1,0]);
+    quad(ring(a,.30,.215,.70),ring(b,.30,.215,.70),ring(b,.25,.16,.625),ring(a,.25,.16,.625),'#d0dbd9',13);
+   }
+   obstacle(13.02,8.74,1.0,.85);
   cylinder(13.0,1.06,9.9,.10,.10,.23,'#f1efeb');box(13.04,.98,9.99,.23,.055,.10,champagne);
   cabinet(7.10,5.48,1.18,'#d2d2c7');pot(6.82,11.30,.72);pot(13.15,11.43,.78);
   cylinder(7.04,.30,7.3,.22,.21,.6,'#a4a9a7');box(6.26,1.28,8.55,.065,.18,.60,'#a2b9b1',2);box(6.29,1.25,8.55,.055,.075,.64,'#bac4c0');
