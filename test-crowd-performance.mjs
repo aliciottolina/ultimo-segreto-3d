@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createPeerPoseBudget,selectDetailedPeerShadows,crowdShadowInterval} from './crowd-performance.js';
+const poses=createPeerPoseBudget(3);
+for(let i=0;i<3;i++)assert.equal(poses.take({elapsed:.07}),true);
+assert.equal(poses.take({elapsed:.07}),false);
+assert.equal(poses.take({elapsed:.09,moving:true}),true);
+assert.equal(poses.take({elapsed:.20}),true);
+assert.equal(poses.take({urgent:true}),true);
+poses.reset();assert.equal(poses.used,0);assert.equal(poses.take(),true);
+const peers=Array.from({length:6},(_,i)=>({actor:'diva'+i,distance:2+i*.3,visible:true,protected:i===5,wasDetailed:false}));
+assert.deepEqual([...selectDetailedPeerShadows(peers)],['diva5','diva0']);
+assert.equal(selectDetailedPeerShadows(peers.map(p=>({...p,visible:false,protected:false}))).size,0);
+assert.deepEqual([...selectDetailedPeerShadows([{actor:'old',distance:3.3,visible:true,wasDetailed:true},{actor:'new',distance:3,visible:true}],1)],['old']);
+assert.ok(crowdShadowInterval(0,true)>crowdShadowInterval(1,true));
+assert.ok(crowdShadowInterval(1,false)>crowdShadowInterval(1,true));
+console.log('Crowd budget, urgent/overdue poses, shadow hysteresis and cadence: OK');
