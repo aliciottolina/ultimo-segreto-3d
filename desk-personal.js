@@ -1,5 +1,5 @@
 import {mergeGeometries} from './vendor/utils/BufferGeometryUtils.js';
-import {DESK_PROPS,DESK_SLOTS} from './desk-props-data.js';
+import {DESK_PROPS,DESK_SLOTS} from './desk-props-data.js?v=187';
 
 // Lightweight, original, reusable models; all solid pieces of a prop are
 // batched into one vertex-colour mesh. No external files or extra textures.
@@ -149,3 +149,4 @@ export function makePersonalDesks(T,roles,toX,toZ,group,station){
  }
  return props;
 }
+
