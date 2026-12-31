@@ -1,3 +1,4 @@
+import {npcSurfaceMaterial} from './npc-appearance.js?v=175';
 import {cleanerMaterial} from './cleaner-material.js?v=173';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
@@ -61,12 +62,12 @@ export async function attachManager(T,actor){
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
  const model=clone(data.gltf.scene),meshes=[],owned=[];
  model.scale.setScalar(cfg.scale);if(!data.locked)applyArmSkinPatch(T,model,data.skin);
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=id==='pau'&&data.locked;o.frustumCulled=true;o.userData.aliceImported=true;
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;o.userData.aliceImported=true;
  if(data.locked){o.material=cleanerMaterial(T,o.material);
  if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}}
  meshes.push(o);}});
  const body=meshes.find(o=>o.isSkinnedMesh);if(!body)throw Error('Missing manager rig');
- if(!data.locked)variantMesh(T,body,data.patch,id,data.texture);
+ if(!data.locked){variantMesh(T,body,data.patch,id,data.texture);const old=body.material;body.material=npcSurfaceMaterial(T,old);old.dispose();}
  const bones=new Map(body.skeleton.bones.map(b=>[boneName(b),b])),head=bones.get('head');
  if(!head)throw Error('Missing manager head');
  const idle=data.gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Missing manager idle');
