@@ -1,4 +1,4 @@
-import {managerVisitorStance,isManagerVisitor,managerViewport,managerSideShot} from './manager-dialogue.js?v=183';
+import {managerVisitorStance,isManagerVisitor,managerViewport,managerSideShot} from './manager-dialogue.js?v=185';
 import {objectInteractionShot} from './object-camera.js?v=184';
 import {createPeerPoseBudget,selectDetailedPeerShadows,crowdShadowInterval} from './crowd-performance.js?v=181';
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
@@ -3003,7 +3003,6 @@ let portraitView=null;
 const portraitRay=new T.Raycaster();
 function endPortraitView(){
  if(!portraitView)return;
- if(portraitView.managerViewport){c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();}
  portraitView=null;$('portraitView').setAttribute('aria-pressed','false');refreshZoomControls();
 }
 // End only the temporary interaction camera. Manual photo mode is independent.
@@ -3142,7 +3141,7 @@ function automaticObjectShot(p,b,holding=false){
 function portraitCamera(dt){
  const p=portraitView,b=bounds();
  if(!p)return false;
- if(p.companion&&(!ambientPeople.includes(p.companion)&&!Array.from(remote.values()).includes(p.companion)||Math.hypot(p.companion.position.x-a.position.x,p.companion.position.z-a.position.z)>4.1)){if(p.managerViewport){p.managerViewport=null;c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();}p.companion=null;p.kind='free';p.dirty=true}
+ if(p.companion&&(!ambientPeople.includes(p.companion)&&!Array.from(remote.values()).includes(p.companion)||Math.hypot(p.companion.position.x-a.position.x,p.companion.position.z-a.position.z)>4.1)){p.companion=null;p.kind='free';p.dirty=true}
  const partner=p.companion,interaction=p.kind==='interaction',focus=new T.Vector3(a.position.x,action==='sit'?a.position.y+(interaction?1.06:1.24):interaction?1.05:1.26,a.position.z);
  // Include the object in the shot without centering away from the avatar.
  // A small offset is particularly important on narrow mobile screens.
@@ -3164,10 +3163,10 @@ function portraitCamera(dt){
    const opts={playerFace:actorFaceWorld(T,a).toArray(),managerFace:actorFaceWorld(T,partner).toArray(),playerOrigin:a.position.toArray(),managerOrigin:partner.position.toArray(),room:b,aspect:vp.aspect,fov:c.fov,distance:p.distance,canSee};
    // Always stay on the side axis even if props make a perfect angle impossible.
    const shot=managerSideShot(opts)||managerSideShot({...opts,canSee:()=>true});
-   if(shot){p.managerFrame=shot;p.managerViewport=vp;p.position=new T.Vector3(...shot.position);p.look=new T.Vector3(...shot.look);p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;p.dirty=false;p.lastCheck=now;}
+   if(shot){p.managerFrame=shot;p.position=new T.Vector3(...shot.position);p.look=new T.Vector3(...shot.look);p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;p.dirty=false;p.lastCheck=now;}
   }
   if(p.managerFrame&&p.position){
-   c.position.copy(p.position);c.lookAt(p.look);if(c.aspect!==p.managerViewport.aspect||c.zoom!==p.renderZoom){c.aspect=p.managerViewport.aspect;c.zoom=p.renderZoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
+   c.position.copy(p.position);c.lookAt(p.look);if(c.aspect!==innerWidth/innerHeight||c.zoom!==p.renderZoom){c.aspect=innerWidth/innerHeight;c.zoom=p.renderZoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
    const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
    return true;
   }
@@ -3559,15 +3558,7 @@ function adaptRenderQuality(raw,now){
 }
 function renderWorldFrame(){
  r.setRenderTarget(null);
- const vp=portraitView?.managerViewport;
- if(!vp?.letterbox){r.render(s,c);return;}
- // Keep the game HUD in its usual place. Only the shot is widescreen,
- // avoiding a full-body zoom-out on portrait phones.
- const clear=r.getClearColor(new T.Color()),alpha=r.getClearAlpha();
- r.setScissorTest(false);r.setViewport(0,0,innerWidth,innerHeight);
- r.setClearColor(0x243336,1);r.clear(true,true,true);r.setClearColor(clear,alpha);
- r.setViewport(vp.x,vp.y,vp.width,vp.height);r.setScissor(vp.x,vp.y,vp.width,vp.height);r.setScissorTest(true);
- try{r.render(s,c);}finally{r.setScissorTest(false);r.setViewport(0,0,innerWidth,innerHeight);r.setScissor(0,0,innerWidth,innerHeight);}
+ r.render(s,c);
 }
 function loop(){
  requestAnimationFrame(loop);const rawDt=clock.getDelta(),now=performance.now();if(testRoomEnabled())updateReplayControl();
