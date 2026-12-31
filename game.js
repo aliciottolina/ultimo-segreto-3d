@@ -1,3 +1,4 @@
+import {objectInteractionShot} from './object-camera.js?v=182';
 import {createPeerPoseBudget,selectDetailedPeerShadows,crowdShadowInterval} from './crowd-performance.js?v=181';
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
 import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=166';
@@ -3031,7 +3032,7 @@ function beginPortraitView(kind='free'){
 }
 function beginInteractionView(q=null,sitting=false,expiresAt=performance.now()+(sitting?1750:1900)){
  if(modal||pendingDoor||cinematic)return;
- const hit=q?.prop?{x:q.prop.position.x,y:q.prop.position.y,z:q.prop.position.z}:q?.hit||null,ax=a.position.x,az=a.position.z;
+ const propPoint=q?.prop?.getWorldPosition(new T.Vector3()),hit=propPoint?{x:propPoint.x,y:propPoint.y,z:propPoint.z}:q?.hit||null,ax=a.position.x,az=a.position.z;
  let heading=sitting?(q?.heading??a.rotation.y):a.rotation.y;
  if(!sitting&&hit&&Math.hypot(hit.x-ax,hit.z-az)>.25){
   heading=Math.atan2(hit.x-ax,hit.z-az);a.rotation.y=heading;
@@ -3096,6 +3097,29 @@ function conversationHeadings(partner){
  const player=a.userData.conversationHeading??a.rotation.y,peer=partner.userData.conversationHeading??partner.rotation.y;
  return {player,partner:peer,fixed:conversationSeat(partner),pau:partner.userData.npc==='pau'};
 }
+// The automatic object shot is solved once at the beginning of a gesture.
+// Raycast real furniture, not skinned avatars or a guessed desk rectangle.
+function automaticObjectShot(p,b){
+ const face=actorFaceWorld(T,a),source=p.target?.prop,personal=DESK_PROP_BY_ACTION[action];
+ const tableAction=['type','mouse','calculator','wash','printer','press'].includes(action)||personal?.mode==='puzzle';
+ const object=new T.Vector3(p.hit.x,p.hit.y+.06,p.hit.z);
+ const reach=Math.hypot(object.x-a.position.x,object.z-a.position.z);
+ if(reach>2.2)return null; // distant decorative targets keep the existing view
+ const work=tableAction?object.clone().add(new T.Vector3(0,.085,0)):new T.Vector3(a.position.x+Math.sin(p.heading)*.37,Math.max(object.y+.09,face.y-.47),a.position.z+Math.cos(p.heading)*.37);
+ roomGroup.updateMatrixWorld(true);
+ const meshes=worldPickMeshes(roomGroup,true).filter(mesh=>{for(let node=mesh;node;node=node.parent){if(node===source)return false;if(node===roomGroup)break;}return true;});
+ const ray=new T.Raycaster(),from=new T.Vector3(),dir=new T.Vector3(),hits=[];
+ const canSee=(point,pos)=>{
+  // Camera-to-subject rays agree with the visible side of solid furniture.
+  from.fromArray(pos);dir.fromArray(point).sub(from);const length=dir.length();
+  if(length<.35)return false;
+  ray.set(from,dir.multiplyScalar(1/length));ray.near=.06;ray.far=length-.045;
+  for(const mesh of meshes){hits.length=0;ray.intersectObject(mesh,false,hits);if(hits.length)return false;}
+  return true;
+ };
+ const roomLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u[0])>.001&&center[0]*u[0]<0){const cross=-center[0]/u[0],z=center[2]+u[2]*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
+ return objectInteractionShot({face:face.toArray(),work:work.toArray(),object:object.toArray(),heading:p.heading,aspect:c.aspect,fov:c.fov,room:b,distance:p.distance,preferredSide:p.preferredSide,canSee,roomLimit,tableAction});
+}
 function portraitCamera(dt){
  const p=portraitView,b=bounds();
  if(!p)return false;
@@ -3141,6 +3165,20 @@ function portraitCamera(dt){
    if(shot){p.dialogueShot=shot;p.position=shot.position;p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;p.dirty=false;p.lastCheck=now;}
   }
   if(p.dialogueShot&&p.position){
+   c.position.copy(p.position);c.lookAt(p.look);if(c.zoom!==p.renderZoom){c.zoom=p.renderZoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
+   const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
+   return true;
+  }
+ }
+ // Dedicated framing for props: score face, both hands and the real object.
+ // The camera is locked for the whole gesture; walking, seats, manual orbit
+ // and the established two-person dialogue camera retain their own paths.
+ if(interaction&&!partner&&!p.sitting&&!p.manual&&p.hit){
+  if(p.dirty||!p.objectShotAttempted){
+   p.objectShotAttempted=true;p.objectShot=automaticObjectShot(p,b);
+   if(p.objectShot){p.position=new T.Vector3(...p.objectShot.position);p.look=new T.Vector3(...p.objectShot.look);p.renderZoom=p.objectShot.zoom;p.yaw=p.objectShot.yaw;p.pitch=p.objectShot.pitch;p.dirty=false;p.lastCheck=now;}
+  }
+  if(p.objectShot){
    c.position.copy(p.position);c.lookAt(p.look);if(c.zoom!==p.renderZoom){c.zoom=p.renderZoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
    const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
    return true;
@@ -3580,6 +3618,6 @@ if(!lowGraphics)availableFurniture=await loadFurniture(mobileRender?8000:6000);$
  // Preload the busiest entrance while the startup screen is still visible.
  // All other rooms are loaded lazily, never as part of a doorway render.
  try{const hall=ensureRoom('hall');if(r.compileAsync)await Promise.race([r.compileAsync(hall.group,c,s),new Promise(resolve=>setTimeout(resolve,2400))]);}catch(e){console.warn('Entrance preload:',e);}
- renderUI();$('startup').hidden=true;loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();renderRatio=Math.max(pixelFloor(),Math.min(pixelCap(),renderRatio));if(!lobbyPreview){r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);shadowDirty=true;lastFrameDraw=-Infinity;if(!cinematic)followCamera(0)}});addEventListener('pagehide',event=>{if(!event.persisted){try{stopLobbyPreview();depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
+ renderUI();$('startup').hidden=true;loop();addEventListener('resize',()=>{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();if(portraitView)portraitView.dirty=true;renderRatio=Math.max(pixelFloor(),Math.min(pixelCap(),renderRatio));if(!lobbyPreview){r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);shadowDirty=true;lastFrameDraw=-Infinity;if(!cinematic)followCamera(0)}});addEventListener('pagehide',event=>{if(!event.persisted){try{stopLobbyPreview();depthLighting.dispose();r.dispose();r.forceContextLoss();}catch{}}if(mode==='online'&&joined)fetch('/api/room',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room,player:playerId,token,role,leave:true}),keepalive:true}).catch(()=>{})});lobby();
 
 
