@@ -1,4 +1,5 @@
 import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
+import {DESK_CHAIR_OFFSET} from './desk-visibility.js?v=188';
 // Shared placement for the Dive lounge table and its interactive objects.
 export const DIVE_RELAX_TABLE={x:17,z:14.95,w:1.2,d:.6,mug:{dx:.28,dz:.07},book:{dx:-.22,dz:0}};
 import {RELAX_LAYOUT} from './relax-layout.js?v=166';
@@ -91,7 +92,7 @@ function desk(r){
  ellipse(x+.58,1.074,z+.30,.074,.037,.122,'#343c42');box(x+.58,1.110,z+.275,.017,.007,.05,'#858d90');
  // The personal collection and the mission note now occupy these side
  // spaces. Do not duplicate them as baked decorative props.
- proportionBatch(start,x,z,.90,.88,.96);chair(x,z+1.03,theme.chair);obstacle(x,z,2.52*.90,.94*.96);
+ proportionBatch(start,x,z,.90,.88,.96);chair(x,z+DESK_CHAIR_OFFSET,theme.chair);obstacle(x,z,2.52*.90,.94*.96);obstacle(x,z+DESK_CHAIR_OFFSET,.68,.68);
 }
 function chair(x,z,col){const batch=data.length,frame='#263438',mesh='#34474a',seat=tint(col,1.07);
  shadowPoints.push({x,z,rx:.48,rz:.51});
@@ -761,5 +762,6 @@ export function officeLayout(zone, roles, available=new Set()){
  let solid=[],cursor=0;for(const m of skip){if(m.start<cursor)throw Error('Overlapping furniture geometry');solid=solid.concat(data.slice(cursor,m.start));cursor=m.end;}solid=solid.concat(data.slice(cursor));
  return {solid,roof:data.slice(roofStart*10,roofEnd*10),glass:glassData,corridor:corridorData,partition,partitionGlass,obstacles,shadowPoints,rugSurfaces,models,props};
 }
+
 
 
