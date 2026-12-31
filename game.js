@@ -1388,7 +1388,7 @@ function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
  const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
  ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);
- if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=168').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
+ if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=174').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
 }
 // The cleaners are a unique roaming cast, not extra multiplayer slots.
 // Their route time is shared by clients online; brief social holds are local
