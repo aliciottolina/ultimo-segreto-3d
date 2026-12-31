@@ -1,0 +1,22 @@
+{
+  "role": "carla",
+  "triangles": 15067,
+  "vertices": 10329,
+  "headProtected": 3619,
+  "rigidFace": 4694,
+  "textureSha256": "4658525dbc9083e1846aa9a0805684d8d6979b411d956486277cb16adb44cffd",
+  "rigSha256": "5af96eb88394451a6269c520287b430d9fe84d9da6ddae9366ed04276615b022",
+  "parts": 5,
+  "gzipBytes": 3931716,
+  "face": [
+    0,
+    1.735,
+    0.095
+  ],
+  "clearance": 0.125,
+  "originalSourceVertices": 7823,
+  "originalSourceTriangles": 11214,
+  "continuousEarChart": true,
+  "skinWeights": "surface-distance partition with graph diffusion",
+  "decimationApplied": false
+}

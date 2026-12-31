@@ -5,7 +5,7 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=160';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=177';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=178';
 
 // Both managers use their own approved one-piece original GLB and native rig.
 const variants={carla:{base:'carla',file:'carla',scale:1.15,clearance:APPROVED_AVATARS.carla.clearance*1.15},pau:{base:'lou',file:'lou',scale:1.13,clearance:APPROVED_AVATARS.pau.clearance*1.13}};
@@ -64,6 +64,7 @@ export async function attachManager(T,actor){
  model.scale.setScalar(cfg.scale);if(!data.locked)applyArmSkinPatch(T,model,data.skin);
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;o.userData.aliceImported=true;
  if(data.locked){o.material=cleanerMaterial(T,o.material);
+ if(id==='carla'){o.material.color.setScalar(.68);o.material.emissive.setScalar(.32);o.material.envMapIntensity=.14;}
  if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}}
  meshes.push(o);}});
  const body=meshes.find(o=>o.isSkinnedMesh);if(!body)throw Error('Missing manager rig');
@@ -118,6 +119,7 @@ export async function attachManager(T,actor){
  };
  sitting.advance(1,true);
  const update=(moving,dt,action,ground,seatHeight,surfaceAt,sceneSeat=1)=>{
+  sceneSeat=typeof sceneSeat==='number'&&Number.isFinite(sceneSeat)?T.MathUtils.clamp(sceneSeat,0,1):1;
   gaze.reset();
   clock+=dt;basePose.restore();mixer.update(dt);basePose.capture();
   // Manager avatars stay in the chair even when gesturing or reaching for the tiny button.
