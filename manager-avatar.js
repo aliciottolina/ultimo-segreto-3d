@@ -5,17 +5,17 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=160';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=165';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=177';
 
-// Preserve Carla's existing variant; Pau now uses her approved one-piece original GLB.
-const variants={carla:{base:'lou',file:'lou',scale:1.15,clearance:.146},pau:{base:'lou',file:'lou',scale:1.13,clearance:APPROVED_AVATARS.pau.clearance*1.13}};
+// Both managers use their own approved one-piece original GLB and native rig.
+const variants={carla:{base:'carla',file:'carla',scale:1.15,clearance:APPROVED_AVATARS.carla.clearance*1.15},pau:{base:'lou',file:'lou',scale:1.13,clearance:APPROVED_AVATARS.pau.clearance*1.13}};
 const resources=new Map();
 const boneName=b=>b.name.toLowerCase().replace(/[^a-z0-9]/g,'');
 function load(T,id){
  if(!resources.has(id)){
   const cfg=variants[id],loader=new GLTFLoader(),textureLoader=new T.TextureLoader();
   const url=path=>new URL(path,import.meta.url).href;
-  const task=id==='pau'?loadApprovedAvatar('pau').then(gltf=>({gltf,locked:true})):Promise.all([
+  const task=APPROVED_AVATARS[id]?loadApprovedAvatar(id).then(gltf=>({gltf,locked:true})):Promise.all([
    loader.loadAsync(url('./assets/crew/'+cfg.file+'-rigged.glb?v=90')),
    loadArmSkinPatch(cfg.base),
    (async()=>{const r=await fetch(url('./assets/managers/'+id+'-v111.bin'));if(!r.ok||!r.body)throw Error('Missing manager geometry');return new DataView(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());})(),
@@ -73,7 +73,7 @@ export async function attachManager(T,actor){
  const idle=data.gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Missing manager idle');
  const mixer=new T.AnimationMixer(model);mixer.clipAction(idle).play();
  const priorY=actor.position.y;actor.position.y=0;actor.add(model);actor.updateMatrixWorld(true);
- const faceAnchor=head.worldToLocal(model.localToWorld(new T.Vector3(...(data.locked?APPROVED_AVATARS.pau.face:[0,1.71,.135]))));
+ const faceAnchor=head.worldToLocal(model.localToWorld(new T.Vector3(...(data.locked?APPROVED_AVATARS[id].face:[0,1.71,.135]))));
  mixer.update(0);actor.updateMatrixWorld(true);
  const sitting=createSeatedController(T,actor,model,body,cfg.base),basePose=createPoseCache(body);
  const arms=['l','r'].map(side=>({upper:bones.get('upperarm'+side),fore:bones.get('forearm'+side),hand:bones.get('hand'+side)}));
