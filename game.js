@@ -1,6 +1,7 @@
 import {managerVisitorStance,isManagerVisitor,managerViewport,managerSideShot} from './manager-dialogue.js?v=185';
 import {objectInteractionShot} from './object-camera.js?v=184';
-import {createPeerPoseBudget,selectDetailedPeerShadows,crowdShadowInterval} from './crowd-performance.js?v=181';
+import {createPeerPoseBudget,selectDetailedPeerShadows,crowdPolicy} from './crowd-performance.js?v=186';
+import {socialInteractionShot,shotBlockers} from './social-camera.js?v=186';
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
 import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=166';
 import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=184';
@@ -33,11 +34,11 @@ import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOF
 import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=86';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
-let graphicsLost=false,lowGraphics=false,desktopRelief=false,crowdPressure=false;
+let graphicsLost=false,lowGraphics=false,desktopRelief=false,crowdPressure=false,mobileRelief=false;
 const mobileRender=(matchMedia('(pointer:coarse)').matches||(globalThis.navigator?.maxTouchPoints||0)>0)&&Math.min(innerWidth,innerHeight)<900;
 // A sharp, anti-aliased image is the default; only the lighter graphics fallback may render below CSS resolution.
-const pixelCap=()=>Math.min(devicePixelRatio||1,lowGraphics?.95:mobileRender?1.65:2,Math.max(1,Math.sqrt((mobileRender?1750000:3200000)/Math.max(1,innerWidth*innerHeight))));
-const pixelFloor=()=>Math.min(pixelCap(),lowGraphics?.8:mobileRender?1.20:desktopRelief?.82:1);
+const pixelCap=()=>Math.min(devicePixelRatio||1,lowGraphics?.95:mobileRender?(crowdPressure?1.25:1.65):2,Math.max(1,Math.sqrt((mobileRender?1750000:3200000)/Math.max(1,innerWidth*innerHeight))));
+const pixelFloor=()=>Math.min(pixelCap(),lowGraphics?.8:mobileRender?(crowdPressure?(mobileRelief?.90:1):1.20):desktopRelief?.82:1);
 const preferredPixelRatio=()=>Math.max(pixelFloor(),Math.min(pixelCap(),lowGraphics?.9:mobileRender?1.45:1.5));
 
 function graphicsMessage(message){
@@ -76,6 +77,7 @@ const depthLighting=makeDepthLighting(T,r,!lowGraphics&&!mobileRender);
 let performanceTier=lowGraphics?0:1,renderRatio=preferredPixelRatio(),frameAverage=1/60,qualityCount=0,qualityTime=0,slowFrames=0,lastShadow=-Infinity,fastWindows=0,slowWindows=0,lastQualityChange=0;
 let movingNow=false,lastFrameDraw=-Infinity,shadowDirty=true,renderFailures=0;
 let perfP90=0,perfSlowShare=0,perfSamples=[],perfDrawCalls=0,perfTriangles=0;
+let groupPolicy=crowdPolicy(0,mobileRender,false);
 const peerPoseBudget=createPeerPoseBudget(3);let peerSpawns=0,perfPeerPoses=0,perfShadowPeers=0;
 
 r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=mobileRender?1.04:.98;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
@@ -820,13 +822,13 @@ function updateAutomaticDoors(dt,positions=doorOccupants()){
 let ambientPeople=[];
 let roomWarmPending=false;
 function warmAdjacent(){
- if(roomWarmPending||pendingDoor||graphicsLost||document.hidden||movingNow||portraitView||action&&action!=='sit'||!roomCache.size)return;
+ if(crowdPressure&&frameAverage>.045||roomWarmPending||pendingDoor||graphicsLost||document.hidden||movingNow||portraitView||action&&action!=='sit'||!roomCache.size)return;
  const candidates=OFFICE_DOORS[zone].filter(d=>!roomCache.has(d.to)&&performance.now()>=(roomRetryAt.get(d.to)||0));
  if(!candidates.length)return;
  const nearest=candidates.sort((d,e)=>Math.hypot(X(d.x)-a.position.x,Z(d.z)-a.position.z)-Math.hypot(X(e.x)-a.position.x,Z(e.z)-a.position.z))[0];
  if(!modal&&Math.hypot(X(nearest.x)-a.position.x,Z(nearest.z)-a.position.z)>7.1)return;
  const from=zone;roomWarmPending=true;
- const run=()=>{roomWarmPending=false;if(cinematic||zone!==from||pendingDoor||graphicsLost||movingNow||portraitView||action&&action!=='sit'||document.hidden||roomCache.has(nearest.to))return;try{ensureRoom(nearest.to)}catch(e){console.warn('Room preload:',e)}};
+ const run=()=>{roomWarmPending=false;if(crowdPressure&&frameAverage>.045||cinematic||zone!==from||pendingDoor||graphicsLost||movingNow||portraitView||action&&action!=='sit'||document.hidden||roomCache.has(nearest.to))return;try{ensureRoom(nearest.to)}catch(e){console.warn('Room preload:',e)}};
  if('requestIdleCallback' in window)requestIdleCallback(run,{timeout:850});else setTimeout(run,120);
 }
 function buildRoom(){
@@ -1564,11 +1566,11 @@ function refreshPoseFrustum(){poseFrustum.setFromProjectionMatrix(poseProjection
 function actorInView(actor){if(!poseFrustumReady)return true;poseSphere.center.set(actor.position.x,actor.position.y+.95,actor.position.z);return poseFrustum.intersectsSphere(poseSphere);}
 function updatePeerShadowBudget(){
  const peers=[];
- for(const actor of remote.values()){
-  const d=actor.userData;if(!d.aliceModel)continue;
+ for(const actor of [...remote.values(),...ambientPeople.filter(o=>o.userData.cleaner||o.userData.stage)]){
+  const d=actor.userData;if(!d.aliceModel?.meshes?.length)continue;
   peers.push({actor,distance:Math.hypot(actor.position.x-c.position.x,actor.position.z-c.position.z),visible:actorInView(actor),wasDetailed:d.shadowProxyActive===false,protected:socialState?.partner===actor||portraitView?.companion===actor||gazingActors.has(actor)});
  }
- const exact=crowdPressure?selectDetailedPeerShadows(peers):null;perfShadowPeers=0;
+ const exact=crowdPressure?selectDetailedPeerShadows(peers,groupPolicy.shadowLimit):null;perfShadowPeers=0;
  for(const {actor} of peers){
   const d=actor.userData,cheap=crowdPressure&&!exact.has(actor);
   setPeerShadowMode(actor,cheap);if(!cheap)perfShadowPeers++;
@@ -1860,11 +1862,11 @@ function animateActor(actor,moving,dt,action=''){
  // Local walking and seat transitions retain full update frequency; distant
  // peers and idle poses do not need to resolve full IK every display refresh.
  let interval=actor===a?(moving||action==='sit'&&seatTransfer?0:1/30):(moving?1/30:1/16);
- if(performanceTier===0)interval=Math.max(interval,actor===a?1/30:1/20);if(d.stage||d.cleaner)interval=0;
- const stagger=!mobileRender&&!cinematic&&actor!==a&&!d.stage&&!d.cleaner&&!d.socialPartner&&(!action||action==='sit');
+ if(performanceTier===0&&actor!==a)interval=Math.max(interval,1/20);if(d.stage||d.cleaner)interval=0;
+ const stagger=!cinematic&&actor!==a&&!d.stage&&!d.cleaner&&!d.socialPartner&&(!action||action==='sit');
  if(stagger){
   const visible=actorInView(actor),near=Math.hypot(actor.position.x-a.position.x,actor.position.z-a.position.z)<3.2;
-  if(!visible&&!near)interval=Math.max(interval,.25);else if(crowdPressure)interval=Math.max(interval,moving?1/24:1/14);
+  if(!visible&&!near)interval=Math.max(interval,crowdPressure?groupPolicy.peerDistant:.25);else if(crowdPressure)interval=Math.max(interval,moving?groupPolicy.peerMoving:groupPolicy.peerIdle);
   if(visible&&!d.poseWasVisible){d.poseDeadline=0;d.poseJustVisible=true;}d.poseWasVisible=visible;
  }
  const now=performance.now(),same=d.previousPoseAction===action&&d.previousMoving===moving;d.poseElapsed=(d.poseElapsed||0)+dt;
@@ -2910,7 +2912,7 @@ function performSocial(q){
   if(portraitView.twoShot){
    // The NPC turns only after the interaction starts; rebuild the frontal
    // shot immediately and hold it for the complete spoken reply.
-   portraitView.dialogueShot=null;portraitView.position=null;
+   portraitView.dialogueShot=null;portraitView.socialFrame=null;portraitView.socialAttempted=false;portraitView.position=null;
    if(speech?.actor===partner){const until=Math.max(actionUntil,speech.until);portraitView.expiresAt=until;actionUntil=until;partner.userData.socialUntil=until;holdStage(partner,Math.max(0,until-performance.now())+300);}
    followCamera(0);
   }
@@ -3104,6 +3106,23 @@ function conversationHeadings(partner){
 }
 // The automatic object shot is solved once at the beginning of a gesture.
 // Raycast real furniture, not skinned avatars or a guessed desk rectangle.
+function interactionBystanders(partner=null){
+ const people=[...new Set([...remote.values(),...ambientPeople])];
+ return people.filter(o=>o!==a&&o!==partner&&o.parent&&o.visible).map(o=>{
+  const y=o.position.y,h=o.userData.aliceModel?.height??1.86,seat=o.userData.networkSeated||o.userData.ambient?.seated;
+  const top=seat?Math.min(y+h,actorFaceWorld(T,o).y+.20):y+h+.10;
+  return {actor:o,min:[o.position.x-.37,y+.10,o.position.z-.37],max:[o.position.x+.37,top,o.position.z+.37]};
+ });
+}
+function clearSocialShot(p,partner,b){
+ const face=actorFaceWorld(T,a),other=actorFaceWorld(T,partner),blockers=interactionBystanders(partner);
+ const boxCache=p.socialFurniture??=(cameraOccluders(T,roomGroup));
+ const from=new T.Vector3(),dir=new T.Vector3();
+ const furnitureClear=(point,pos)=>{from.fromArray(point);dir.fromArray(pos).sub(from);const d=dir.length();return d>.38&&!Number.isFinite(closestCameraObstacle(T,boxCache,from,dir.multiplyScalar(1/d),d-.12,.10));};
+ const hallLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u[0])>.001&&center[0]*u[0]<0){const cross=-center[0]/u[0],z=center[2]+u[2]*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
+ const opts={faces:[face.toArray(),other.toArray()],origins:[a.position.toArray(),partner.position.toArray()],headings:[a.rotation.y,partner.rotation.y],room:b,aspect:c.aspect,fov:c.fov,distance:p.distance,blockers,furnitureClear,roomLimit:hallLimit,top:mobileRender?.41:.62,previous:p.socialFrame};
+ return socialInteractionShot(opts)||socialInteractionShot({...opts,furnitureClear:()=>true});
+}
 function automaticObjectShot(p,b,holding=false){
  const face=actorFaceWorld(T,a),source=p.target?.prop,personal=DESK_PROP_BY_ACTION[action];
  const tableAction=['type','mouse','calculator','wash','printer','press'].includes(action)||personal?.mode==='puzzle';
@@ -3122,21 +3141,27 @@ function automaticObjectShot(p,b,holding=false){
 
  roomGroup.updateMatrixWorld(true);
  const meshes=worldPickMeshes(roomGroup,true).filter(mesh=>{for(let node=mesh;node;node=node.parent){if(node===source)return false;if(node===roomGroup)break;}return true;});
- const ray=new T.Raycaster(),from=new T.Vector3(),dir=new T.Vector3(),hits=[];
- const canSee=(point,pos)=>{
+ const ray=new T.Raycaster(),from=new T.Vector3(),dir=new T.Vector3(),hits=[],blockers=interactionBystanders(),visibilityCache=new Map();
+ const furnitureClear=(point,pos)=>{
+  const key=point.join(',')+'|'+pos.join(',');if(visibilityCache.has(key))return visibilityCache.get(key);
   // Camera-to-subject rays agree with the visible side of solid furniture.
   from.fromArray(pos);dir.fromArray(point).sub(from);const length=dir.length();
   if(length<.35)return false;
   ray.set(from,dir.multiplyScalar(1/length));ray.near=.06;ray.far=length-.045;
-  for(const mesh of meshes){hits.length=0;ray.intersectObject(mesh,false,hits);if(hits.length)return false;}
-  return true;
+  for(const mesh of meshes){hits.length=0;ray.intersectObject(mesh,false,hits);if(hits.length){visibilityCache.set(key,false);return false;}}
+  visibilityCache.set(key,true);return true;
  };
  const roomLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u[0])>.001&&center[0]*u[0]<0){const cross=-center[0]/u[0],z=center[2]+u[2]*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
+ const canSee=(point,pos)=>!shotBlockers(pos,[point],blockers).length&&furnitureClear(point,pos);
  if(holding&&p.objectShot){
   const actual=[face.toArray(),work.toArray(),...(handPoints||[])];
-  if(actual.every(point=>{const projected=new T.Vector3(...point).project(c);return Math.abs(projected.x)<.80&&projected.y<.60&&projected.y>-.78&&canSee(point,p.objectShot.position);}))return p.objectShot;
+  if(actual.every(point=>{const projected=new T.Vector3(...point).project(c);return Math.abs(projected.x)<.80&&projected.y<.60&&projected.y>-.78&&canSee(point,p.objectShot.position);}))return {...p.objectShot,points:actual};
  }
- return objectInteractionShot({face:face.toArray(),work:work.toArray(),object:object.toArray(),heading:p.heading,aspect:c.aspect,fov:c.fov,room:b,distance:p.distance,preferredSide:p.preferredSide,canSee,roomLimit,tableAction,holding,handPoints});
+ const opts={face:face.toArray(),work:work.toArray(),object:object.toArray(),heading:p.heading,aspect:c.aspect,fov:c.fov,room:b,distance:p.distance,preferredSide:p.preferredSide,canSee,roomLimit,tableAction,holding,handPoints};
+ let shot=objectInteractionShot(opts);
+ if(!shot?.visible?.work||!shot?.visible?.hands?.every(Boolean)){const alt=objectInteractionShot({...opts,canSee:furnitureClear});if(alt?.visible?.work&&alt?.visible?.hands?.every(Boolean)||!shot)shot=alt;}
+ if(shot)shot.points=[opts.face,opts.work,...(handPoints||[[work.x+.16*Math.cos(p.heading),work.y,work.z-.16*Math.sin(p.heading)],[work.x-.16*Math.cos(p.heading),work.y,work.z+.16*Math.sin(p.heading)]]),...(holding?[]:[opts.object])];
+ return shot;
 }
 function portraitCamera(dt){
  const p=portraitView,b=bounds();
@@ -3167,6 +3192,21 @@ function portraitCamera(dt){
   }
   if(p.managerFrame&&p.position){
    c.position.copy(p.position);c.lookAt(p.look);if(c.aspect!==innerWidth/innerHeight||c.zoom!==p.renderZoom){c.aspect=innerWidth/innerHeight;c.zoom=p.renderZoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
+   const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
+   return true;
+  }
+ }
+ // The group camera never picks its angle through the body of a third Diva.
+ // Reframe only for meaningful participant motion; moving bystanders are
+ // handled by a temporary camera cutaway rather than an expensive new solve.
+ if(partner&&interaction&&!p.manual&&!p.managerShot&&!p.robyShot){
+  const key=[a.position.x,a.position.z,partner.position.x,partner.position.z,a.rotation.y,partner.rotation.y];
+  if(p.dirty||!p.socialAttempted||now-p.lastCheck>700&&key.some((v,i)=>Math.abs(v-(p.socialKey?.[i]??v))>(i<4?.20:.50))){
+   const shot=clearSocialShot(p,partner,b);p.socialAttempted=true;p.socialKey=key;if(shot){p.socialFrame=shot;p.position=new T.Vector3(...shot.position);p.look=new T.Vector3(...shot.look);p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;}
+   p.dirty=false;p.lastCheck=now;
+  }
+  if(p.socialFrame&&p.position){
+   c.position.copy(p.position);c.lookAt(p.look);if(c.zoom!==p.renderZoom){c.zoom=p.renderZoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
    const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
    return true;
   }
@@ -3528,22 +3568,25 @@ function adaptRenderQuality(raw,now){
  if(!Number.isFinite(raw)||raw<=.001||modal)return;
  // Isolated loading spikes must not permanently blur the office. Judge several sustained windows instead.
  perfSamples.push(Math.min(raw,2));if(perfSamples.length>240)perfSamples.shift();raw=Math.min(raw,.25);qualityTime+=raw;qualityCount++;if(raw>.038)slowFrames++;
- if(qualityTime<2.5||qualityCount<8)return;
+ if(qualityTime<(crowdPressure?1.25:2.5)||qualityCount<(crowdPressure?5:8))return;
  frameAverage=perfSamples.length?perfSamples.reduce((sum,v)=>sum+v,0)/perfSamples.length:qualityTime/qualityCount;const slowShare=slowFrames/qualityCount;const sorted=[...perfSamples].sort((a,b)=>a-b);perfP90=sorted[Math.min(sorted.length-1,Math.floor(sorted.length*.9))]||0;perfSlowShare=sorted.filter(v=>v>.05).length/Math.max(1,sorted.length);perfSamples=[];
  const windowAverage=qualityTime/qualityCount;
  if(!mobileRender&&!lowGraphics&&windowAverage>.055&&slowShare>.65&&(slowWindows>=1||windowAverage>.075&&performanceTier===0))desktopRelief=true;
- if(!mobileRender&&crowdPressure&&performanceTier>1)performanceTier=1;
+ if(crowdPressure&&performanceTier>1)performanceTier=1;
+ if(mobileRender&&crowdPressure&&windowAverage>.048&&slowShare>.55)mobileRelief=true;
+ if(!crowdPressure)mobileRelief=false;
  const max=pixelCap(),min=pixelFloor(),preferred=preferredPixelRatio();let next=renderRatio,oldTier=performanceTier;
  if(windowAverage>.038&&slowShare>.45){
   slowWindows++;fastWindows=0;
-  if(slowWindows>=(windowAverage>.075?1:2)&&now-lastQualityChange>3500){
+  if(slowWindows>=(windowAverage>.075?1:2)&&now-lastQualityChange>(crowdPressure?1500:3500)){
    // Reclaim expensive effects before reducing the visual resolution.
-   if(performanceTier>0)performanceTier--;else next=Math.max(min,renderRatio-.10);
+   if(performanceTier>0)performanceTier--;else next=Math.max(min,renderRatio-(crowdPressure?.12:.10));
    slowWindows=0;
   }
  }else if(windowAverage<.026&&!lowGraphics){
   fastWindows++;slowWindows=0;
   if(fastWindows>=3&&now-lastQualityChange>5000){
+   if(mobileRelief&&crowdPressure)mobileRelief=false;
    if(renderRatio<preferred-.025)next=Math.min(preferred,renderRatio+.10);
    else if(performanceTier<(crowdPressure?1:2))performanceTier++;
    else next=Math.min(max,renderRatio+.08);
@@ -3558,7 +3601,15 @@ function adaptRenderQuality(raw,now){
 }
 function renderWorldFrame(){
  r.setRenderTarget(null);
- r.render(s,c);
+ const p=portraitView;
+ if(p?.kind!=='interaction'){r.render(s,c);return;}
+ const hidden=[];
+ for(const actor of [a,...remote.values(),...ambientPeople])for(const child of actor.children)if(child.isSprite&&child.userData.labelAspect&&child.visible){child.visible=false;hidden.push(child);}
+ const points=p.socialFrame?.points||p.objectShot?.points;
+ if(points&&p.position){
+  for(const actor of shotBlockers(c.position.toArray(),points,interactionBystanders(p.companion)))if(actor.visible){actor.visible=false;hidden.push(actor);}
+ }
+ try{r.render(s,c);}finally{for(const node of hidden)node.visible=true;}
 }
 function loop(){
  requestAnimationFrame(loop);const rawDt=clock.getDelta(),now=performance.now();if(testRoomEnabled())updateReplayControl();
@@ -3571,7 +3622,7 @@ function loop(){
  if(modal&&!seatTransfer&&now-lastFrameDraw<100){if(mode==='online'&&joined&&now-lastPoll>850){lastPoll=now;sync()}return}
  if(cinematic){for(const b of remote.values())if(b.userData.shadowProxyActive)setPeerShadowMode(b,false);hideRoamingCleaners();try{if(cinematic.kind==='finale')renderRelaxFinale(now);else renderPauScene(now)}catch(e){console.warn('Cinematic recovery:',e);if(cinematic?.kind==='finale')finishRelaxFinale();else finishPauScene();}if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync();}return;}
  const dt=movementFrameTime(rawDt),renderDt=modal?.016:rawDt;let x=0,z=0,power=0,mobileSpeed=null;
- try{crowdPressure=!mobileRender&&others.filter(o=>o.zone===zone&&roles[o.role]).length>=3;peerPoseBudget.reset();peerSpawns=0;refreshPoseFrustum();adaptRenderQuality(rawDt,now);
+ try{groupPolicy=crowdPolicy(others.filter(o=>o.zone===zone&&roles[o.role]).length,mobileRender,movingNow,mobileRelief);crowdPressure=groupPolicy.active;peerPoseBudget.reset(groupPolicy.poseLimit);peerSpawns=0;refreshPoseFrustum();adaptRenderQuality(rawDt,now);
  updateDesktopHold(now);
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
  let j=desktopMovement&&(kx||ky)?0:Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>JOY_DEADZONE?joyX:kx,dy=j>JOY_DEADZONE?-joyY:ky;if(j<=JOY_DEADZONE)yaw=keyYaw??a.rotation.y;
@@ -3640,19 +3691,19 @@ function loop(){
   if(portraitView?.incomingKey===incoming.player_id)portraitView.expiresAt=now+1200;
   else if(!portraitView){updateConversationGazes(now);beginInteractionView({type:'social',actor:incomingPeer,gesture:incomingGesture},!!seated,now+1200);if(portraitView)portraitView.incomingKey=incoming.player_id;}
  }else if(portraitView?.incomingKey)finishInteractionView();
- ambientElapsed+=dt;if(ambientElapsed>=1/25){updateAmbient(ambientElapsed);ambientElapsed=0;}
+ ambientElapsed+=dt;if(ambientElapsed>=(crowdPressure&&mobileRender?1/18:1/25)){updateAmbient(ambientElapsed);ambientElapsed=0;}
  updateConversationGazes(now);followCamera(dt);updateSpeech(now);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);refreshPoseFrustum();updatePeerShadowBudget();
  // Static contact shadows remain in every frame, while the expensive sun
  // map is refreshed at a bounded interval rather than a full second render.
  if(movingNow||action&&action!=='sit'||ambientPeople.length||[...doorMotions.values()].some(m=>m.progress>0&&m.progress<1)||conferenceMotion.progress>0&&conferenceMotion.progress<1)shadowDirty=true;
  perfPeerPoses=peerPoseBudget.used;
- const shadowInterval=crowdPressure?crowdShadowInterval(performanceTier,movingNow):performanceTier===0?300:mobileRender?170:105;
+ const shadowInterval=crowdPressure?(mobileRender?(movingNow?500:700):(movingNow?370:530)):performanceTier===0?300:mobileRender?170:105;
  if(shadowDirty&&now-lastShadow>=shadowInterval){r.shadowMap.needsUpdate=true;lastShadow=now;shadowDirty=false}
  // Restore the detailed desktop lighting whenever a fast PC is stationary.
  // Movement uses the existing physically lit materials, sky and contacts.
  if(performanceTier===2&&!crowdPressure&&!mobileRender&&!movingNow&&!modal&&!portraitView&&(!action||action==='sit'))depthLighting.render(s,c,renderDt);else renderWorldFrame();
  perfTriangles=r.info.render.triangles;perfDrawCalls=r.info.render.calls;lastFrameDraw=now;renderFailures=0;
- if(now-lastWarm>1600){lastWarm=now;warmAdjacent()}
+ if((!crowdPressure||frameAverage<=.045)&&now-lastWarm>1600){lastWarm=now;warmAdjacent()}
  if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync()}
  if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;
  }catch(err){
