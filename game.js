@@ -1,12 +1,12 @@
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
-import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=164';
-import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=165';
+import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=166';
+import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=166';
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
-import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=164';
+import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=166';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=146';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=164';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=166';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=149';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
@@ -14,16 +14,17 @@ import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {dialogueDock} from './speech-layout.js?v=139';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
-import {dialogueShot,robyDialogueShot} from './dialogue-camera.js?v=165';
+import {dialogueShot,robyDialogueShot} from './dialogue-camera.js?v=166';
+import {createRigGaze,seatedStance,isDialogue} from './conversation-gaze.js?v=166';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=159';
-import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=164';
+import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=166';
 import {sampleCleaner,CLEANER_CYCLE} from './cleaners.js?v=157';
 import {cleanerMotionTargets} from './cleaner-motion.js?v=148';
 import {makeCleanerProps} from './cleaner-props.js?v=128';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=80';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=152';
-import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOFIA_LINE,finaleEligible,finaleSnapshot,gossipCue,cleanerMeetingPose,relaxSlots,relaxPose} from './finale.js?v=164';
+import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOFIA_LINE,finaleEligible,finaleSnapshot,gossipCue,cleanerMeetingPose,relaxSlots,relaxPose} from './finale.js?v=166';
 import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=86';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
@@ -308,7 +309,7 @@ function wallDecor(id){
   for(const [z,k] of [[4.55,0],[8.55,1],[12.55,2]])framedArt('left',z,2.52,1.0,1.35,k);
   framedArt('back',8.4,2.5,1.15,1.51,2);framedArt('front',16.6,2.55,1.6,1.75,1);
  }else if(id==='room4'){
-  framedArt('right',10.8,2.43,1.25,1.55,5);framedArt('front',7.4,2.36,1.30,1.50,3);
+  framedArt('right',10.8,2.43,1.25,1.55,5);framedArt('front',13.5,2.36,1.30,1.50,3);
  }else if(id==='carla'||id==='boss'){
   framedArt('left',8.55,2.55,1.63,1.86,id==='carla'?1:0);framedArt('front',7.9,2.46,1.10,1.45,id==='carla'?2:1);
  }else if(id==='room3'){framedArt('left',10.1,2.12,.84,1.08,0);}
@@ -985,7 +986,7 @@ function syncRobyBar(state){
  const r=state.group.userData.roby;if(!r)return;const active=!!second;r.laptop.visible=!active;
  if(r.active!==active){r.active=active;const pose=robyStage(active),npc=r.actor,st=npc.userData.stage;
   npc.position.set(X(pose.x),pose.seated?-.22:0,Z(pose.z));npc.rotation.y=pose.yaw;npc.userData.ambient.seated=pose.seated;npc.userData.ambient.heading=pose.yaw;npc.userData.ambient.home.copy(npc.position);
-  st.pose=pose;st.hold=0;st.clock=0;npc.userData.socialUntil=0;clearInteraction(npc);st.reachPose={};st.headPose=[0,0,0];npc.userData.cachedSeat=null;npc.userData.cachedSeatZone=null;shadowDirty=true;
+  st.pose=pose;st.hold=0;st.clock=0;npc.userData.socialUntil=0;npc.userData.socialSource=null;clearInteraction(npc);st.reachPose={};st.headPose=[0,0,0];npc.userData.cachedSeat=null;npc.userData.cachedSeatZone=null;shadowDirty=true;
  }
  const at=state.obs.indexOf(r.obstacle);if(active&&at<0)state.obs.push(r.obstacle);else if(!active&&at>=0)state.obs.splice(at,1);
 }
@@ -1217,11 +1218,11 @@ function makeDivaActor(id){
   limbs.push({arm,elbow,hand,leg,shin,foot,shoe,side});
  }
  divaBatch(face);divaBatch(body);a.userData={limbs,phase:0,role:id,stride:0};
- if(NPC_NAMES[id]){const head=new T.Group();a.add(head);head.position.y=1.53+H;face.position.y=-1.53;head.add(face);const mouth=divaBall(0,-.045,.168,.026,0x8e4845,head,[1.10,.14,.24]);a.userData.faceRig={head,brows,mouth};}
+ {const head=new T.Group();a.add(head);head.position.y=1.53+H;face.position.y=-1.53;head.add(face);const mouth=NPC_NAMES[id]?divaBall(0,-.045,.168,.026,0x8e4845,head,[1.10,.14,.24]):null;a.userData.faceRig={head,brows,mouth};}
 a.position.y=-.021;return a;
 }
 
-function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){import('./crew-avatar.js?v=165').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){import('./crew-avatar.js?v=166').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
@@ -1264,7 +1265,7 @@ function addStageNpc(id){
  const {head,mouth}=npc.userData.faceRig;npc.userData.npc=id;npc.userData.stage={clock:0,hold:0,lastCue:null};npc.userData.ambient={id,activity:'stage',seated:!!d.seated,phase:0,head,mouth,heading:d.yaw,home:npc.position.clone()};
  if(id==='mike'){const pack=new T.Group(),chip=new T.Group();for(const g of [pack,chip]){g.userData.interactionProp=true;npc.add(g);}box(.16,.22,.07,0xd78e33,0,.06,0,pack);box(.163,.035,.075,0x9b443a,0,.165,0,pack);box(.16,.027,.073,0x9b443a,0,-.045,0,pack);ball(0,.067,.041,.046,0xffddb0,pack,[1.15,.85,.18]);box(.064,.037,.018,0xf5c071,0,.012,.035,chip);npc.userData.stage.pack=pack;npc.userData.stage.chip=chip;}
  ambientPeople.push(npc);if(id==='mike')obs.push({x:X(d.x),z:Z(d.z),w:.46,d:.45});
- if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=165').then(m=>m.attachCrew(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Stage NPC '+id+' fallback:',e));
+ if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=166').then(m=>m.attachCrew(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Stage NPC '+id+' fallback:',e));
  return npc;
 }
 function holdStage(actor,ms=8000){if(actor?.userData.stage)actor.userData.stage.hold=performance.now()+ms;}
@@ -1356,11 +1357,12 @@ function updateAmbientPerson(npc,dt){
  }
 }
 function updateAmbient(dt){if(zone==='hall'&&roomGroup.userData.meetingScreen){roomGroup.userData.meetingClock+=dt;paintMeetingScreen(roomGroup.userData.meetingScreen,meetingStage(roomGroup.userData.meetingClock).screen);}for(const npc of ambientPeople){
- const d=npc.userData;if(d.cleaner)continue;if(d.socialUntil>performance.now()){if(d.stage?.pack){d.stage.pack.visible=d.stage.chip.visible=false;}if(d.npc==='roby'&&d.ambient.seated&&d.socialGesture!=='socialhug'){animateActor(npc,false,dt,'sit');if(d.aliceModel?.stageHead)d.aliceModel.stageHead(d.robyLook||0,.045*Math.sin(performance.now()/220));else d.ambient.head.rotation.y=d.robyLook||0;}else animateActor(npc,false,dt,d.socialGesture);npcExpression(npc,d.socialAngry,d.socialGesture==='talk'||d.socialGesture==='defend'||d.socialGesture==='insult',performance.now()/1000);}
- else{if(d.socialUntil){d.socialUntil=0;npc.position.copy(d.ambient.home);npc.rotation.y=d.ambient.heading;d.managerLook=0;for(const limb of d.limbs)if(limb.cup)limb.cup.visible=true;clearInteraction(npc);}
+ const d=npc.userData;if(d.cleaner)continue;if(d.socialUntil>performance.now()){if(d.stage?.pack){d.stage.pack.visible=d.stage.chip.visible=false;}if(d.ambient.seated&&isDialogue(d.socialGesture)&&!d.manager)animateActor(npc,false,dt,'sit');else animateActor(npc,false,dt,d.socialGesture);npcExpression(npc,d.socialAngry,d.socialGesture==='talk'||d.socialGesture==='defend'||d.socialGesture==='insult',performance.now()/1000);}
+ else{if(d.socialUntil){d.socialUntil=0;d.socialSource=null;npc.position.copy(d.ambient.home);npc.rotation.y=d.ambient.heading;d.managerLook=0;for(const limb of d.limbs)if(limb.cup)limb.cup.visible=true;clearInteraction(npc);}
  updateAmbientPerson(npc,dt);if(d.npc==='pau')npcExpression(npc,!!d.speechAngry||role==='sofia'&&Math.hypot(npc.position.x-a.position.x,npc.position.z-a.position.z)<2.8,speech?.actor===npc,performance.now()/1000);else if(speech?.actor===npc)npcExpression(npc,false,true,performance.now()/1000);}
 }if(zone==='room3')updateBathLid(dt);}
 function npcExpression(npc,angry=false,talking=false,t=0){
+ npc.userData.fallbackGaze?.reset();
  if(npc.userData.managerModel){npc.userData.aliceModel.expression(angry,talking,t);return;}const f=npc.userData.faceRig;if(!f)return;
  for(const {brow,side} of f.brows){brow.rotation.z=angry?side*.36:0;brow.position.y=angry?1.637:1.65;}
  f.head.rotation.x=angry?.10:0;f.head.rotation.z=angry?.025*Math.sin(t*5):0;
@@ -1370,7 +1372,7 @@ function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
  const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
  ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);
- if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=165').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
+ if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=166').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
 }
 // The cleaners are a unique roaming cast, not extra multiplayer slots.
 // Their route time is shared by clients online; brief social holds are local
@@ -1389,7 +1391,7 @@ function ensureRoamingCleaners(){
   actor.userData.cleaner=entry;roamingCleaners.push(entry);
   props.mop.userData.interactionProp=true;
   for(const g of [props.pack,props.chip,...props.poms]){g.userData.interactionProp=true;actor.add(g);}
-  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=165').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
+  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=166').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
  }
 }
 function holdCleaner(actor,ms=8000,replace=false){
@@ -1404,7 +1406,7 @@ function cleanerPose(entry,mode,p,dt,now){
  if(d.socialUntil>now){
   actor.position.y-=d.cleanerHop||0;d.cleanerHop=0;animateActor(actor,false,dt,d.socialGesture);if(d.socialGesture==='kickreact'){const u=(now-d.kickReactionStart)/INTERACTION_DURATION.kicknpc;const p=T.MathUtils.clamp((u-.34)/.37,0,1);d.cleanerHop=.16*Math.sin(Math.PI*p);actor.position.y+=d.cleanerHop;}npcExpression(actor,d.socialAngry,d.socialGesture==='talk'||d.socialGesture==='defend'||d.socialGesture==='insult',now/1000);return;
  }
- if(d.socialUntil){d.socialUntil=0;actor.position.y-=d.cleanerHop||0;d.cleanerHop=0;clearInteraction(actor);}
+ if(d.socialUntil){d.socialUntil=0;d.socialSource=null;actor.position.y-=d.cleanerHop||0;d.cleanerHop=0;clearInteraction(actor);}
  const phase=p.phase;
  // Slow work pace and small, separately animated mop strokes.
  if(mode==='clean'){
@@ -1669,7 +1671,7 @@ function animateActor(actor,moving,dt,action=''){
  let interval=actor===a?(moving||action==='sit'&&seatTransfer?0:1/30):(moving?1/30:1/16);
  if(performanceTier===0)interval=Math.max(interval,actor===a?1/30:1/20);if(d.stage)interval=0;
  d.poseElapsed=(d.poseElapsed||0)+dt;if(d.previousPoseAction===action&&d.previousMoving===moving&&d.poseElapsed<interval)return false;
- dt=Math.min(.18,d.poseElapsed);d.poseElapsed=0;d.previousPoseAction=action;d.previousMoving=moving;
+ d.fallbackGaze?.reset();dt=Math.min(.18,d.poseElapsed);d.poseElapsed=0;d.previousPoseAction=action;d.previousMoving=moving;
  let seat=null;if(action==='sit'){if(actor===a&&seated?.seat)seat=seated.seat;else if(d.cachedSeatZone===zone&&d.cachedSeat)seat=d.cachedSeat;else{let best=Infinity;for(const q of targets)if(q.type==='seat'){const dist=Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z);if(dist<best){best=dist;seat=q}}d.cachedSeat=seat;d.cachedSeatZone=zone;}}else d.cachedSeat=null;
 
  if(d.aliceModel){const profile=seat?seatProfile(seat):undefined;d.aliceModel.update(moving,dt,action,groundAt(actor.position.x,actor.position.z),profile?.height??.59,groundAt,profile);for(const l of d.limbs){const f=d.aliceModel.contacts.find(f=>f.side===l.side);if(f)footContact(actor,l,f.forward,f.ground??footGround(actor,l.side,f.forward+.06),f.lift,f.x);}actorGroundShadow(actor);updateHeldProp(actor,action,moving,dt);return true;}const k=1-Math.exp(-dt*12);d.stride=T.MathUtils.lerp(d.stride,moving&&action!=='sit'?1:0,k);
@@ -1738,21 +1740,24 @@ function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
 function go(q){
  if(!q||modal||pendingDoor||cinematic||!isActiveTarget(q))return;if(portraitView?.kind==='interaction'&&portraitView.target===q&&performance.now()<portraitView.expiresAt)return;if(seated){stand();if(seatTransfer)seatTransfer.after=q;return;}if(seatTransfer){seatTransfer.after=q;return;}
  ready=false;action='';actionUntil=0;finishInteractionView();path=[];target=null;autoDoor=null;stuckRoute=0;if(distance(q)<(q.gesture==='kicknpc'?.10:q.type==='door'?.55:q.precise?.28:1.15)&&q.type!=='walk'){use(q);return}
- const direct=(u,v)=>{const n=Math.max(1,Math.ceil(Math.hypot(v.x-u.x,v.z-u.z)/.12));for(let i=1;i<=n;i++){const f=i/n;if(!valid(u.x+(v.x-u.x)*f,u.z+(v.z-u.z)*f,true))return false}return true};
- if(direct(a.position,q)){path=[{x:q.x,z:q.z}];target=q;return;}
+ const route=planWalk(q);if(!route){toast('Il passaggio è bloccato.');return;}path=route;
+ target=path.length?q:null;if(!path.length&&q.type!=='walk'&&distance(q)<(q.precise?.38:1.5))use(q);
+}
+function planWalk(q,origin=a.position){ const direct=(u,v)=>{const n=Math.max(1,Math.ceil(Math.hypot(v.x-u.x,v.z-u.z)/.12));for(let i=1;i<=n;i++){const f=i/n;if(!valid(u.x+(v.x-u.x)*f,u.z+(v.z-u.z)*f,true))return false}return true};
+ if(direct(origin,q))return [{x:q.x,z:q.z}];
  const step=.5,N=40,M=34,cell=(x,z)=>Math.max(0,Math.min(N-1,Math.floor((x+10)/step)))+N*Math.max(0,Math.min(M-1,Math.floor((z+8.5)/step))),p=i=>({x:(i%N+.5)*step-10,z:(Math.floor(i/N)+.5)*step-8.5});
  const checked=new Int8Array(N*M),clear=i=>{if(checked[i])return checked[i]===1;const v=p(i),ok=valid(v.x,v.z,true);checked[i]=ok?1:-1;return ok};
- const start=cell(a.position.x,a.position.z);let goal=cell(q.x,q.z);
+ const start=cell(origin.x,origin.z);let goal=cell(q.x,q.z);
  if(!clear(goal)){let best=Infinity;for(let i=0;i<N*M;i++)if(clear(i)){const v=p(i),d=Math.hypot(v.x-q.x,v.z-q.z);if(d<best){best=d;goal=i}}}
- if(!clear(goal)){toast('Il passaggio è bloccato.');return;}
+ if(!clear(goal))return null;
  const dest=p(goal),h=i=>{const v=p(i);return Math.hypot(v.x-dest.x,v.z-dest.z)},open=[start],came=new Map(),cost=new Map([[start,0]]),seen=new Set();let found=false;
  while(open.length){open.sort((a,b)=>cost.get(b)+h(b)-cost.get(a)-h(a));const i=open.pop();if(i===goal){found=true;break}if(seen.has(i))continue;seen.add(i);const ix=i%N,iz=Math.floor(i/N);
   for(const dx of [-1,0,1])for(const dz of [-1,0,1]){if(!dx&&!dz)continue;const nx=ix+dx,nz=iz+dz,j=nx+N*nz;if(nx<0||nx>=N||nz<0||nz>=M||!clear(j)||seen.has(j)||dx&&dz&&(!clear(i+dx)||!clear(i+dz*N)))continue;const n=cost.get(i)+Math.hypot(dx,dz);if(n<(cost.get(j)??Infinity)){cost.set(j,n);came.set(j,i);open.push(j)}}
  }
- if(!found){toast('Il passaggio è bloccato.');return}
- let nodes=[];for(let i=goal;i!==start&&came.has(i);i=came.get(i))nodes.unshift(p(i));if(direct(nodes.at(-1)||a.position,q))nodes.push(q);
- let from=a.position;while(nodes.length){let k=nodes.length-1;while(k>0&&!direct(from,nodes[k]))k--;if(!direct(from,nodes[k]))break;from=nodes[k];path.push(from);nodes.splice(0,k+1)}
- target=path.length?q:null;if(!path.length&&q.type!=='walk'&&distance(q)<(q.precise?.38:1.5))use(q);
+ if(!found)return null;
+ let nodes=[];for(let i=goal;i!==start&&came.has(i);i=came.get(i))nodes.unshift(p(i));if(direct(nodes.at(-1)||origin,q))nodes.push(q);
+ const route=[];let from=origin;while(nodes.length){let k=nodes.length-1;while(k>0&&!direct(from,nodes[k]))k--;if(!direct(from,nodes[k]))break;from=nodes[k];route.push(from);nodes.splice(0,k+1)}
+ return route;
 }
 let seatTransfer=null;
 function beginSeatTransfer(x,z,yaw,duration,kind){
@@ -2285,7 +2290,7 @@ function startRelaxFinale(){
 function relaxCamera(t){
  // Three interior camera setups; the real room stays intact, including its
  // furniture, walls and floor. An orthogonal side angle keeps all seats in view.
- const view=t<6.2?{pos:[10.5,2.2,10.2],aim:[BAR.x-.25,1.37,BAR.z+.30],zoom:1.0}:t<12?{pos:[11.7,2.6,11.9],aim:[8.45,1.15,7.85],zoom:.92}:{pos:[10.6,2.40,4.55],aim:[6.8,1.20,8.2],zoom:.94};
+ const view=t<6.2?{pos:[10.35,2.35,7.35],aim:[BAR.x-.25,1.37,BAR.z+.38],zoom:1.0}:t<12?{pos:[11.20,2.6,11.65],aim:[8.40,1.15,8.0],zoom:.88}:{pos:[10.45,2.40,12.65],aim:[6.8,1.20,8.8],zoom:.94};
  c.position.set(X(view.pos[0]),view.pos[1],Z(view.pos[2]));c.lookAt(X(view.aim[0]),view.aim[1],Z(view.aim[2]));c.zoom=t>=12?Math.min(view.zoom,.88*c.aspect):mobileRender?view.zoom*.73:view.zoom;c.updateProjectionMatrix();
 }
 function renderRelaxFinale(now){
@@ -2597,40 +2602,35 @@ function openSocialMenu(actor,e){
  const dismiss=document.createElement('button');dismiss.className='dismiss';dismiss.textContent='×';dismiss.setAttribute('aria-label','Chiudi');dismiss.onclick=hideSocialMenu;menu.append(dismiss);
  menu.hidden=false;const w=menu.offsetWidth,h=menu.offsetHeight;menu.style.left=Math.max(w/2+8,Math.min(innerWidth-w/2-8,e.clientX))+'px';menu.style.top=Math.max(8,Math.min(innerHeight-h-12,e.clientY+16))+'px';
 }
+function socialReachable(q){const origin=seated?{x:seated.x,z:seated.z}:a.position;if(Math.hypot(origin.x-q.x,origin.z-q.z)<.28)return true;const route=planWalk(q,origin);return !!route?.length&&Math.hypot(route.at(-1).x-q.x,route.at(-1).z-q.z)<.28;}
 function socialApproach(actor,gesture){
  const pos=actor.position;
- // Pau remains seated but needs a natural front/side conversation position.
- // Do not start a conversation from behind the chair or shoulder-to-shoulder.
- if(actor.userData.npc==='pau'&&gesture!=='socialhug'){
-  const base=actor.userData.ambient.heading,rel=wrapAngle(Math.atan2(a.position.x-pos.x,a.position.z-pos.z)-base),d=Math.hypot(pos.x-a.position.x,pos.z-a.position.z);
-  if(d>=.87&&d<=2.08&&Math.abs(rel)<=1.50)return {x:a.position.x,z:a.position.z,score:0};
-  let best=null;
-  for(const radius of [1.05,1.32,1.63,2.04,2.48,2.92,3.45])for(const offset of [1.50,-1.50,1.42,-1.42,1.25,-1.25,.96,-.96,.68,-.68,.35,-.35,0]){
-   const theta=base+offset,x=pos.x+Math.sin(theta)*radius,z=pos.z+Math.cos(theta)*radius;
-   if(!valid(x,z,true))continue;
-   const score=Math.hypot(x-a.position.x,z-a.position.z)+radius*1.65+Math.abs(Math.abs(offset)-1.12)*.18;
-   if(!best||score<best.score)best={x,z,score};
-  }
-  if(best)return best;
+ // Preserve every occupied chair and approach from a natural side, not
+ // from behind the person. The same rule also covers a seated remote Diva.
+ if(isDialogue(gesture)&&conversationSeat(actor)){
+  const stance=seatedStance(seated?{x:seated.x,z:seated.z}:a.position,pos,conversationSeatHeading(actor),(x,z)=>valid(x,z,true),actor.userData.manager?3.9:3.65,socialReachable);
+  return stance;
  }
- // A seated manager can talk from across the desk; no forced walk through furniture.
- if(actor.userData.manager&&gesture!=='socialhug'&&Math.hypot(pos.x-a.position.x,pos.z-a.position.z)<=3.9)return {x:a.position.x,z:a.position.z,score:0};
  // Customers speak to Roby from the public side of the counter, never by
  // trying to path through the bar or the coffee station.
  if(actor.userData.npc==='roby'&&second&&gesture!=='socialhug'){
   const front={x:X(BAR.frontX),z:Z(BAR.frontZ),score:0};
-  if(Math.hypot(pos.x-a.position.x,pos.z-a.position.z)<=1.80&&a.position.z>=Z(BAR.z)+.60)return {x:a.position.x,z:a.position.z,score:0};
-  if(valid(front.x,front.z,true))return front;
+  if(Math.hypot(pos.x-a.position.x,pos.z-a.position.z)<=2.05&&a.position.z>=Z(BAR.z)+.60)return {x:a.position.x,z:a.position.z,score:0};
+  if(valid(front.x,front.z,true)&&socialReachable(front))return front;
+  const alternatives=[-.60,.60,-.86,.86].map(dx=>({x:front.x+dx,z:front.z,score:Math.hypot(front.x+dx-a.position.x,front.z-a.position.z)}));
+  return alternatives.sort((a,b)=>a.score-b.score).find(q=>valid(q.x,q.z,true)&&socialReachable(q))??null;
  }
+ const currentDistance=Math.hypot(pos.x-a.position.x,pos.z-a.position.z);
+ if(isDialogue(gesture)&&currentDistance>=.86&&currentDistance<=1.68&&valid(a.position.x,a.position.z,true))return {x:a.position.x,z:a.position.z,score:0};
  const theta=gesture==='kicknpc'?actor.rotation.y+Math.PI:Math.atan2(a.position.x-pos.x,a.position.z-pos.z);
  const kick=a.userData.kickRig??{reach:.78,shoeReach:.15};const idealKick=T.MathUtils.clamp((actor.userData.kickTarget?.depth??.20)+kick.shoeReach+kick.reach*.86+.035,.88,1.32);
- let best=null;
+ const candidates=[];
  for(const radius of (actor.userData.manager?[.69,.77,.92,1.05,1.25,1.48,1.75,2.0]:gesture==='socialhug'?[.59,.67,.77,.92,1.05,1.25]:gesture==='kicknpc'?[idealKick,idealKick+.07,Math.max(.86,idealKick-.06)]:[.86,1.02,1.20,1.48]))for(const offset of [0,.45,-.45,.9,-.9,1.5,-1.5,Math.PI]){
   const x=pos.x+Math.sin(theta+offset)*radius,z=pos.z+Math.cos(theta+offset)*radius;
   if(!valid(x,z,true))continue;
-  const score=Math.hypot(x-a.position.x,z-a.position.z)+ (gesture==='kicknpc'?Math.abs(radius-idealKick)*14:radius*(gesture==='socialhug'?3.4:.8))+Math.abs(offset)*(gesture==='kicknpc'?1.1:.12);if(!best||score<best.score)best={x,z,score};
+  const score=Math.hypot(x-a.position.x,z-a.position.z)+ (gesture==='kicknpc'?Math.abs(radius-idealKick)*14:radius*(gesture==='socialhug'?3.4:.8))+Math.abs(offset)*(gesture==='kicknpc'?1.1:.12);candidates.push({x,z,score});
  }
- return best;
+ return candidates.sort((a,b)=>a.score-b.score).find(socialReachable)??null;
 }
 function parkCleanerCart(actor,stance){
  const entry=actor.userData.cleaner;if(!entry)return;
@@ -2657,20 +2657,24 @@ function reactNPC(npc,source,gesture,sourceRole){
  // A seated colleague stands in the aisle for the interaction, then returns
  // to the original seat. The original collision map stays fixed.
  const dx=source.position.x-npc.position.x,dz=source.position.z-npc.position.z,len=Math.hypot(dx,dz);
- if(d.ambient.seated&&!d.manager&&!(d.npc==='roby'&&gesture!=='socialhug')&&len>.74){const k=Math.min(.30,(len-.72)/len);npc.position.x+=dx*k;npc.position.z+=dz*k;}
- if(gesture==='kicknpc'){npc.rotation.y=Math.atan2(-dx,-dz);d.kickReactionStart=performance.now();d.kickReactionHome=npc.position.clone();}else if(d.npc==='roby'&&d.ambient.seated&&gesture!=='socialhug'){npc.rotation.y=d.ambient.heading;d.robyLook=T.MathUtils.clamp(wrapAngle(Math.atan2(dx,dz)-d.ambient.heading),-.68,.68);}else if(d.manager){const look=Math.atan2(dx,dz),relative=wrapAngle(look-d.ambient.heading);npc.rotation.y=d.ambient.heading;d.managerLook=T.MathUtils.clamp(relative,d.npc==='pau'?-1.50:-.78,d.npc==='pau'?1.50:.78);if(!d.managerModel)d.ambient.head.rotation.y=d.managerLook;}else npc.rotation.y=Math.atan2(source.position.x-npc.position.x,source.position.z-npc.position.z);
+ if(d.ambient.seated&&!d.manager&&!isDialogue(gesture)&&!(d.npc==='roby'&&gesture!=='socialhug')&&len>.74){const k=Math.min(.30,(len-.72)/len);npc.position.x+=dx*k;npc.position.z+=dz*k;}
+ if(gesture==='kicknpc'){npc.rotation.y=Math.atan2(-dx,-dz);d.kickReactionStart=performance.now();d.kickReactionHome=npc.position.clone();}
+ else if(isDialogue(gesture)&&conversationSeat(npc)){npc.rotation.y=d.ambient.heading;d.managerLook=0;d.robyLook=0;}
+ else if(d.manager){npc.rotation.y=d.ambient.heading;d.managerLook=T.MathUtils.clamp(wrapAngle(Math.atan2(dx,dz)-d.ambient.heading),d.npc==='pau'?-1.50:-.78,d.npc==='pau'?1.50:.78);if(!d.managerModel&&d.ambient.head)d.ambient.head.rotation.y=d.managerLook;}
+ else npc.rotation.y=Math.atan2(dx,dz);
  for(const limb of d.limbs)if(limb.cup)limb.cup.visible=false;
- d.socialUntil=performance.now()+INTERACTION_DURATION[gesture];holdCleaner(npc,INTERACTION_DURATION[gesture]+300,true);holdStage(npc,INTERACTION_DURATION[gesture]+300);d.socialGesture=gesture==='insult'?'defend':gesture==='kicknpc'?'kickreact':gesture;d.socialAngry=d.npc==='pau'&&sourceRole==='sofia'||gesture==='insult'||gesture==='kicknpc';d.finishedInteraction=null;
+ d.socialSource=source;d.socialUntil=performance.now()+INTERACTION_DURATION[gesture];holdCleaner(npc,INTERACTION_DURATION[gesture]+300,true);holdStage(npc,INTERACTION_DURATION[gesture]+300);d.socialGesture=gesture==='insult'?'defend':gesture==='kicknpc'?'kickreact':gesture;d.socialAngry=d.npc==='pau'&&sourceRole==='sofia'||gesture==='insult'||gesture==='kicknpc';d.finishedInteraction=null;
  clearInteraction(npc);d.interaction={action:d.socialGesture,target:null,partner:source,zone,start:performance.now(),duration:INTERACTION_DURATION[gesture]};
 }
 function performSocial(q){
  const partner=q.actor,gesture=q.gesture;if(partner===a){playGesture(gesture,'');if(mode==='online')sync();return;}
- if(!partner?.parent||!partner.visible||Math.hypot(partner.position.x-a.position.x,partner.position.z-a.position.z)>(partner.userData.manager?(gesture==='socialhug'?2.15:4.05):1.85)){toast('Il personaggio si è spostato. Avvicinati di nuovo.');return;}
+ if(!partner?.parent||!partner.visible||Math.hypot(partner.position.x-a.position.x,partner.position.z-a.position.z)>(isDialogue(gesture)&&conversationSeat(partner)?4.05:partner.userData.npc==='roby'&&second&&isDialogue(gesture)?2.10:partner.userData.manager?2.15:1.85)){toast('Il personaggio si è spostato. Avvicinati di nuovo.');return;}
  if(gesture==='kicknpc'){if(distance(q)>.17){go(q);return;}if(valid(q.x,q.z,true)){a.position.x=q.x;a.position.z=q.z;}parkCleanerCart(partner,a.position);}
  const face=actorFaceWorld(T,partner);q.hit={x:partner.position.x,y:face.y,z:partner.position.z,radius:.4};
  a.rotation.y=Math.atan2(partner.position.x-a.position.x,partner.position.z-a.position.z);
  playGesture(gesture,'',INTERACTION_DURATION[gesture],q);socialState={gesture,partner};
  if(partner.userData.npc){reactNPC(partner,a,gesture,role);const line=npcLine(partner.userData.npc,gesture,role,second);if(partner.userData.npc==='pau'&&line.toLowerCase().includes('sofia'))partner.userData.socialAngry=true;if(gesture==='kicknpc'){setTimeout(()=>{if(socialState?.partner===partner&&socialState.gesture===gesture&&partner.visible)speak(partner,actorName(partner),line);},1000);}else speak(partner,actorName(partner),line);}
+ if(isDialogue(gesture)){movingNow=false;updateConversationGazes();}
  if(portraitView){portraitView.companion=partner;portraitView.distance=mobileRender?5.1:4.5;portraitView.dirty=true;
   if(portraitView.twoShot){
    // The NPC turns only after the interaction starts; rebuild the frontal
@@ -2725,7 +2729,7 @@ function endPortraitView(){
 // End only the temporary interaction camera. Manual photo mode is independent.
 function finishInteractionView(){
  if(portraitView?.kind!=='interaction')return false;
- if(portraitView.twoShot&&portraitView.companion){const p=portraitView.companion;a.rotation.y=Math.atan2(p.position.x-a.position.x,p.position.z-a.position.z);}
+ if(portraitView.twoShot&&portraitView.companion&&!seated){const p=portraitView.companion;a.rotation.y=Math.atan2(p.position.x-a.position.x,p.position.z-a.position.z);}
  if(speech)clearSpeech();endPortraitView();cameraTransition=null;chaseAssist=null;mobileChasePose=null;
  manualLook=false;mobileOrbit=false;mobileCameraYaw=mobileYawTarget=a.rotation.y;
  lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true;
@@ -2771,31 +2775,50 @@ function beginInteractionView(q=null,sitting=false,expiresAt=performance.now()+(
  $('portraitView').setAttribute('aria-pressed','true');followCamera(0);
 }
 function portraitZoom(factor){if(!portraitView)return;portraitView.distance=T.MathUtils.clamp(portraitView.distance*factor,1.05,5.8);portraitView.dirty=true;followCamera(0)}
-// Stage both faces toward the selected camera, without moving the chairs.
-function conversationHeadings(partner){
- const player=Math.atan2(partner.position.x-a.position.x,partner.position.z-a.position.z);
- const peer=Math.atan2(a.position.x-partner.position.x,a.position.z-partner.position.z);
- const d=partner.userData,fixed=!!d.manager||d.npc==='roby'&&d.ambient?.seated;
- const chairHeading=d.ambient?.heading??partner.rotation.y,pau=d.npc==='pau';
- const look=pau?T.MathUtils.clamp(wrapAngle(peer-chairHeading),-1.50,1.50):0;
- return {player,partner:fixed?(chairHeading+look):peer,chairHeading,fixed,pau,look,limit:pau?.08:d.manager?.78:.68};
+// Gaze belongs to the participants and persists for the entire dialogue, not
+// to the camera. It is also applied when observing another pair online.
+const gazingActors=new Set();
+function conversationSeat(actor){const d=actor.userData;return actor===a?!!seated:!!(d.ambient?.seated||d.networkSeated);}
+function conversationSeatHeading(actor){const d=actor.userData;return actor===a?(seated?.seat?.heading??actor.rotation.y):d.ambient?.heading??d.networkHeading??actor.rotation.y;}
+function gazeRig(actor){
+ const d=actor.userData;if(d.aliceModel?.gaze)return d.aliceModel.gaze;
+ if(d.aliceModel||!d.faceRig?.head?.parent)return null;
+ return d.fallbackGaze??=createRigGaze(T,actor,d.faceRig.head,null,new T.Vector3(0,0,1),()=>actorFaceWorld(T,actor));
 }
-function openConversationFaces(partner,camera){
- const h=conversationHeadings(partner),turn=(actor,base,limit)=>T.MathUtils.clamp(wrapAngle(Math.atan2(camera.x-actor.position.x,camera.z-actor.position.z)-base),-limit,limit);
- a.rotation.y=h.player+turn(a,h.player,h.pau?.40:.66);
- const d=partner.userData;
- if(h.fixed){
-  const yaw=turn(partner,h.partner,h.limit);
-  partner.rotation.y=h.chairHeading;
-  if(d.manager){
-   // Pau follows her interlocutor, not the lens. Camera planning uses her
-   // real gaze direction, while the seat remains fixed.
-   d.managerLook=h.pau?h.look:yaw;
-   if(d.managerModel&&h.pau)d.aliceModel.expression(d.socialAngry,d.socialGesture==='talk'||d.socialGesture==='defend'||d.socialGesture==='insult',performance.now()/1000);
-   else if(!d.managerModel&&d.ambient?.head)d.ambient.head.rotation.y=d.managerLook;
-  }
-  else{d.robyLook=yaw;if(d.aliceModel?.stageHead)d.aliceModel.stageHead(yaw,0);else if(d.ambient?.head)d.ambient.head.rotation.y=yaw;}
- }else partner.rotation.y=h.partner+turn(partner,h.partner,.66);
+function updateConversationGazes(now=performance.now()){
+ const links=new Map(),add=(p,q,allowSeatedDistance=false)=>{
+  if(!p||!q||p===q||!p.parent||!q.parent||!p.visible||!q.visible||Math.hypot(p.position.x-q.position.x,p.position.z-q.position.z)>(allowSeatedDistance?4.1:2.20))return;
+  if(p!==a&&!ambientPeople.includes(p)&&![...remote.values()].includes(p)||q!==a&&!ambientPeople.includes(q)&&![...remote.values()].includes(q))return;
+  if(!links.has(p))links.set(p,q);if(!links.has(q))links.set(q,p);
+ };
+ if(socialState&&isDialogue(socialState.gesture)&&!movingNow)add(a,socialState.partner,conversationSeat(socialState.partner));
+ for(const npc of ambientPeople){
+  const d=npc.userData;if(d.socialUntil>now&&isDialogue(d.socialGesture))add(npc,d.socialSource,conversationSeat(npc));
+ }
+ for(const o of others){
+  if(o.zone!==zone)continue;const social=decodeSocial(o.action);if(!isDialogue(social?.gesture))continue;
+  const source=remote.get(o.player_id),partner=social.target===role?a:ambientPeople.find(n=>n.userData.npc===social.target)||[...remote.values()].find(n=>n.userData.role===social.target);
+  if(!source||!partner||source.userData.networkMoving||partner===a&&movingNow||partner.userData.networkMoving)continue;
+  add(source,partner,conversationSeat(partner));
+ }
+ for(const actor of gazingActors)if(!links.has(actor)){gazeRig(actor)?.reset();actor.userData.conversationHeading=null;gazingActors.delete(actor);}
+ // Turn both roots first. Fixed seats keep their facing and only articulate
+ // the upper body, avoiding intersections with tables and furniture.
+ for(const [actor,partner] of links){
+  actor.rotation.y=conversationSeat(actor)?conversationSeatHeading(actor):Math.atan2(partner.position.x-actor.position.x,partner.position.z-actor.position.z);
+  actor.updateWorldMatrix(true,false);gazeRig(actor)?.reset();
+ }
+ for(let pass=0;pass<2;pass++)for(const [actor,partner] of links){
+  const rig=gazeRig(actor);
+  if(rig){const goal=actorFaceWorld(T,partner);if(!pass||rig.direction().angleTo(goal.clone().sub(actorFaceWorld(T,actor)))>.075)rig.aim(goal,conversationSeat(actor));const dir=rig.direction();actor.userData.conversationHeading=Math.atan2(dir.x,dir.z);}
+  else actor.userData.conversationHeading=actor.rotation.y;
+  gazingActors.add(actor);
+ }
+ if(links.size)shadowDirty=true;
+}
+function conversationHeadings(partner){
+ const player=a.userData.conversationHeading??a.rotation.y,peer=partner.userData.conversationHeading??partner.rotation.y;
+ return {player,partner:peer,fixed:conversationSeat(partner),pau:partner.userData.npc==='pau'};
 }
 function portraitCamera(dt){
  const p=portraitView,b=bounds();
@@ -2823,13 +2846,12 @@ function portraitCamera(dt){
     const hallLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u.x)>.001&&center.x*u.x<0){const cross=-center.x/u.x,z=center.z+u.z*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
     const bubble=$('speechBubble'),rect=!bubble.hidden?bubble.getBoundingClientRect():null;
     const narrow=c.aspect<.88,topNdc=Math.min(narrow?.34:.58,rect?.height?1-2*rect.bottom/innerHeight-.045:narrow?.31:.58);
-    const opts={face:actorFaceWorld(T,partner),heading,robyOrigin:partner.position,playerFace:actorFaceWorld(T,a),playerOrigin:a.position,playerHeading:base.player,aspect:c.aspect,fov:c.fov,room:b,obstacles:p.dialogueObstacles,distance:p.distance,previous:p.dialogueShot,topNdc,bothFaces:true,turnLimits:[base.pau?.40:.66,base.fixed?base.limit:.66],upperBody:base.pau,roomLimit:hallLimit};
+    const opts={face:actorFaceWorld(T,partner),heading,robyOrigin:partner.position,playerFace:actorFaceWorld(T,a),playerOrigin:a.position,playerHeading:base.player,aspect:c.aspect,fov:c.fov,room:b,obstacles:p.dialogueObstacles,distance:p.distance,previous:p.dialogueShot,topNdc,bothFaces:true,turnLimits:[0,0],upperBody:true,roomLimit:hallLimit};
     let shot=robyDialogueShot(T,opts);
     if(!shot||!shot.visible)shot=robyDialogueShot(T,{...opts,obstacles:[]})||shot;
     if(shot){p.dialogueShot=shot;p.position=shot.position;p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;p.dirty=false;p.lastCheck=now;}
    }
    if(p.dialogueShot&&p.position){
-    openConversationFaces(partner,p.position);
     c.position.copy(p.position);c.lookAt(p.look);if(c.zoom!==p.renderZoom){c.zoom=p.renderZoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
     const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
     return true;
@@ -3209,9 +3231,9 @@ function loop(){
  movingNow=moving||!!seatTransfer||!!(x||z);
  if(path.length&&!moving&&!modal){stuckRoute+=dt;if(stuckRoute>1.3){path=[];target=null;stuckRoute=0;toast('Passaggio bloccato. Scegli un altro punto.')}}else stuckRoute=0;
  restoreWalkingZoom(dt,!!(x||z));
- const incoming=!action&&!moving&&!seated&&others.find(p=>p.zone===zone&&decodeSocial(p.action)?.target===role&&Math.hypot(X(p.x)-a.position.x,Z(p.y)-a.position.z)<1.95);
- updateActionLifecycle(now,moving,!!incoming);a.userData.socialPartner=incoming?remote.get(incoming.player_id):socialState?.partner??null;if(incoming)a.rotation.y=Math.atan2(X(incoming.x)-a.position.x,Z(incoming.y)-a.position.z);
- animateActor(a,moving,dt,incoming?(decodeSocial(incoming.action).gesture==='insult'?'defend':decodeSocial(incoming.action).gesture):action);
+ const incoming=(!action||action==='sit')&&!moving&&!seatTransfer&&others.find(p=>p.zone===zone&&decodeSocial(p.action)?.target===role&&Math.hypot(X(p.x)-a.position.x,Z(p.y)-a.position.z)<(seated?4.05:2.10));
+ updateActionLifecycle(now,moving,!!incoming);a.userData.socialPartner=incoming?remote.get(incoming.player_id):socialState?.partner??null;if(incoming&&!seated)a.rotation.y=Math.atan2(X(incoming.x)-a.position.x,Z(incoming.y)-a.position.z);
+ animateActor(a,moving,dt,incoming&&!seated?(decodeSocial(incoming.action).gesture==='insult'?'defend':decodeSocial(incoming.action).gesture):action);
  updateInteractionChoices(now,movingNow);
  let ids=new Set();
  for(const o of others){
@@ -3222,17 +3244,17 @@ function loop(){
   if(movedPacket){b.userData.packet=o.received;b.userData.remoteFromX=b.position.x;b.userData.remoteFromZ=b.position.z;if(Math.hypot(nx-b.position.x,nz-b.position.z)>5){b.userData.remoteFromX=nx;b.userData.remoteFromZ=nz}}
   const alpha=o.travelMs?T.MathUtils.clamp((now-o.received)/o.travelMs,0,1):1,prevX=b.position.x,prevZ=b.position.z;
   b.position.x=T.MathUtils.lerp(b.userData.remoteFromX??nx,nx,alpha);b.position.z=T.MathUtils.lerp(b.userData.remoteFromZ??nz,nz,alpha);
-  const m=Math.hypot(b.position.x-prevX,b.position.z-prevZ)>.0005;
+  const m=Math.hypot(b.position.x-prevX,b.position.z-prevZ)>.0005;b.userData.networkMoving=m;b.userData.networkSeated=o.action==='sit';b.userData.networkHeading=o.heading||0;
   b.rotation.y+=Math.atan2(Math.sin((o.heading||0)-b.rotation.y),Math.cos((o.heading||0)-b.rotation.y))*Math.min(1,dt*10);
   const remoteSocial=decodeSocial(o.action);let poseAction=remoteSocial?.gesture||o.action;
   b.userData.socialPartner=remoteSocial?(remoteSocial.target===role?a:ambientPeople.find(n=>n.userData.npc===remoteSocial.target)||[...remote.values()].find(n=>n.userData.role===remoteSocial.target)):null;
-  if(!m&&remoteSocial&&b.userData.lastSocialPacket!==o.action){const partner=ambientPeople.find(n=>n.userData.npc===remoteSocial.target);if(partner&&Math.hypot(partner.position.x-b.position.x,partner.position.z-b.position.z)<(partner.userData.manager?4.05:2.2)&&!partner.userData.socialUntil)reactNPC(partner,b,remoteSocial.gesture,o.role);b.userData.lastSocialPacket=o.action;}else if(!remoteSocial)b.userData.lastSocialPacket=null;
+  if(!m&&remoteSocial&&b.userData.lastSocialPacket!==o.action){const partner=ambientPeople.find(n=>n.userData.npc===remoteSocial.target);if(partner&&Math.hypot(partner.position.x-b.position.x,partner.position.z-b.position.z)<(conversationSeat(partner)?4.05:2.2)&&!partner.userData.socialUntil)reactNPC(partner,b,remoteSocial.gesture,o.role);b.userData.lastSocialPacket=o.action;}else if(!remoteSocial)b.userData.lastSocialPacket=null;
   if(!m&&socialState?.partner===b&&['socialhug','talk','insult'].includes(socialState.gesture)){
-   poseAction=socialState.gesture==='insult'?'defend':socialState.gesture;
-   b.userData.socialPartner=a;b.rotation.y=Math.atan2(a.position.x-b.position.x,a.position.z-b.position.z);
+   poseAction=b.userData.networkSeated?'sit':socialState.gesture==='insult'?'defend':socialState.gesture;
+   b.userData.socialPartner=a;if(!b.userData.networkSeated)b.rotation.y=Math.atan2(a.position.x-b.position.x,a.position.z-b.position.z);
   }
-  const incoming=others.find(p=>p.player_id!==o.player_id&&decodeSocial(p.action)?.target===o.role&&p.zone===zone&&Math.hypot(X(p.x)-b.position.x,Z(p.y)-b.position.z)<1.9);
-  if(!m&&incoming&&!poseAction){const g=decodeSocial(incoming.action).gesture;poseAction=g==='insult'?'defend':g;b.userData.socialPartner=remote.get(incoming.player_id)??null;b.rotation.y=Math.atan2(X(incoming.x)-b.position.x,Z(incoming.y)-b.position.z);}
+  const incoming=others.find(p=>p.player_id!==o.player_id&&decodeSocial(p.action)?.target===o.role&&p.zone===zone&&Math.hypot(X(p.x)-b.position.x,Z(p.y)-b.position.z)<(b.userData.networkSeated?4.05:2.2));
+  if(!m&&incoming&&(!poseAction||poseAction==='sit')){const g=decodeSocial(incoming.action).gesture;poseAction=b.userData.networkSeated?'sit':g==='insult'?'defend':g;b.userData.socialPartner=remote.get(incoming.player_id)??null;if(!b.userData.networkSeated)b.rotation.y=Math.atan2(X(incoming.x)-b.position.x,Z(incoming.y)-b.position.z);}
   animateActor(b,m,dt,poseAction);if(m||poseAction&&poseAction!=='sit')shadowDirty=true;
  }
  for(const [id,b] of remote)if(!ids.has(id)){releaseActor(b);remote.delete(id);shadowDirty=true}
@@ -3240,10 +3262,10 @@ function loop(){
  const incomingPeer=incoming&&remote.get(incoming.player_id),incomingGesture=incoming&&decodeSocial(incoming.action)?.gesture;
  if(incomingPeer&&['talk','insult'].includes(incomingGesture)&&!movingNow&&!modal&&!pendingDoor&&!cinematic){
   if(portraitView?.incomingKey===incoming.player_id)portraitView.expiresAt=now+1200;
-  else if(!portraitView){beginInteractionView({type:'social',actor:incomingPeer,gesture:incomingGesture},false,now+1200);if(portraitView)portraitView.incomingKey=incoming.player_id;}
+  else if(!portraitView){updateConversationGazes(now);beginInteractionView({type:'social',actor:incomingPeer,gesture:incomingGesture},!!seated,now+1200);if(portraitView)portraitView.incomingKey=incoming.player_id;}
  }else if(portraitView?.incomingKey)finishInteractionView();
  ambientElapsed+=dt;if(ambientElapsed>=1/25){updateAmbient(ambientElapsed);ambientElapsed=0;}
- followCamera(dt);updateSpeech(now);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);
+ updateConversationGazes(now);followCamera(dt);updateSpeech(now);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);
  // Static contact shadows remain in every frame, while the expensive sun
  // map is refreshed at a bounded interval rather than a full second render.
  if(movingNow||action&&action!=='sit'||ambientPeople.length||[...doorMotions.values()].some(m=>m.progress>0&&m.progress<1)||conferenceMotion.progress>0&&conferenceMotion.progress<1)shadowDirty=true;

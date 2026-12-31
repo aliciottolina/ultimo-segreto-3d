@@ -1,3 +1,4 @@
+import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
@@ -76,9 +77,11 @@ export async function attachManager(T,actor){
  const arms=['l','r'].map(side=>({upper:bones.get('upperarm'+side),fore:bones.get('forearm'+side),hand:bones.get('hand'+side)}));
  for(const arm of arms)arm.side=Math.sign(actor.worldToLocal(arm.upper.getWorldPosition(new T.Vector3())).x);
  const neutral=head.quaternion.clone(),chest=bones.get('chest')??bones.get('spine'),chestNeutral=chest?.quaternion.clone();
+ const faceWorld=()=>head.localToWorld(faceAnchor.clone());const gaze=createRigGaze(T,actor,head,chest,rigForward(T,body,head),faceWorld);
  let clock=0;
  const parentQ=new T.Quaternion(),headQ=new T.Quaternion(),actorQ=new T.Quaternion(),deltaQ=new T.Quaternion(),axis=new T.Vector3(),worldUp=new T.Vector3(0,1,0),worldRight=new T.Vector3(1,0,0),worldFront=new T.Vector3(0,0,1);
  const expression=(angry=false,talking=false,t=clock,pose=null)=>{
+  gaze.reset();
   // Apply yaw and nod in actual character/world axes, not a rig-dependent
   // local Y axis. All facial vertices are rigid to this one head bone.
   const desired=T.MathUtils.clamp(pose?.yaw??actor.userData.managerLook??0,data.locked&&!pose?-1.50:data.locked?-.68:-.55,data.locked&&!pose?1.50:data.locked?.68:.55);
@@ -113,6 +116,7 @@ export async function attachManager(T,actor){
  };
  sitting.advance(1,true);
  const update=(moving,dt,action,ground,seatHeight,surfaceAt,sceneSeat=1)=>{
+  gaze.reset();
   clock+=dt;basePose.restore();mixer.update(dt);basePose.capture();
   // Manager avatars stay in the chair even when gesturing or reaching for the tiny button.
   sitting.advance(dt,sceneSeat>.5);sitting.apply(sceneSeat,ground,.59,surfaceAt,{height:.59,front:.26,sofa:false,clearance:cfg.clearance},true);
@@ -124,7 +128,7 @@ export async function attachManager(T,actor){
  for(const l of actor.userData.limbs??[])if(l.contact)l.contact.visible=false;
  actor.userData.detachedFallback=originals;
  const height=(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
- actor.userData.aliceModel={update,expression,reaction,faceWorld:()=>head.localToWorld(faceAnchor.clone()),view:()=>{},height,meshes:[...meshes,...owned],contacts:[],arms,dispose(){
+ actor.userData.aliceModel={update,expression,reaction,gaze,faceWorld,view:()=>{},height,meshes:[...meshes,...owned],contacts:[],arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
   const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if(mesh===body){if(!data.locked)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}}
   for(const mesh of owned){mesh.geometry.dispose();mesh.material.dispose();}

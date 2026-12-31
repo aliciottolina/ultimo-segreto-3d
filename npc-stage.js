@@ -1,4 +1,4 @@
-import {ROBY_STAGE} from './relax-layout.js?v=164';
+import {ROBY_STAGE} from './relax-layout.js?v=166';
 export function robyStage(paid){return paid?ROBY_STAGE.bar:ROBY_STAGE.seat;}
 // Original, local office vignettes. Times are seconds, coordinates match the existing floor plan.
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v)),mix=(a,b,t)=>a+(b-a)*t;

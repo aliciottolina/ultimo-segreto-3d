@@ -7,13 +7,19 @@ import {TEST_STAGES} from './room-modes.js';
 import {MISSION_OBJECTS} from './mission-objects.js';
 const geom=officeLayout('room4',R),obs=geom.obstacles,[w,d]=ROOM_SIZES.room4;
 const bar={x:L.bar.x,z:L.bar.z,w:L.bar.w+.12,d:L.bar.d},roby={x:ROBY_STAGE.bar.x,z:ROBY_STAGE.bar.z,w:.65,d:.65};
+assert(L.window.hi-L.window.lo>w*.90,'panoramic window spans nearly the full rear wall');
+assert(L.screen.z>8.55+d/2-.20,'TV is on the wall opposite the glass');
+assert(Math.cos(L.sofas[0].yaw)>.98,'main sofa faces new TV');
+assert(L.bar.z-L.bar.d/2>8.55-d/2&&L.bar.z+L.bar.d/2<L.sofas[0].z-.56,'bar behind the main sofa');
+assert(L.dining.z-L.kitchen.z<3,'dining table near kitchen');
+
 const inside=(x,z)=>Math.abs(x-10)<w/2-.45&&Math.abs(z-8.55)<d/2-.5;
 const collision=(x,z,list=obs)=>list.find(o=>Math.abs(x-o.x)<o.w/2+.24&&Math.abs(z-o.z)<o.d/2+.24);
 function clear(x,z,label,list=obs){assert(inside(x,z),label+' out of room');assert(!collision(x,z,list),label+' collision '+JSON.stringify(collision(x,z,list)))}
 const stage=TEST_STAGES.room4;const door=OFFICE_DOORS.room4[0];clear(door.ax,door.az,'entrance');
 for(const [i,[x,z]] of [stage.spawn,...stage.crowd].entries())clear(x,z,'test player '+i,[...obs,bar,roby]);
 const slots=relaxSlots();assert.equal(slots.length,7);assert.equal(new Set(slots.map(s=>s.x+','+s.z)).size,7);
-assert.equal(slots.filter(s=>s.heading===Math.PI).length,4);assert.equal(slots.filter(s=>s.heading===Math.PI/2).length,3);
+assert.equal(slots.filter(s=>s.heading===0).length,4);assert.equal(slots.filter(s=>s.heading===Math.PI/2).length,3);
 for(const s of slots)clear(s.approachX,s.approachZ,'seat '+s.role);
 for(const item of MISSION_OBJECTS.filter(q=>q.zone==='room4'))clear(item.ax,item.az,item.name);
 const chairs=diningSeats();

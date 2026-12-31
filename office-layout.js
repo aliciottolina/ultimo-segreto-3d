@@ -1,7 +1,7 @@
 import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 // Shared placement for the Dive lounge table and its interactive objects.
 export const DIVE_RELAX_TABLE={x:17,z:14.95,w:1.2,d:.6,mug:{dx:.28,dz:.07},book:{dx:-.22,dz:0}};
-import {RELAX_LAYOUT} from './relax-layout.js?v=164';
+import {RELAX_LAYOUT} from './relax-layout.js?v=166';
 export {RELAX_LAYOUT};
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
@@ -482,8 +482,9 @@ function compactRoom(zone){
   for(const [a,c] of [[l,lo],[hi,r]])box((a+c)/2,h/2,b-.10,c-a,h,.20,wall);
   box((lo+hi)/2,y0/2,b-.10,hi-lo,y0,.20,wall);
   box((lo+hi)/2,(y1+h)/2,b-.10,hi-lo,h-y1,.20,wall);
-  for(let i=0;i<=3;i++)box(lo+(hi-lo)*i/3,(y0+y1)/2,b+.02,.075,y1-y0,.14,'#697674');
-  for(let i=0;i<3;i++){const a=lo+(hi-lo)*i/3+.04,c=lo+(hi-lo)*(i+1)/3-.04,save=data;data=glassData;quad([a,y0,b],[c,y0,b],[c,y1,b],[a,y1,b],'#b4d7e8',10,[0,0,1]);data=save;}
+  const panes=Math.ceil((hi-lo)/2.12);
+  for(let i=0;i<=panes;i++)box(lo+(hi-lo)*i/panes,(y0+y1)/2,b+.02,.075,y1-y0,.14,'#697674');
+  for(let i=0;i<panes;i++){const a=lo+(hi-lo)*i/panes+.04,c=lo+(hi-lo)*(i+1)/panes-.04,save=data;data=glassData;quad([a,y0,b],[c,y0,b],[c,y1,b],[a,y1,b],'#b4d7e8',10,[0,0,1]);data=save;}
   for(const y of [y0,y1])box((lo+hi)/2,y,b+.02,hi-lo,.08,.15,'#697674');
   box((lo+hi)/2,y0-.03,b+.14,hi-lo+.12,.09,.35,'#dcd5c9');
  }else{
@@ -549,14 +550,14 @@ function compactRoom(zone){
  }else if(relax){
   // Ordinary daytime staff break room: left seating, right kitchen and dining.
   const layout=RELAX_LAYOUT,{sofas,table,dining,coffee:coffeePos,kitchen,microwave,lamps}=layout;
-  box(6.6,.024,7.55,5.5,.04,5.1,'#c4beb1',7);
+  box(6.6,.024,9.25,5.5,.04,4.4,'#c4beb1',7);
   for(const sofa of sofas)loungeSofa(sofa);
   for(const lamp of lamps)relaxFloorLamp(lamp.x,lamp.z);
   const screen=layout.screen;
   box(screen.x,screen.y,screen.z,screen.w,screen.h,.10,'#303335');
-  box(screen.x,screen.y,screen.z+.056,screen.w-.09,screen.h-.09,.019,'#20272a');
-  box(screen.x,screen.y-screen.h/2+.033,screen.z+.070,.045,.009,.006,'#626965');
-  cabinet(screen.x,3.55,2.35,'#c8c6b9');
+  box(screen.x,screen.y,screen.z-.056,screen.w-.09,screen.h-.09,.019,'#20272a');
+  box(screen.x,screen.y-screen.h/2+.033,screen.z-.070,.045,.009,.006,'#626965');
+  {const start=data.length;cabinet(screen.x,13.50,2.35,'#c8c6b9');rotateBatch(start,screen.x,13.50,Math.PI);}
   // Small kitchenette with everyday cupboards, sink and refrigerator.
   cabinet(11.12,4.45,1.58,'#b8c2b9');
   box(11.12,1.022,4.45,.64,.035,.43,'#a8b2b1',12);

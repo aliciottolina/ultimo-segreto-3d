@@ -2,20 +2,20 @@
 // Keep the original room envelope, entrance, and walkable central aisle.
 export const RELAX_LAYOUT={
  sofas:[
-  {x:7.05,z:9.60,yaw:Math.PI,seats:4,spacing:.72,color:'#a93076'},
-  {x:4.48,z:7.22,yaw:Math.PI/2,seats:3,spacing:.72,color:'#bb468b'}
+  {x:7.05,z:7.45,yaw:0,seats:4,spacing:.72,color:'#a93076'},
+  {x:4.48,z:9.58,yaw:Math.PI/2,seats:3,spacing:.72,color:'#bb468b'}
  ],
- table:{x:7.05,z:7.40,w:1.65,d:.70},
- screen:{x:7.05,z:3.26,y:2.08,w:2.45,h:1.38},
- window:{lo:10.45,hi:15.65,y0:1.70,y1:4.30},
- dining:{x:13.70,z:10.90,w:2.88,d:1.04,chairXs:[12.75,13.70,14.65],chairZs:[9.81,11.99]},
+ table:{x:7.05,z:9.60,w:1.65,d:.70},
+ screen:{x:7.05,z:13.84,y:2.08,w:2.45,h:1.38},
+ window:{lo:3.67,hi:16.33,y0:.58,y1:5.23},
+ dining:{x:13.70,z:7.25,w:2.88,d:1.04,chairXs:[12.75,13.70,14.65],chairZs:[6.16,8.34]},
  coffee:{x:4.56,z:3.88,machineX:4.28},kitchen:{x:13.55,z:4.45,w:2.7},microwave:{x:14.45,z:4.45},
- bar:{x:15.10,z:7.10,frontX:15.10,frontZ:8.22,w:2.02,d:.76},
- lamps:[{x:3.67,z:4.98}],
+ bar:{x:7.05,z:4.65,frontX:7.05,frontZ:5.77,w:2.02,d:.76},
+ lamps:[{x:3.83,z:7.1}],
  plants:[{x:4.00,z:12.70},{x:15.85,z:13.05}],
- missionBook:{x:6.62,y:.61,z:7.40,ax:6.62,az:8.24},
+ missionBook:{x:6.62,y:.61,z:9.60,ax:6.62,az:10.44},
  missionCoffee:{x:4.94,y:1.22,z:3.88,ax:4.94,az:4.90},
- guest3:{x:9.1,z:7.40}
+ guest3:{x:9.1,z:9.60}
 };
 // Roby works at his laptop until the salaries unlock his second job.
 export function diningSeats(dining=RELAX_LAYOUT.dining){
