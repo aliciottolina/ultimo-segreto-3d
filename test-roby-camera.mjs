@@ -89,3 +89,17 @@ assert.equal(poor.length,0);
  }
  console.log('PASS '+tested+' real v164 kiosk conversation shots, canopy and posts included.');
 }
+
+// Pau: a front/side stance keeps her seat fixed and her gaze directed at
+// the interlocutor; the dedicated upper-body shot must frame both faces.
+let pauCases=0;
+for(const aspect of [.46,.62,1.78])for(const side of [-1,1])for(const radius of [1.05,1.32,2.04])for(const angle of [1.25,1.42,1.50]){
+ const origin=new Vector3(0,0,-2.77),peer=origin.clone().addScaledVector(new Vector3(side*Math.sin(angle),0,Math.cos(angle)),radius);
+ const pauHeading=angle*side,peerHeading=Math.atan2(origin.x-peer.x,origin.z-peer.z),face=origin.clone().addScaledVector(new Vector3(Math.sin(pauHeading),0,Math.cos(pauHeading)),.16),playerFace=peer.clone();face.y=1.65;playerFace.y=1.70;
+ const shot=robyDialogueShot(T,{face,heading:pauHeading,playerFace,playerHeading:peerHeading,robyOrigin:origin,playerOrigin:peer,aspect,room:{x:5.5,z:4.75,h:5.7},obstacles:[new Box3(-1.64,.1,-2.25,1.64,.98,-.84)],bothFaces:true,turnLimits:[.40,.08],upperBody:true});
+ assert(shot?.visible&&shot.headNdc.length===2,'Pau both faces visible');
+ assert(shot.facing.every(x=>x>.15),'Pau view is not behind either person');
+ assert(shot.envelopes.every(e=>e.maxX<=shot.safeSide+1e-6&&e.minX>=-shot.safeSide-1e-6&&e.maxY<=shot.safeTop+1e-6&&e.minY>=-shot.safeBottom-1e-6));
+ pauCases++;
+}
+console.log('PASS',pauCases,'Pau conversational gaze and upper-body two-shots.');

@@ -1,5 +1,5 @@
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=163';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=165';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';

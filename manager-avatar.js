@@ -2,7 +2,7 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=160';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=163';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=165';
 
 // Preserve Carla's existing variant; Pau now uses her approved one-piece original GLB.
 const variants={carla:{base:'lou',file:'lou',scale:1.15,clearance:.146},pau:{base:'lou',file:'lou',scale:1.13,clearance:APPROVED_AVATARS.pau.clearance*1.13}};
@@ -75,15 +75,25 @@ export async function attachManager(T,actor){
  const sitting=createSeatedController(T,actor,model,body,cfg.base),basePose=createPoseCache(body);
  const arms=['l','r'].map(side=>({upper:bones.get('upperarm'+side),fore:bones.get('forearm'+side),hand:bones.get('hand'+side)}));
  for(const arm of arms)arm.side=Math.sign(actor.worldToLocal(arm.upper.getWorldPosition(new T.Vector3())).x);
- const neutral=head.quaternion.clone(),chest=bones.get('chest')??bones.get('spine');
+ const neutral=head.quaternion.clone(),chest=bones.get('chest')??bones.get('spine'),chestNeutral=chest?.quaternion.clone();
  let clock=0;
  const parentQ=new T.Quaternion(),headQ=new T.Quaternion(),actorQ=new T.Quaternion(),deltaQ=new T.Quaternion(),axis=new T.Vector3(),worldUp=new T.Vector3(0,1,0),worldRight=new T.Vector3(1,0,0),worldFront=new T.Vector3(0,0,1);
  const expression=(angry=false,talking=false,t=clock,pose=null)=>{
   // Apply yaw and nod in actual character/world axes, not a rig-dependent
   // local Y axis. All facial vertices are rigid to this one head bone.
+  const desired=T.MathUtils.clamp(pose?.yaw??actor.userData.managerLook??0,data.locked&&!pose?-1.50:data.locked?-.68:-.55,data.locked&&!pose?1.50:data.locked?.68:.55);
+  // A seated manager can naturally turn her shoulders as well as her neck.
+  // Restore the seated neutral before every expression, so turns never accumulate.
+  const bodyYaw=data.locked&&!pose?T.MathUtils.clamp(desired*.38,-.52,.52):0;
+  if(data.locked&&!pose&&chest&&chestNeutral){
+   chest.quaternion.copy(chestNeutral);chest.updateWorldMatrix(true,false);
+   chest.parent.getWorldQuaternion(parentQ);chest.getWorldQuaternion(headQ);actor.getWorldQuaternion(actorQ);
+   deltaQ.setFromAxisAngle(axis.copy(worldUp).applyQuaternion(actorQ),bodyYaw);
+   chest.quaternion.copy(parentQ.invert().multiply(deltaQ).multiply(headQ)).normalize();chest.updateWorldMatrix(false,true);
+  }
   head.quaternion.copy(neutral);head.updateWorldMatrix(true,false);
   head.parent.getWorldQuaternion(parentQ);head.getWorldQuaternion(headQ);actor.getWorldQuaternion(actorQ);
-  deltaQ.setFromAxisAngle(axis.copy(worldUp).applyQuaternion(actorQ),T.MathUtils.clamp(pose?.yaw??actor.userData.managerLook??0,data.locked?-.68:-.55,data.locked?.68:.55));headQ.premultiply(deltaQ);
+  deltaQ.setFromAxisAngle(axis.copy(worldUp).applyQuaternion(actorQ),desired-bodyYaw);headQ.premultiply(deltaQ);
   deltaQ.setFromAxisAngle(axis.copy(worldRight).applyQuaternion(actorQ),pose?pose.pitch+(talking?.024*Math.sin(t*12):0):angry?.065:talking?.025*Math.sin(t*5):.009*Math.sin(t*1.7));headQ.premultiply(deltaQ);
   deltaQ.setFromAxisAngle(axis.copy(worldFront).applyQuaternion(actorQ),pose?pose.roll:angry?-.035:talking?.012*Math.sin(t*3.1):.008*Math.sin(t*.8));headQ.premultiply(deltaQ);
   head.quaternion.copy(parentQ.invert().multiply(headQ)).normalize();head.updateWorldMatrix(false,true);
@@ -107,7 +117,7 @@ export async function attachManager(T,actor){
   // Manager avatars stay in the chair even when gesturing or reaching for the tiny button.
   sitting.advance(dt,sceneSeat>.5);sitting.apply(sceneSeat,ground,.59,surfaceAt,{height:.59,front:.26,sofa:false,clearance:cfg.clearance},true);
   if(sceneSeat<.00001){actor.position.y=ground;model.position.z=0;actor.updateMatrixWorld(true);}
-  neutral.copy(head.quaternion);expression(false,false,clock);
+  neutral.copy(head.quaternion);if(chest)chestNeutral.copy(chest.quaternion);expression(false,false,clock);
  };
  try{update(false,0,'',0,.59,()=>0);}catch(e){model.removeFromParent();actor.position.y=priorY;throw e;}
  for(const o of originals){o.visible=false;o.removeFromParent();}

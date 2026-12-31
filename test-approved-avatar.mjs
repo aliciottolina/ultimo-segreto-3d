@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
-const audit=JSON.parse(readFileSync(new URL('./avatar-v163-audit.json',import.meta.url)));
+const audit=JSON.parse(readFileSync(new URL('./avatar-v165-audit.json',import.meta.url)));
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const game=readFileSync(new URL('./game.js',import.meta.url),'utf8');
 const crew=readFileSync(new URL('./crew-avatar.js',import.meta.url),'utf8');
@@ -11,10 +11,11 @@ const source=readFileSync(new URL('./approved-avatar.js',import.meta.url),'utf8'
 const manifest=JSON.parse(source.match(/APPROVED_AVATARS=Object.freeze\((\{[^\n]+\})\);/)[1]);
 assert.deepEqual(Object.keys(audit),['alice','sofia','elisabetta','lou','michela','pau']);
 assert(!game.includes('attachAlice(T,actor)'));
-assert(game.includes('crew-avatar.js?v=164')&&game.includes('manager-avatar.js?v=163'));
+assert(game.includes('crew-avatar.js?v=165')&&game.includes('manager-avatar.js?v=165'));
 assert(crew.includes('if(approvedDives.has(id))return loadApprovedAvatar(id)'));
 assert(managers.includes("loadApprovedAvatar('pau')"));
 for(const [id,a] of Object.entries(audit)){
+ assert(a.topology.boundary<=6 && a.topology.nonmanifold===0 && a.topology.length<.004,id+' welded surface');
  const m=manifest[id];for(const k of Object.keys(m))assert.deepEqual(m[k],a[k],id+' manifest '+k);
  const gz=Buffer.concat(Array.from({length:a.parts},(_,i)=>readFileSync(new URL(a.root+'part-'+String(i).padStart(2,'0'),import.meta.url))));
  assert.equal(gz.length,a.gzipBytes);const glb=gunzipSync(gz);assert.equal(glb.length,a.bytes);assert.equal(sha(glb),a.rigSha256);

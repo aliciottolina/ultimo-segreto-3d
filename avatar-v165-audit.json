@@ -1,0 +1,164 @@
+{
+  "alice": {
+    "role": "alice",
+    "triangles": 350000,
+    "vertices": 183486,
+    "headProtected": 122539,
+    "rigidFace": 112827,
+    "textureSha256": "6e363a575b0babe5c2947d7144987d391ac0c47d1602f8e06cca648dcd57ee46",
+    "rigSha256": "bb5e68db415f994123905400c875c0769179d5a892fd562e77c55e826ef349ff",
+    "parts": 12,
+    "gzipBytes": 10031257,
+    "face": [
+      0,
+      1.696,
+      0.148
+    ],
+    "clearance": 0.125,
+    "root": "./assets/crew/alice-v165/",
+    "bytes": 15342924,
+    "topology": {
+      "verts": 183486,
+      "unique": 174944,
+      "triangles": 350000,
+      "boundary": 0,
+      "length": 0.0,
+      "nonmanifold": 0
+    }
+  },
+  "sofia": {
+    "role": "sofia",
+    "triangles": 330000,
+    "vertices": 184379,
+    "headProtected": 105502,
+    "rigidFace": 89920,
+    "textureSha256": "c25e12cbbeb46134c14d6720e126df76c2aa2d4cd10bfe4eaad03430dd8c7d2f",
+    "rigSha256": "a013c7c25ffaa7aff6119bb535f43130cc83039e3f2af1fdda111f5281724765",
+    "parts": 12,
+    "gzipBytes": 9995826,
+    "face": [
+      0,
+      1.692,
+      0.154
+    ],
+    "clearance": 0.13,
+    "root": "./assets/crew/sofia-v165/",
+    "bytes": 15188592,
+    "topology": {
+      "verts": 184379,
+      "unique": 164664,
+      "triangles": 330000,
+      "boundary": 0,
+      "length": 0.0,
+      "nonmanifold": 0
+    }
+  },
+  "elisabetta": {
+    "role": "elisabetta",
+    "triangles": 290000,
+    "vertices": 156200,
+    "headProtected": 75680,
+    "rigidFace": 63628,
+    "textureSha256": "b91170892e18c8c0c623ce77d851a2d97a770967496c224bf9267a9f0f47f9f2",
+    "rigSha256": "000f895ee7007a39252bf3ff8ac4be3a9fce25f4652a195007b2baca49af71ea",
+    "parts": 11,
+    "gzipBytes": 9445291,
+    "face": [
+      0,
+      1.705,
+      0.16
+    ],
+    "clearance": 0.126,
+    "root": "./assets/crew/elisabetta-v165/",
+    "bytes": 13818500,
+    "topology": {
+      "verts": 156200,
+      "unique": 144884,
+      "triangles": 290000,
+      "boundary": 0,
+      "length": 0.0,
+      "nonmanifold": 0
+    }
+  },
+  "lou": {
+    "role": "lou",
+    "triangles": 389998,
+    "vertices": 210061,
+    "headProtected": 144754,
+    "rigidFace": 127827,
+    "textureSha256": "669f1906e0ae95e8fb378808a188c303f0103f47a7c5ffe42a60de25cae364be",
+    "rigSha256": "a496fa212b766ee66ffea7c741b0d8be76cc35f8fe8dcddc2ed725879b25d169",
+    "parts": 12,
+    "gzipBytes": 10582332,
+    "face": [
+      0,
+      1.7,
+      0.158
+    ],
+    "clearance": 0.13,
+    "root": "./assets/crew/lou-v165/",
+    "bytes": 16655992,
+    "topology": {
+      "verts": 210061,
+      "unique": 195016,
+      "triangles": 389998,
+      "boundary": 6,
+      "length": 0.0034467836376279593,
+      "nonmanifold": 0
+    }
+  },
+  "michela": {
+    "role": "michela",
+    "triangles": 339999,
+    "vertices": 177754,
+    "headProtected": 106892,
+    "rigidFace": 96861,
+    "textureSha256": "3f1b47191baed24440da3445e78c0caf285ca4852890c77482ea2a798380eafd",
+    "rigSha256": "e2bfad4ba1243233f5e7bc4a49118d2c5c16b375439e3149e5e543ead5bf533f",
+    "parts": 12,
+    "gzipBytes": 10625274,
+    "face": [
+      0,
+      1.693,
+      0.157
+    ],
+    "clearance": 0.11,
+    "root": "./assets/crew/michela-v165/",
+    "bytes": 15582548,
+    "topology": {
+      "verts": 177754,
+      "unique": 169972,
+      "triangles": 339999,
+      "boundary": 3,
+      "length": 0.00021542403555940837,
+      "nonmanifold": 0
+    }
+  },
+  "pau": {
+    "role": "pau",
+    "triangles": 389870,
+    "vertices": 203041,
+    "headProtected": 160982,
+    "rigidFace": 157409,
+    "textureSha256": "0c936d4b0fcab04b8c62665d76e37e49dfa16a08a16d0678ec53740c16979b9e",
+    "rigSha256": "5e8dcdaf3e01c093614b9b241664ed9889a2501fd60eaa27322e117e23a8293b",
+    "parts": 11,
+    "gzipBytes": 9591797,
+    "face": [
+      0,
+      1.695,
+      0.16
+    ],
+    "clearance": 0.12,
+    "root": "./assets/managers/pau-v165/",
+    "bytes": 15564424,
+    "topology": {
+      "verts": 203041,
+      "unique": 194921,
+      "triangles": 389870,
+      "boundary": 0,
+      "length": 0.0,
+      "nonmanifold": 0
+    }
+  }
+}

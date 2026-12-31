@@ -75,7 +75,7 @@ export function dialogueShot(T,{faces,headings,aspect,fov=48,room,obstacles=[],p
 // Frontal two-shot for Roby: both characters, including the standing Diva,
 // must fit the actual viewport. A front three-quarter angle is preferred over
 // a straight-on close-up which would leave the other person offscreen.
-export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,playerOrigin=null,robyOrigin=null,aspect,fov=48,room,obstacles=[],distance=4.8,previous=null,topNdc=null,bothFaces=false,turnLimits=[.62,.62],roomLimit=null}){
+export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,playerOrigin=null,robyOrigin=null,aspect,fov=48,room,obstacles=[],distance=4.8,previous=null,topNdc=null,bothFaces=false,turnLimits=[.62,.62],upperBody=false,roomLimit=null}){
  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n)),vert=Math.tan(fov*Math.PI/360),ratio=Math.max(.30,aspect);
  const people=[
   {face:playerFace,origin:playerOrigin||playerFace,width:.44,bottom:.07,heading:playerHeading},
@@ -85,7 +85,7 @@ export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,play
  const highest=Math.max(playerFace.y,face.y)+.24;
  // Leave space for the on-screen line of dialogue ABOVE the heads.
  // Aim intentionally above the body midpoint, not at either speaker alone.
- center.y=(highest+.07)/2+.24;
+ center.y=upperBody?(highest+Math.min(playerFace.y-.79,face.y-.69))/2+.12:(highest+.07)/2+.24;
  const safeTop=clamp(topNdc??(ratio<.88?.31:.58),.14,.65);
  const safeBottom=ratio<.88?.86:.88,safeSide=ratio<.88?.79:.86;
  const line=Math.atan2(face.x-playerFace.x,face.z-playerFace.z);
@@ -120,7 +120,8 @@ export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,play
     const envelope={minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity};
     // Conservative whole-body framing. The shoulder/hand volume has its
     // own width; the head has a tighter bound but extra overhead clearance.
-    for(const [y,w,base] of [[p.face.y+.23,.22,p.face],[p.face.y-.08,.24,p.face],[p.face.y-.33,p.width,p.origin],[p.face.y-.65,p.width+.06,p.origin],[Math.max(.11,p.face.y-1.03),p.width,p.origin],[p.bottom,.29,p.origin]]){
+    const points=upperBody?[[p.face.y+.23,.22,p.face],[p.face.y-.08,.24,p.face],[p.face.y-.33,.34,p.origin],[Math.max(.48,p.face.y-.70),.38,p.origin]]:[[p.face.y+.23,.22,p.face],[p.face.y-.08,.24,p.face],[p.face.y-.33,p.width,p.origin],[p.face.y-.65,p.width+.06,p.origin],[Math.max(.11,p.face.y-1.03),p.width,p.origin],[p.bottom,.29,p.origin]];
+    for(const [y,w,base] of points){
      for(const side of [-1,1]){
       delta.set(base.x,y,base.z).addScaledVector(right,side*w).sub(pos);
       depth=delta.dot(forward)-.14;if(depth<.35){invalid=true;break;}
@@ -133,7 +134,7 @@ export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,play
     envelopes.push(envelope);visible.push(visibility(p.face,pos));
    }
    if(invalid||heads.length!==2)continue;
-   const zoom=Math.min(1.40,safeSide/Math.max(.001,-minX),safeSide/Math.max(.001,maxX),safeTop/Math.max(.001,maxY),safeBottom/Math.max(.001,-minY));
+   const zoom=Math.min(upperBody?2.10:1.40,safeSide/Math.max(.001,-minX),safeSide/Math.max(.001,maxX),safeTop/Math.max(.001,maxY),safeBottom/Math.max(.001,-minY));
    if(!Number.isFinite(zoom)||zoom<.12)continue;
    const gap=Math.abs(heads[0].x-heads[1].x)*zoom;
    const radii=(heads[0].r+heads[1].r)*zoom;
@@ -150,7 +151,7 @@ export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,play
    const minFace=Math.min(...facing);
    const both=visible.every(Boolean),preferred=heads[0].x<heads[1].x;
    const headSize=Math.min(...heads.map(h=>h.r*zoom*ratio));
-   const score=(both?125:visible.filter(Boolean).length*20)+(bothFaces?minFace*115+(facing[0]+facing[1])*18-Math.max(0,.15-minFace)*180:front*35+otherFront*8)+Math.min(1.1,gap)*21+Math.min(.13,headSize)*180+Math.min(d,4.7)*1.7+(preferred?3:0)+(previous?Math.cos(yaw-previous.yaw)*1.8:0)-Math.max(0,.39-gap)*36;
+   const score=(both?125:visible.filter(Boolean).length*20)+(bothFaces?minFace*115+(facing[0]+facing[1])*18-Math.max(0,.15-minFace)*180:front*35+otherFront*8)+Math.min(1.1,gap)*21+Math.min(upperBody?.22:.13,headSize)*(upperBody?310:180)+Math.min(d,4.7)*(upperBody?.3:1.7)+(preferred?3:0)+(previous?Math.cos(yaw-previous.yaw)*1.8:0)-Math.max(0,.39-gap)*36;
    const scaleBox=b=>Object.fromEntries(Object.entries(b).map(([k,v])=>[k,v*zoom]));
    if(!best||score>best.score)best={position:pos,look:center.clone(),zoom,yaw,pitch,score,visible:both,front,facing,headNdc:heads.map(h=>({x:h.x*zoom,y:h.y*zoom,r:h.r*zoom})),envelopes:envelopes.map(scaleBox),gap,safeTop,safeBottom,safeSide};
   }
