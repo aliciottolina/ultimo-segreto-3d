@@ -1,3 +1,4 @@
+import {DESK_ACTIONS} from './desk-props-data.js';
 import {RELAX_LAYOUT} from './relax-layout.js?v=166';
 // Provisional collection targets for the first gameplay test.
 // Replace these records when the personal objects have been agreed, leaving
@@ -12,7 +13,7 @@ export const MISSION_OBJECTS=[
  {role:'lou',zone:'boss',id:'trial-07',name:'Scatolina verde',color:0x80a888,x:14.83,y:1.12,z:8.85,ax:13.72,az:8.85,gesture:'phone'}
 ];
 export const OBJECT_BY_ROLE=Object.fromEntries(MISSION_OBJECTS.map(o=>[o.role,o]));
-export const GESTURES=['coffee','type','mouse','phone','read','groom','dance','hug','wash','paper','pickup','deliver','shrug','kick','kicknpc','kickreact','search','umbrella','jacket','calculator','printer','press','cry','cheer','talk','insult','socialhug','defend'];
+export const GESTURES=[...DESK_ACTIONS,'coffee','type','mouse','phone','read','groom','dance','hug','wash','paper','pickup','deliver','shrug','kick','kicknpc','kickreact','search','umbrella','jacket','calculator','printer','press','cry','cheer','talk','insult','socialhug','defend'];
 export const CARLA_POSITION={x:10,z:8.22};
 export const SALARY_BUTTON_POSITION={x:12.75,z:9.00};
 export const SALARY_SCENE_MS=37000;

@@ -3,10 +3,12 @@ import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=166';
 import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=175';
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
-import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=166';
+import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=180';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
-import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=146';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=166';
+import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=180';
+import {DESK_PROP_BY_ACTION} from './desk-props-data.js';
+import {makePersonalDesks,personalModel} from './desk-personal.js?v=180';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=180';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=149';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
@@ -131,7 +133,7 @@ function plaque(parent,text,x,y,z,w,h,face=1,target=null,style='metal'){
  const g=new T.Group();g.position.set(x,y,z);g.rotation.y=face<0?Math.PI:0;parent.add(g);
  const dark=style==='metal',cv=document.createElement('canvas');cv.width=1024;cv.height=Math.round(1024*h/w);const ctx=cv.getContext('2d');
  const grad=ctx.createLinearGradient(0,0,0,cv.height);grad.addColorStop(0,dark?'#4b5051':'#f3efe6');grad.addColorStop(1,dark?'#252b2d':'#d8d1c4');ctx.fillStyle=grad;ctx.fillRect(0,0,cv.width,cv.height);
- ctx.fillStyle=dark?'#e8e4d8':'#30383a';const deskName=target?.type==='desk'||target?.type==='salary'||!!roles[target?.id]||target?.id==='bossdesk';ctx.font=(deskName?'800 ':'700 ')+Math.round(cv.height*(deskName ? .80 : .52))+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,512,cv.height*.5,cv.width*(deskName ? .94 : .88));
+ ctx.fillStyle=dark?'#e8e4d8':'#30383a';const deskName=target?.type==='desk'||target?.type==='salary'||!!roles[target?.id]||R.some(r=>r.name===text)||target?.id==='bossdesk';ctx.font=(deskName?'800 ':'700 ')+Math.round(cv.height*(deskName ? .80 : .52))+'px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,512,cv.height*.5,cv.width*(deskName ? .94 : .88));
  const tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
  const backing=box(w+.016,h+.016,.025,dark?0x42484a:0xb6b0a5,0,0,0,g);
  const mat=new T.MeshStandardMaterial({map:tex,roughness:.65,emissive:0x626262,emissiveMap:tex,emissiveIntensity:.13,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2});
@@ -836,7 +838,7 @@ function constructRoom(){
  const seats=(id,name,x,z)=>station(id,name,x,z+.86,null,'seat',{sx:X(x),sz:Z(z),heading:0});
  const greenery=coords=>coords.forEach(([x,z],i)=>{obs.push({x:X(x),z:Z(z),w:.57,d:.57});station('plant-'+i,'Pianta',Math.max(1.1,Math.min(18.9,x)),Math.max(1.1,Math.min(15.8,z+.55)),[x,.9,z],'gesture',{gesture:'hug',message:'Un abbraccio alla pianta. Anche lei ne aveva bisogno.'})});
  if(zone==='dive'){
-  for(const q of R){const [x,z]=q.desk;const t=station(q.id,q.name,x,z+1.5,null,'gesture',{gesture:'type',message:'Produttività improvvisa.'});const mount=new T.Group();mount.position.set(X(x),1.88*.88,Z(z-.57*.96));roomGroup.add(mount);box(.99,.16,.09,0x666d70,0,-.045,0,mount);plaque(mount,q.name,0,.0,.054,.94,.18,1,t,'metal');plaque(mount,q.name,0,.0,-.054,.94,.18,-1,t,'metal');diveDeskPlaque(q,t);station('chair-'+q.id,'Sedia di '+q.name,x+.72,z+1.04,null,'seat',{sx:X(x),sz:Z(z+1.03),heading:Math.PI})}
+  for(const q of R){const [x,z]=q.desk;const t=null;const mount=new T.Group();mount.position.set(X(x),1.88*.88,Z(z-.57*.96));roomGroup.add(mount);box(.99,.16,.09,0x666d70,0,-.045,0,mount);plaque(mount,q.name,0,.0,.054,.94,.18,1,t,'metal');plaque(mount,q.name,0,.0,-.054,.94,.18,-1,t,'metal');diveDeskPlaque(q,t);station('chair-'+q.id,'Sedia di '+q.name,x+.72,z+1.04,null,'seat',{sx:X(x),sz:Z(z+1.03),heading:Math.PI})}
   station('coffee','Macchinetta del caffè',3.15,13.8,[1.83,1.42,13.21],'coffee');seats('sofa-left','Divano relax',6.1,14.4);seats('sofa-right','Divano relax',17,13.4);
   station('table','Tavolino relax',DIVE_RELAX_TABLE.x,DIVE_RELAX_TABLE.z+.61,[DIVE_RELAX_TABLE.x,.42,DIVE_RELAX_TABLE.z],'inspect',{message:'Sul tavolino ci sono riviste e appunti della squadra.'});
   station('shelf-1','Archivio',2.4,3.15,null,'inspect',{message:'Cartelline e documenti dell’ufficio.'});station('shelf-2','Archivio',17.5,3.15,null,'inspect',{message:'L’archivio della DIVE ROOM.'});buildMissionNotes(T,{group:roomGroup,roles:R,themes:DIVE_DESK_THEMES,station,textureCanvas,canvasMap,toX:X,toZ:Z,valid});
@@ -886,13 +888,7 @@ function objectTarget(id,name,hx,hy,hz,ax,az,gesture,message,radius=.32){
 function addOfficeInteractions(){
  const obj=objectTarget;
  if(zone==='dive'){
-  for(const r of R){const [x,z]=r.desk;
-   // Targets are on the real devices; approach from the aisle in front.
-   obj('keyboard-'+r.id,'Tastiera',x,.965,z+.28,x-.32,z+.83,'type','Digita come se il mondo dipendesse da lei.',.43);
-   obj('mouse-'+r.id,'Mouse',x+.54,.97,z+.29,x+.66,z+.79,'mouse','Click. Click. CLICK.',.22);
-   obj('mug-'+r.id,'Tazza',x-.936,1.04,z+.29,x-.98,z+.82,'coffee','Pausa caffè!',.22);
-   obj('papers-'+r.id,'Appunti',x+.819,.98,z+.27,x+1.04,z+.82,'read','Controllo importantissimo… forse.',.25);
-  }
+  makePersonalDesks(T,R,X,Z,roomGroup,station);
   obj('dive-table-mug','Tazza sul tavolino',DIVE_RELAX_TABLE.x+DIVE_RELAX_TABLE.mug.dx,.54,DIVE_RELAX_TABLE.z+DIVE_RELAX_TABLE.mug.dz,DIVE_RELAX_TABLE.x+.28,DIVE_RELAX_TABLE.z+.70,'coffee','Una pausa meritata.',.25);
   obj('dive-table-book','Riviste',DIVE_RELAX_TABLE.x+DIVE_RELAX_TABLE.book.dx,.46,DIVE_RELAX_TABLE.z+DIVE_RELAX_TABLE.book.dz,DIVE_RELAX_TABLE.x-1.04,DIVE_RELAX_TABLE.z,'read','Legge con aria molto professionale.',.30);
   for(const q of targets){if(q.id.startsWith('shelf-')){q.type='gesture';q.gesture='search';}}
@@ -920,7 +916,7 @@ function addOfficeInteractions(){
 }
 function bindInteractionObjects(){
  const props=roomGroup.userData.objectProps||new Map();
- const aliases={...Object.fromEntries(R.map(r=>[r.id,'keyboard-'+r.id])),table:'dive-table-book','relax-table':'relax-book','coat-rack':'hall-coat','umbrella-stand':'hall-umbrella','bath-mirror':'bath-mirror-action'};
+ const aliases={table:'dive-table-book','relax-table':'relax-book','coat-rack':'hall-coat','umbrella-stand':'hall-umbrella','bath-mirror':'bath-mirror-action'};
  for(const q of targets){
   if(q.type==='inspect'&&/Archivio|Mobile porta documenti/.test(q.name)){q.type='gesture';q.gesture='search';q.message='Sfoglia i documenti alla ricerca di qualcosa di utile.';}const alias=targets.find(t=>t.id===aliases[q.id]);
   if(alias){q.interactionAlias=true;q.type=alias.type;q.gesture=alias.gesture;q.message=alias.message;q.hit={...alias.hit};q.alias=alias.id;q.x=alias.x;q.z=alias.z;}
@@ -1656,6 +1652,7 @@ function interactionArms(actor){
 function clearInteraction(actor){
  const d=actor?.userData,state=d?.interaction;if(!state)return;
  if(state.source&&state.sourceHeld){const source=state.source;source.userData.heldCount=Math.max(0,(source.userData.heldCount||1)-1);if(!source.userData.heldCount)source.visible=true;}
+ if(state.puzzlePart){state.puzzlePart.visible=true;if(!state.puzzlePlaced&&state.puzzleStart)state.puzzlePart.position.copy(state.puzzleStart);}
  if(state.source&&state.originalPose){state.source.position.copy(state.originalPose.position);state.source.quaternion.copy(state.originalPose.quaternion);}
  if(state.visual){state.visual.removeFromParent();state.visual.traverse(o=>{if(o.isMesh&&!o.userData.sharedInteractionGeometry&&!Array.from(geometries.values()).includes(o.geometry)&&o.geometry!==sphere)o.geometry.dispose();});}
  d.interaction=null;shadowDirty=true;
@@ -1698,6 +1695,88 @@ function remoteInteractionTarget(actor,action){
  const eligible=q=>(q.gesture===action||q.type==='coffee'&&action==='coffee'||q.type==='collect'&&action==='pickup'||q.type==='delivery'&&action==='deliver'||q.type==='second'&&action==='press');
  let best=null,dist=2.1;for(const q of targets){if(!eligible(q))continue;const d=Math.hypot(actor.position.x-q.x,actor.position.z-q.z);if(d<dist){best=q;dist=d;}}return best;
 }
+// Personal gestures use the same anatomically constrained arm solver as
+// the approved rigs, but have their own object geometry and hand targets.
+function initPersonalInteraction(actor,state,d){
+ const parent=new T.Group();parent.userData.interactionProp=true;actor.add(parent);
+ const heldKind=d.mode==='puzzle'?'piece':d.mode==='snack'?'sweet':d.kind;
+ const heldVariant=['bracelet','mic'].includes(d.mode)?'held':'desk';
+ const closed=personalModel(T,heldKind,heldVariant);parent.add(closed);state.personalClosed=closed;
+ if(['read','agenda','jewels'].includes(d.mode)){const open=personalModel(T,d.kind,'open');open.visible=false;parent.add(open);state.personalOpen=open;}
+ if(d.mode==='puzzle'&&state.source){
+  state.puzzlePart=state.source.children.find(o=>o.userData.loosePiece);
+  if(state.puzzlePart){state.puzzleStart=state.puzzlePart.position.clone();state.puzzlePart.visible=true;}
+ }
+ if(d.mode==='camera'){const flash=new T.Mesh(new T.SphereGeometry(.044,8,6),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.94,depthWrite:false}));flash.position.set(-.08,.04,.07);flash.visible=false;parent.add(flash);state.personalFlash=flash;}
+ parent.traverse(o=>{if(o.isMesh)o.userData.interactionMesh=true;});
+ parent.visible=false;state.visual=parent;
+}
+function animatePersonalInteraction(actor,state,t,h,anchor,width,left,right){
+ const d=DESK_PROP_BY_ACTION[state.action],mode=d.mode,g=state.visual;if(!g)return;
+ const smooth=(a,b)=>T.MathUtils.smoothstep(t,a,b),lift=smooth(.15,.35)*(1-smooth(.76,.94)),reach=smooth(0,.15)*(1-smooth(.91,1));
+ const hold=smooth(.33,.46)*(1-smooth(.69,.82)),wave=Math.sin(t*21);
+ const face=actor.worldToLocal(actorFaceWorld(T,actor));const headY=Math.min(h+.43,face.y),mouthY=face.y-.105;
+ const mix=(a,b,k)=>a.map((v,i)=>T.MathUtils.lerp(v,b[i],k));
+ const two=['hug','read','agenda','crystal','mask','headset','camera','binoculars','jewels'].includes(mode);
+ let center=[0,h-.19,.34],span=.105,offset=[0,.035,.035],roll=0,rx=0,rz=0,yaw=0;
+ if(mode==='hug'){center=[0,h-.22+.018*wave,.31];span=.079;offset=[0,.075,.025];roll=.15;}
+ else if(mode==='read'||mode==='agenda'){center=[0,h-.22,.39];span=.12;offset=[0,.025,.02];rx=-.55;roll=.20;}
+ else if(mode==='jewels'){center=[0,h-.28,.38];span=.105;offset=[0,.046,.025];rx=-.19;}
+ else if(mode==='crystal'){center=[0,h-.16+.043*Math.sin(t*14)*hold,.36];span=.09;offset=[0,.062,.025];roll=.14;}
+ else if(mode==='sip'){center=[.11,T.MathUtils.lerp(h-.16,mouthY,hold),.32-.065*hold];offset=[-.065,.035,.015];rx=-.43*hold;rz=.06*hold;}
+ else if(mode==='snack'){center=[.08,T.MathUtils.lerp(h-.20,mouthY,hold),.35-.075*hold];offset=[0,.015,.025];}
+ else if(mode==='dino'){center=[.18,h-.09+.06*wave*hold,.37];offset=[0,.068,.015];yaw=.34+wave*.24*hold;rz=.12*wave*hold;}
+ else if(mode==='mask'){center=[0,headY-.018,.32];span=.098;offset=[0,.04,.014];}
+ else if(mode==='headset'){center=[0,headY+.095,.23];span=.13;offset=[0,.075,0];}
+ else if(mode==='mic'||mode==='radio'){center=[.10,T.MathUtils.lerp(h-.20,mouthY-.035,hold),.30];offset=[0,.080,.012];rx=-.12;}
+ else if(mode==='camera'||mode==='binoculars'){center=[0,headY-.065,.30];span=mode==='camera'?.105:.080;offset=[0,.045,.02];}
+ else if(mode==='mirror'){center=[.13,headY-.09,.36];offset=[0,.085,.025];rx=-1.24;}
+ else if(mode==='bracelet'){center=[.10,h-.26,.32];offset=[0,.026,.015];}
+ else if(mode==='puzzle'){center=[anchor[0]-.02,anchor[1]+.09,anchor[2]+.03];offset=[0,.015,0];}
+ let p=mix(anchor,center,lift),LGoal=null,RGoal=null;
+ // Both palms actually grasp the selected model, rather than holding an
+ // invisible generic item. Single-handed gestures keep the other arm low.
+ if(two){LGoal=[p[0]-span,p[1],p[2]];RGoal=[p[0]+span,p[1],p[2]];}
+ else RGoal=p.slice();
+ if(mode==='puzzle'){
+  const slide=smooth(.31,.67);let at=anchor.slice();
+  if(state.puzzlePart&&state.source){const world0=state.source.localToWorld(state.puzzleStart.clone()),world1=state.source.localToWorld(new T.Vector3(.103,.016,.055));at=actor.worldToLocal(world0.lerp(world1,slide)).toArray();}
+  at[1]+=.025+.045*Math.sin(Math.PI*slide);RGoal=at;LGoal=[anchor[0]-.13,anchor[1]+.035,anchor[2]+.035];
+ }
+ if(mode==='headset'&&t>.43&&t<.77){const dance=smooth(.44,.49)*(1-smooth(.70,.77));LGoal=mix(LGoal,[-width-.10,h-.05+.055*wave,.26],dance);RGoal=mix(RGoal,[width+.10,h-.05-.055*wave,.27],dance);}
+ if(mode==='bracelet'){LGoal=mix([-width-.05,h-.31,.14],[-.045,h-.22,.38],hold);RGoal=mix(RGoal,[.049,h-.22,.37],hold);}
+ if(mode==='dino')LGoal=[-width-.06,h-.22+.06*wave*hold,.27];
+ if(mode==='mic'||mode==='radio')LGoal=[-width-.10,h-.23+.045*Math.sin(t*17)*hold,.24];
+ if(mode==='mirror')LGoal=mix([-width-.05,h-.33,.12],[-.075,mouthY-.06,.24],hold);
+ if(mode==='agenda'&&t>.53&&t<.76){const despair=smooth(.52,.61)*(1-smooth(.69,.77));RGoal=mix(RGoal,[width+.025,headY+.04,.17],despair);}
+ if(LGoal)reachArm(T,actor,left,LGoal,reach,roll);
+ if(RGoal)reachArm(T,actor,right,RGoal,reach,-roll);
+ const hand=(chain,fallback)=>chain?.hand?actor.worldToLocal(chain.hand.getWorldPosition(new T.Vector3())):new T.Vector3(...fallback);
+ const L=hand(left,[-.14,h-.23,.31]),R=hand(right,[.14,h-.23,.31]);
+ let show=t>.17&&t<.92;
+ const loose=mode==='puzzle';
+ if(loose){show=t>.17&&t<.72;if(state.puzzlePart){state.puzzlePart.visible=!show;if(t>=.72&&!state.puzzlePlaced){state.puzzlePart.position.set(.103,.016,.055);state.puzzlePlaced=true;}}}
+ // Hide only the item being handled. A jar or puzzle itself stays put
+ // while one real candy / loose puzzle piece is taken from it.
+ const take=state.source&&!['snack','puzzle'].includes(mode)&&show;
+ if(take&&!state.sourceHeld){state.sourceHeld=true;state.source.userData.heldCount=(state.source.userData.heldCount||0)+1;state.source.visible=false;}
+ if(!take&&state.sourceHeld){state.sourceHeld=false;state.source.userData.heldCount=Math.max(0,(state.source.userData.heldCount||1)-1);if(!state.source.userData.heldCount)state.source.visible=true;}
+ const pos=(two?L.clone().add(R).multiplyScalar(.5):R.clone()).add(new T.Vector3(...offset));const from=new T.Vector3(...anchor);
+ if(loose){pos.copy(R).add(new T.Vector3(0,.012,0));}
+ else pos.lerpVectors(from,pos,Math.max(.05,lift));
+ g.rotation.set(rx*lift,yaw*lift,rz*lift);const scale=mode==='snack'||mode==='bracelet'||loose?1:state.source?.scale.x??1;g.scale.setScalar(scale);
+ if(mode==='headset'&&t>.36&&t<.83){
+  const wear=smooth(.36,.45)*(1-smooth(.75,.83));const fit=new T.Vector3(face.x,face.y+.055,face.z-.105);pos.lerp(fit,wear);g.scale.setScalar(T.MathUtils.lerp(scale,1.10,wear));g.rotation.set(0,0,.026*Math.sin(t*15)*wear);
+ }
+ if(mode==='bracelet'&&hold>.03){
+  const wrist=L.clone();if(left?.fore){const elbow=actor.worldToLocal(left.fore.getWorldPosition(new T.Vector3()));const axis=wrist.clone().sub(elbow).normalize();wrist.addScaledVector(axis,-.026);g.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis);}pos.lerp(wrist,hold);g.scale.setScalar(1.02);
+ }
+ if(mode==='mask'&&hold>.04){pos.lerp(new T.Vector3(face.x,face.y-.022,face.z+.068),hold*.82);g.scale.setScalar(T.MathUtils.lerp(scale,1.05,hold));g.rotation.y=0;}
+ if(mode==='camera'||mode==='binoculars'){g.rotation.y=0;}
+ if(state.personalOpen){const opened=t>.39&&t<.75;state.personalOpen.visible=opened;state.personalClosed.visible=!opened;}
+ if(state.personalFlash)state.personalFlash.visible=t>.51&&t<.55;
+ g.position.copy(pos);g.visible=show;shadowDirty=true;
+}
 function updateHeldProp(actor,action,moving,dt=0){
  const d=actor.userData,now=performance.now(),active=!moving&&GESTURES.includes(action);
  // Carla's seated rig already positions the arms on her lap. Generic standing
@@ -1717,7 +1796,8 @@ function updateHeldProp(actor,action,moving,dt=0){
  if(!state.initialized){
   state.initialized=true;state.source=q?.prop??null;
   if(state.source&&['mouse','printer'].includes(action))state.originalPose={position:new T.Vector3(...state.source.userData.home),quaternion:new T.Quaternion()};
-  if(CARRIED.has(action)||action==='wash')makeInteractionVisual(actor,state);
+  if(DESK_PROP_BY_ACTION[action])initPersonalInteraction(actor,state,DESK_PROP_BY_ACTION[action]);
+  else if(CARRIED.has(action)||action==='wash')makeInteractionVisual(actor,state);
  }
  const arms=interactionArms(actor),left=arms.find(l=>l.side===-1),right=arms.find(l=>l.side===1);
  const shoulder=right?.upper?.getWorldPosition(new T.Vector3());const height=shoulder?actor.worldToLocal(shoulder.clone()).y:1.42;
@@ -1728,6 +1808,7 @@ function updateHeldProp(actor,action,moving,dt=0){
  const partner=state.partner??q?.actor??d.socialPartner;
  const anchor=partner?.parent&&action==='socialhug'?actor.worldToLocal(new T.Vector3(partner.position.x,partner.position.y+(partner.userData.aliceModel?.height??1.86)*.69,partner.position.z)).toArray():world?actor.worldToLocal(world.clone()).toArray():[0,height-.15,.42];
  const width=shoulder?Math.abs(actor.worldToLocal(shoulder.clone()).x):.22;
+ if(DESK_PROP_BY_ACTION[action]){animatePersonalInteraction(actor,state,t,height,anchor,width,left,right);return;}
  const pose=interactionPose(action,t,height,anchor,{width});
  if(pose.left)reachArm(T,actor,left,pose.left,pose.reachLeft??pose.reach,pose.rollLeft);
  if(pose.right)reachArm(T,actor,right,pose.right,pose.reachRight??pose.reach,pose.rollRight);
@@ -2481,7 +2562,7 @@ function missionGesture(q,epoch,gesture,message,duration){
 }
 async function collectObject(o,q){
  if(missionBusy||picked[o.role]||done[o.role]||zone!==o.zone||Math.hypot(a.position.x-X(o.ax),a.position.z-Z(o.az))>1.7)return;
- if(mode==='online'&&role!==o.role){playGesture(o.gesture,'Una piccola pausa dalla missione.',3200,q);return;}
+ if(mode==='online'&&role!==o.role){toast('Mmm… questo oggetto non è tuo.');return;}
  const epoch=sessionEpoch;missionBusy=true;try{
   if(mode==='solo'){picked[o.role]=true;persist();}
   else{const d=await sync({collect:o.id},true);if(d?.result!=='collected')return;}
@@ -2678,7 +2759,7 @@ function showTargetHighlight(q,on){
 }
 function nearbyObjects(){
  const eligible=targets.filter(q=>!q.interactionAlias&&!['door','conference','social','second'].includes(q.type)&&isActiveTarget(q));
- const ownerOf=q=>zone==='dive'?/^(keyboard|mouse|mug|papers|chair|clue)-(.+)$/.exec(q.id)?.[2]:null;
+ const ownerOf=q=>zone==='dive'?(q.personal?.owner??/^(chair|clue)-(.+)$/.exec(q.id)?.[2]):null;
  const location=q=>q.hit??(q.type==='seat'&&Number.isFinite(q.sx)?{x:q.sx,z:q.sz}:q);
  const forwardX=Math.sin(a.rotation.y),forwardZ=Math.cos(a.rotation.y);
  function proximity(q){
@@ -2693,7 +2774,7 @@ function nearbyObjects(){
  // Focus just one nearby station, not the entire room. Small objects on
  // the same desktop remain selectable without moving the avatar sideways.
  if(owner){
-  const items=eligible.filter(q=>ownerOf(q)===owner).map(proximity).filter(v=>v.approach<=2.30&&v.d<=2.45&&v.alignment>=-.16);
+  const items=eligible.filter(q=>ownerOf(q)===owner).map(proximity).filter(v=>v.approach<=2.90&&v.d<=2.85&&v.alignment>=-.30);
   return items.sort((v,w)=>v.score-w.score).map(v=>v.q).slice(0,6);
  }
  return ranked.filter(v=>{const p=location(v.q);return !ownerOf(v.q)&&Math.hypot(p.x-spot.x,p.z-spot.z)<=1.25;}).map(v=>v.q).slice(0,5);

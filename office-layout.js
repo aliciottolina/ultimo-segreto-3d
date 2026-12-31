@@ -87,43 +87,10 @@ function desk(r){
   rod([xx,1.07,zz-.13],[xx+.12,1.053,z-.43],.012,'#393d41');
  }
  // Keyboard with individually modelled keys, mouse, headset and paper stack.
- softBox(x+.10,1.043,z+.29,1.53,.014,.40,theme.mat,2,.005);let propStart=data.length;box(x,1.065,z+.29,.80,.042,.25,'#232a30');for(let i=0;i<13;i++)for(let j=0;j<4;j++)box(x-.36+i*.055,1.091,z+.205+j*.046,.044,.010,.036,'#4c5257');box(x-.07,1.096,z+.38,.38,.012,.034,'#52595e');markProp('keyboard-'+r.id,propStart);propStart=data.length;
- ellipse(x+.60,1.074,z+.30,.074,.037,.122,'#343c42');box(x+.60,1.110,z+.275,.017,.007,.05,'#858d90');markProp('mouse-'+r.id,propStart);
- for(let i=0;i<3;i++){propStart=data.length;box(x+.91,1.066+i*.024,z+.28,.29,.020,.23,['#f5f2ea','#e6e2d9','#d9dce0'][i]);if(i===2)markProp('papers-'+r.id,propStart);}
- for(let i=0;i<2;i++){let xx=x+1.03-i*.13;box(xx,1.245,z-.31,.10,.41,.24,[theme.accent,theme.side][i]);box(xx,1.27,z-.183,.061,.17,.008,'#e1e2db');ellipse(xx,1.12,z-.178,.025,.025,.004,'#75797a',0,8,4);}
- propStart=data.length;cylinder(x-1.04,1.145,z+.30,.076,.065,.19,theme.mug,13);cylinder(x-1.04,1.242,z+.30,.060,.060,.007,'#4f3627');rod([x-1.11,1.21,z+.30],[x-1.18,1.14,z+.30],.018,theme.mug);markProp('mug-'+r.id,propStart);
- // Personal objects are decorative and stay inside the existing tabletop.
- // Keep keyboard / mouse / papers / mug geometry and action pivots unchanged.
- const lx=x-1.02,rx=x+.98,bz=z-.015;
- const low=(x,y,z,rx,ry,rz,col,mat=0)=>ellipse(x,y,z,rx,ry,rz,col,mat,10,5);
- const book=(x,z,y,w,d,h,col)=>{box(x,y,z,w,h,d,col);box(x,y,z+d/2+.001,w-.032,h*.66,.005,'#fff0dd');};
- const books=(x,z,cols)=>cols.forEach((c,i)=>book(x,z,1.065+i*.055,.35,.23,.05,c));
- const rabbit=(xx,zz,scale,c)=>{const a=scale;low(xx,1.05+.075*a,zz,.10*a,.085*a,.10*a,c,2);low(xx,1.05+.18*a,zz+.024*a,.081*a,.079*a,.068*a,c,2);for(const k of [-1,1]){low(xx+k*.036*a,1.05+.29*a,zz+.02*a,.026*a,.093*a,.024*a,c,2);low(xx+k*.036*a,1.05+.29*a,zz+.041*a,.011*a,.066*a,.007*a,'#e7a5b4');low(xx+k*.028*a,1.05+.19*a,zz+.087*a,.011*a,.013*a,.007*a,'#4c3a45');}};
- const cat=(xx,zz,c)=>{low(xx,1.14,zz,.10,.10,.095,c,2);low(xx,1.28,zz+.028,.08,.08,.075,c,2);for(const k of [-1,1]){const xx2=xx+k*.047;tri([xx2-.037,1.32,zz+.06],[xx2+.037,1.32,zz+.06],[xx2,1.395,zz+.027],c,0,[0,0,1]);low(xx+k*.029,1.29,zz+.098,.012,.010,.008,'#78633c');}rod([xx-.07,1.11,zz-.025],[xx-.17,1.08,zz-.06],.025,c);};
- if(r.id==='alice'){
-  cat(lx,bz,'#e9dfd0');cat(rx,bz,'#9b8b83');books(rx,z-.35,['#8557b7','#62a08b','#d29acb']);
- }else if(r.id==='sofia'){
-  books(lx,z-.06,['#e2a148','#c15f52','#b87ba9']);low(rx-.05,1.14,bz,.12,.08,.07,'#cf8744');rod([rx+.01,1.15,bz],[rx+.08,1.28,bz],.037,'#ce8647');low(rx+.12,1.30,bz,.067,.048,.045,'#d19452');rod([rx-.15,1.14,bz],[rx-.24,1.20,bz-.04],.024,'#ca8040');for(const k of [-1,1])rod([rx-.08,1.12,bz+k*.043],[rx-.10,1.06,bz+k*.068],.022,'#bf7239');
- }else if(r.id==='annalisa'){
-  books(lx,z-.06,['#805067','#c38f53','#ae6172']);cylinder(rx,1.071,bz,.08,.105,.05,'#b78958',12,12);low(rx,1.19,bz,.113,.113,.113,'#9e7bc6',12);
-  for(const k of [-1,1]){const xx=lx+k*.12;low(xx,1.31,z-.03,.087,.113,.036,k<0?'#e1b362':'#f1dfd0');for(const dx of [-.035,.035])low(xx+dx,1.335,z+.005,.022,.015,.006,'#5b4341');low(xx,1.275,z+.009,.032,.016,.006,k<0?'#934b58':'#65504a');}
- }else if(r.id==='michela'){
-  rabbit(rx-.035,bz,.92,'#f1dfd0');rabbit(rx-.21,bz-.11,.67,'#ae927d');rabbit(rx+.115,bz-.13,.67,'#a7a5af');
-  rod([lx,1.05,bz],[lx,1.34,bz],.023,'#c99ebc');low(lx,1.06,bz,.15,.025,.11,'#aa71ad',2);for(let j=0;j<10;j++){let t=j*Math.PI/10,t2=(j+1)*Math.PI/10;rod([lx+.13*Math.cos(t),1.31+.14*Math.sin(t),bz],[lx+.13*Math.cos(t2),1.31+.14*Math.sin(t2),bz],.019,'#ebacd1');}for(const k of [-1,1])low(lx+k*.13,1.30,bz,.05,.083,.061,'#d98bbb',2);
- }else if(r.id==='elisabetta'){
-  // A real-looking camera and a standing podcast microphone.
-  box(lx,1.14,bz,.26,.165,.135,'#393c49');box(lx-.055,1.24,bz,.12,.035,.075,'#505364');low(lx,1.145,bz+.087,.074,.074,.055,'#282d38');low(lx,1.145,bz+.136,.047,.047,.010,'#7b9cbf',12);
-  cylinder(rx,1.061,bz,.10,.11,.027,'#414858',12,12);rod([rx,1.073,bz],[rx,1.31,bz],.021,'#343c4c');low(rx,1.37,bz,.06,.10,.05,'#ac7394',12);for(let i=0;i<4;i++)box(rx,1.33+i*.025,bz+.048,.083,.008,.007,'#dbbcc7');book(lx,z-.28,1.066,.29,.20,.045,'#627eac');
- }else if(r.id==='federica'){
-  // Jewel box with a soft pink velvet interior and tiny bead bracelet.
-  box(lx,1.095,bz,.34,.09,.24,'#d793b0');box(lx,1.18,bz-.105,.34,.20,.027,'#efb7c8');box(lx,1.151,bz,.29,.013,.19,'#9f668a',2);
-  for(let i=0;i<12;i++){const t=i*2*Math.PI/12;low(lx+.08*Math.cos(t),1.168,bz+.063*Math.sin(t),.012,.012,.012,i%3?'#e7d2ab':'#b878a0',12);}
-  box(rx,1.19,bz,.23,.27,.036,'#d1a26d',1);box(rx,1.19,bz+.022,.183,.22,.006,'#f9dbe3');low(rx-.043,1.222,bz+.029,.044,.035,.006,'#ca7193');low(rx+.043,1.222,bz+.029,.044,.035,.006,'#ca7193');tri([rx-.078,1.22,bz+.03],[rx+.078,1.22,bz+.03],[rx,1.13,bz+.03],'#ca7193',0,[0,0,1]);
- }else if(r.id==='lou'){
-  // Lou's radio, binoculars and training manuals, as on her card.
-  books(lx,z-.13,['#85495f','#3d3c45','#dda05b','#a55d79']);box(rx+.055,1.18,bz-.04,.126,.25,.115,'#374148');rod([rx+.085,1.30,bz-.04],[rx+.085,1.46,bz-.04],.014,'#343c40');box(rx+.055,1.23,bz+.020,.09,.045,.009,'#b9a170');for(let i=0;i<3;i++)box(rx+.055,1.18-i*.024,bz+.020,.077,.009,.009,'#9b9889');
-  for(const k of [-1,1]){const xx=lx+k*.087;low(xx,1.10,z+.04,.078,.060,.12,'#333541');low(xx,1.10,z+.146,.066,.047,.016,'#718fa8',12);}box(lx,1.11,z+.04,.11,.050,.12,'#3e4148');
- }
+ softBox(x+.10,1.043,z+.29,1.53,.014,.40,theme.mat,2,.005);let propStart=data.length;box(x,1.065,z+.29,.80,.042,.25,'#232a30');for(let i=0;i<13;i++)for(let j=0;j<4;j++)box(x-.36+i*.055,1.091,z+.205+j*.046,.044,.010,.036,'#4c5257');box(x-.07,1.096,z+.38,.38,.012,.034,'#52595e');propStart=data.length;
+ ellipse(x+.58,1.074,z+.30,.074,.037,.122,'#343c42');box(x+.58,1.110,z+.275,.017,.007,.05,'#858d90');
+ // The personal collection and the mission note now occupy these side
+ // spaces. Do not duplicate them as baked decorative props.
  proportionBatch(start,x,z,.90,.88,.96);chair(x,z+1.03,theme.chair);obstacle(x,z,2.52*.90,.94*.96);
 }
 function chair(x,z,col){const batch=data.length,frame='#263438',mesh='#34474a',seat=tint(col,1.07);
