@@ -1,16 +1,16 @@
 import {managerVisitorStance,isManagerVisitor,managerViewport,managerSideShot} from './manager-dialogue.js?v=183';
-import {objectInteractionShot} from './object-camera.js?v=182';
+import {objectInteractionShot} from './object-camera.js?v=184';
 import {createPeerPoseBudget,selectDetailedPeerShadows,crowdShadowInterval} from './crowd-performance.js?v=181';
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
 import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=166';
-import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=175';
+import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=184';
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=180';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=180';
 import {DESK_PROP_BY_ACTION} from './desk-props-data.js';
-import {makePersonalDesks,personalModel} from './desk-personal.js?v=180';
+import {makePersonalDesks,personalModel} from './desk-personal.js?v=184';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=180';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=149';
@@ -1266,7 +1266,7 @@ function makeDivaActor(id){
 a.position.y=-.021;return a;
 }
 
-function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){import('./crew-avatar.js?v=175').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){import('./crew-avatar.js?v=184').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
@@ -1309,7 +1309,7 @@ function addStageNpc(id){
  const {head,mouth}=npc.userData.faceRig;npc.userData.npc=id;npc.userData.stage={clock:0,hold:0,lastCue:null};npc.userData.ambient={id,activity:'stage',seated:!!d.seated,phase:0,head,mouth,heading:d.yaw,home:npc.position.clone()};
  if(id==='mike'){const pack=new T.Group(),chip=new T.Group();for(const g of [pack,chip]){g.userData.interactionProp=true;npc.add(g);}box(.16,.22,.07,0xd78e33,0,.06,0,pack);box(.163,.035,.075,0x9b443a,0,.165,0,pack);box(.16,.027,.073,0x9b443a,0,-.045,0,pack);ball(0,.067,.041,.046,0xffddb0,pack,[1.15,.85,.18]);box(.064,.037,.018,0xf5c071,0,.012,.035,chip);npc.userData.stage.pack=pack;npc.userData.stage.chip=chip;}
  ambientPeople.push(npc);if(id==='mike')obs.push({x:X(d.x),z:Z(d.z),w:.46,d:.45});
- if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=175').then(m=>m.attachCrew(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Stage NPC '+id+' fallback:',e));
+ if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=184').then(m=>m.attachCrew(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Stage NPC '+id+' fallback:',e));
  return npc;
 }
 function holdStage(actor,ms=8000){if(actor?.userData.stage)actor.userData.stage.hold=performance.now()+ms;}
@@ -1437,7 +1437,7 @@ function ensureRoamingCleaners(){
   actor.userData.cleaner=entry;roamingCleaners.push(entry);
   props.mop.userData.interactionProp=true;
   for(const g of [props.pack,props.chip,...props.poms]){g.userData.interactionProp=true;actor.add(g);}
-  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=175').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
+  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=184').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
  }
 }
 function holdCleaner(actor,ms=8000,replace=false){
@@ -3105,13 +3105,22 @@ function conversationHeadings(partner){
 }
 // The automatic object shot is solved once at the beginning of a gesture.
 // Raycast real furniture, not skinned avatars or a guessed desk rectangle.
-function automaticObjectShot(p,b){
+function automaticObjectShot(p,b,holding=false){
  const face=actorFaceWorld(T,a),source=p.target?.prop,personal=DESK_PROP_BY_ACTION[action];
  const tableAction=['type','mouse','calculator','wash','printer','press'].includes(action)||personal?.mode==='puzzle';
  const object=new T.Vector3(p.hit.x,p.hit.y+.06,p.hit.z);
  const reach=Math.hypot(object.x-a.position.x,object.z-a.position.z);
  if(reach>2.2)return null; // distant decorative targets keep the existing view
- const work=tableAction?object.clone().add(new T.Vector3(0,.085,0)):new T.Vector3(a.position.x+Math.sin(p.heading)*.37,Math.max(object.y+.09,face.y-.47),a.position.z+Math.cos(p.heading)*.37);
+ const raised=['mask','headset','camera','binoculars','mirror','sip','mic','radio'].includes(personal?.mode)||['phone','coffee','groom'].includes(action);
+ const work=tableAction?object.clone().add(new T.Vector3(0,.085,0)):new T.Vector3(a.position.x+Math.sin(p.heading)*.37,Math.max(object.y+.09,face.y-(raised?.22:.47)),a.position.z+Math.cos(p.heading)*.37);
+ const visual=a.userData.interaction?.visual;
+ let handPoints=null;
+ if(holding&&visual?.visible){
+  visual.getWorldPosition(work);
+  const two=['hug','read','agenda','crystal','mask','headset','camera','binoculars','jewels','bracelet'].includes(personal?.mode)||['read','jacket','search','pickup','deliver'].includes(action);
+  handPoints=interactionArms(a).filter(chain=>chain.hand&&(two||chain.side===1)).map(chain=>chain.hand.getWorldPosition(new T.Vector3()).toArray());
+ }
+
  roomGroup.updateMatrixWorld(true);
  const meshes=worldPickMeshes(roomGroup,true).filter(mesh=>{for(let node=mesh;node;node=node.parent){if(node===source)return false;if(node===roomGroup)break;}return true;});
  const ray=new T.Raycaster(),from=new T.Vector3(),dir=new T.Vector3(),hits=[];
@@ -3124,7 +3133,11 @@ function automaticObjectShot(p,b){
   return true;
  };
  const roomLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u[0])>.001&&center[0]*u[0]<0){const cross=-center[0]/u[0],z=center[2]+u[2]*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
- return objectInteractionShot({face:face.toArray(),work:work.toArray(),object:object.toArray(),heading:p.heading,aspect:c.aspect,fov:c.fov,room:b,distance:p.distance,preferredSide:p.preferredSide,canSee,roomLimit,tableAction});
+ if(holding&&p.objectShot){
+  const actual=[face.toArray(),work.toArray(),...(handPoints||[])];
+  if(actual.every(point=>{const projected=new T.Vector3(...point).project(c);return Math.abs(projected.x)<.80&&projected.y<.60&&projected.y>-.78&&canSee(point,p.objectShot.position);}))return p.objectShot;
+ }
+ return objectInteractionShot({face:face.toArray(),work:work.toArray(),object:object.toArray(),heading:p.heading,aspect:c.aspect,fov:c.fov,room:b,distance:p.distance,preferredSide:p.preferredSide,canSee,roomLimit,tableAction,holding,handPoints});
 }
 function portraitCamera(dt){
  const p=portraitView,b=bounds();
@@ -3198,8 +3211,15 @@ function portraitCamera(dt){
  // The camera is locked for the whole gesture; walking, seats, manual orbit
  // and the established two-person dialogue camera retain their own paths.
  if(interaction&&!partner&&!p.sitting&&!p.manual&&p.hit){
-  if(p.dirty||!p.objectShotAttempted){
-   p.objectShotAttempted=true;p.objectShot=automaticObjectShot(p,b);
+  const state=a.userData.interaction,personal=DESK_PROP_BY_ACTION[action];
+  const carried=!['type','mouse','calculator','wash','printer','press'].includes(action)&&personal?.mode!=='puzzle';
+  // A second visibility check only after the actual item has been lifted.
+  // Never run furniture raycasts every frame, nor change an already clear shot.
+  const lifted=carried&&state?.visual?.visible&&now-state.start>state.duration*.33&&!p.holdChecked;
+  if(lifted)p.holdChecked=true;
+  const needsHeld=lifted;
+  if(p.dirty||!p.objectShotAttempted||needsHeld){
+   p.objectShotAttempted=true;const next=automaticObjectShot(p,b,!!needsHeld);if(next)p.objectShot=next;
    if(p.objectShot){p.position=new T.Vector3(...p.objectShot.position);p.look=new T.Vector3(...p.objectShot.look);p.renderZoom=p.objectShot.zoom;p.yaw=p.objectShot.yaw;p.pitch=p.objectShot.pitch;p.dirty=false;p.lastCheck=now;}
   }
   if(p.objectShot){
