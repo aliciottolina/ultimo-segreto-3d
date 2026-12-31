@@ -24,3 +24,9 @@ assert.ok(corner&&Math.abs(corner.position[0])<room.x&&Math.abs(corner.position[
 const desktop=objectInteractionShot({...base,aspect:1.75});assert.ok(desktop&&desktop.frame.maxX<=.861&&desktop.frame.maxY<=.681);
 assert.equal(objectInteractionShot({...base,canSee:()=>false}),null);
 console.log('Object shots: narrow framing, desktop, blocked side, monitor, room bounds and impossible visibility: OK');
+// A partition between a far camera and the carried prop must not be preferred
+// over a nearer, clear camera in the aisle.
+const partition=[[-3,0,-.8],[-1.2,2.4,1.3]];
+const heldShot=objectInteractionShot({...base,holding:true,object:[-.8,.92,.75],handPoints:[[-.12,1.26,.36],[.12,1.26,.36]],canSee:(a,b)=>!hitBox(a,b,...partition)});
+assert.ok(heldShot?.visible.work&&heldShot.visible.hands.every(Boolean)&&heldShot.visible.torso);
+assert.ok(heldShot.frame.minX>=-.801&&heldShot.frame.maxX<=.801);
