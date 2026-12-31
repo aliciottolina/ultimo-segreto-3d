@@ -1,4 +1,3 @@
-import {attachAlice,loadAlicePreview} from './alice-avatar.js?v=170';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=165';
@@ -10,7 +9,7 @@ import {resizeCastana} from './castana-proportions.js?v=150';
 import {repairAnnalisaArms} from './annalisa-arm-rig.js?v=147';
 import {createMirkoCurls} from './mirko-curly.js?v=139';
 // Native original rig for all approved playable avatars; retain the earlier NPC assets.
-const approvedDives=new Set(['sofia','elisabetta','lou','michela']);
+const approvedDives=new Set(['alice','sofia','elisabetta','lou','michela']);
 // Both approved source meshes use the same locked shaded material and native rig pipeline as Annalisa.
 const exactCleaners=new Set(['cleaner1','cleaner2']);
 const stableCast=id=>newCast.has(id)||exactCleaners.has(id);
@@ -50,7 +49,6 @@ function load(id){
 // Selector shares exactly the gameplay GLB cache. If an old-model network fallback
 // occurs, the selector keeps the matching full-body render instead of the wrong face.
 export async function loadCrewPreview(id){
- if(id==='alice')return loadAlicePreview();
  if(!approvedDives.has(id)&&id!=='annalisa'&&id!=='federica')throw Error('Not a playable Diva: '+id);
  const gltf=await load(id),generator=gltf.parser?.json?.asset?.generator?.toLowerCase()||'';
  if(!generator.includes('locked original '+id))throw Error('Unexpected original GLB: '+id);
@@ -71,8 +69,7 @@ function addMikeGlasses(T,body,head,meshes){
  tube([[-.022,1.735,zz(.022)],[0,1.741,.212],[.022,1.735,zz(.022)]],.0042);
 }
 export async function attachCrew(T,actor){
- const id=actor.userData.role;if(id==='alice')return attachAlice(T,actor);
- if(!models[id]||actor.userData.aliceModel||actor.userData.crewLoading)return;
+ const id=actor.userData.role;if(!models[id]||actor.userData.aliceModel||actor.userData.crewLoading)return;
  actor.userData.crewLoading=true;
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
  let gltf,skinPatch,martaTexture;try{[gltf,skinPatch,martaTexture]=await Promise.all([load(id),(approvedDives.has(id)||males.has(id)||exactCleaners.has(id)||id==='federica')?null:loadArmSkinPatch(id==='marta'?'elisabetta':id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-v137.jpg',import.meta.url).href):null])}finally{actor.userData.crewLoading=false}

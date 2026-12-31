@@ -1,13 +1,12 @@
 // Character selector: the original, in-game GLBs with their native Idle clips.
 // One renderer is borrowed from the paused office, with a viewport per card.
-import {refineAvatarMaterial} from './avatar-motion.js?v=130';
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {loadCrewPreview} from './crew-avatar.js?v=170';
+import {loadCrewPreview} from './crew-avatar.js?v=171';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 export function crewLobbyMarkup(roles,selected,joined,room){
  return '<section class="crew-select" aria-label="Selezione personaggio"><header class="crew-header"><div class="crew-brand">DIVA<span>CREW</span></div><h2>Scegli il tuo personaggio</h2></header>'+
  '<div class="crew-viewport"><div class="crew-track" role="group" aria-label="Le Dive">'+roles.map(q=>
- '<button type="button" class="crew-card'+(q.id===selected?' selected':'')+'" data-role="'+esc(q.id)+'" aria-pressed="'+(q.id===selected)+'" style="--crew-accent:'+esc(q.color)+'"><div class="crew-stage"><span class="crew-floor" aria-hidden="true"></span><img src="./assets/lobby/'+(q.id==='alice'?'alice-legacy.png?v=170':esc(q.id)+'.webp?v=165')+'" alt="" width="432" height="720" draggable="false"></div><span class="crew-name">'+esc(q.name)+'</span><span class="crew-tag">'+esc(q.tag)+'</span><span class="crew-check" aria-hidden="true">✓</span></button>').join('')+
+ '<button type="button" class="crew-card'+(q.id===selected?' selected':'')+'" data-role="'+esc(q.id)+'" aria-pressed="'+(q.id===selected)+'" style="--crew-accent:'+esc(q.color)+'"><div class="crew-stage"><span class="crew-floor" aria-hidden="true"></span><img src="./assets/lobby/'+esc(q.id)+'.webp?v=165" alt="" width="432" height="720" draggable="false"></div><span class="crew-name">'+esc(q.name)+'</span><span class="crew-tag">'+esc(q.tag)+'</span><span class="crew-check" aria-hidden="true">✓</span></button>').join('')+
  '</div></div><nav class="crew-pagination" aria-label="Scorri personaggi"><button type="button" class="crew-prev" aria-label="Personaggio precedente">‹</button><div class="crew-dots">'+roles.map(q=>'<button type="button" class="crew-dot'+(q.id===selected?' current':'')+'" data-dot="'+esc(q.id)+'" aria-label="'+esc(q.name)+'" aria-pressed="'+(q.id===selected)+'"></button>').join('')+'</div><button type="button" class="crew-next" aria-label="Personaggio successivo">›</button></nav>'+
  '<footer class="crew-footer"><form id="crewJoinForm" class="crew-join"><div class="crew-code"><label for="roomInput">Codice stanza</label><input id="roomInput" maxlength="12" placeholder="Inserisci il codice" autocomplete="off" autocapitalize="off" spellcheck="false" value="'+esc(joined?room.toLowerCase():'')+'"></div><button type="submit" id="join">Entra nella stanza <span aria-hidden="true">→</span></button></form><div class="feedback" id="lobbyFeedback" role="status"></div>'+
  (joined?'<div class="crew-room-actions"><button type="button" id="cancel">Torna al gioco</button><button type="button" id="leaveRoom">Esci dalla stanza</button></div>':'')+'</footer></section>';
@@ -81,7 +80,7 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
     // mip levels can sample adjacent unpainted texels, producing dark seams.
     // Use the original texture at full resolution for the selector only.
     if(mat.emissiveMap){const atlas=mat.emissiveMap.clone();atlas.minFilter=T.LinearFilter;atlas.magFilter=T.LinearFilter;atlas.generateMipmaps=false;atlas.needsUpdate=true;mat.emissiveMap=atlas;mat.userData={...mat.userData,crewPreviewTexture:atlas};}
-    return mat;};o.material=id==='alice'?refineAvatarMaterial(T,o):Array.isArray(o.material)?o.material.map(prepare):prepare(o.material);
+    return mat;};o.material=Array.isArray(o.material)?o.material.map(prepare):prepare(o.material);
    if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius*=1.35;}
   }});
   const mixer=new T.AnimationMixer(model),idle=gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Original idle unavailable: '+id);
