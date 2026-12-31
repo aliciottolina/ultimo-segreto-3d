@@ -5,20 +5,21 @@ const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),len=a=>Math.hypot(...a),unit=a=>mul(a,1/Math.max(1e-8,len(a)));
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-export function objectInteractionShot({face,work,object,heading,aspect,fov=48,room,distance=4.4,preferredSide=-1,canSee=()=>true,roomLimit=null,tableAction=false}){
+export function objectInteractionShot({face,work,object,heading,aspect,fov=48,room,distance=4.4,preferredSide=-1,canSee=()=>true,roomLimit=null,tableAction=false,holding=false,handPoints=null}){
  if([face,work,object].some(p=>!p||p.length!==3||p.some(v=>!Number.isFinite(v))))return null;
  const ratio=Math.max(.31,aspect),narrow=ratio<.88,vert=Math.tan(fov*Math.PI/360);
  const upWorld=[0,1,0],sideWorld=[Math.cos(heading),0,-Math.sin(heading)];
- const hands=[add(work,mul(sideWorld,.16)),add(work,mul(sideWorld,-.16))];
- const high=face[1]+.23,low=Math.min(work[1]-.23,object[1]-.11,face[1]-.72);
+ const hands=handPoints?.length?handPoints:[add(work,mul(sideWorld,.16)),add(work,mul(sideWorld,-.16))];
+ const torso=[face[0],face[1]-.42,face[2]];
+ const high=face[1]+.23,low=Math.min(work[1]-.23,(holding?work[1]:object[1])-.11,face[1]-.72);
  // Face + hands + object, rather than a full-body portrait. Bias slightly
  // upward so the hands do not collide with the persistent mobile controls.
- const look=[face[0]*.49+work[0]*.31+object[0]*.20,(high+low)*.5+.08,face[2]*.49+work[2]*.31+object[2]*.20];
- const targets=[{p:face,w:.19,h:.23},{p:work,w:.32,h:.23},{p:object,w:.16,h:.15},{p:[face[0],Math.max(low,face[1]-.68),face[2]],w:.29,h:.08}];
+ const look=[face[0]*.48+work[0]*(holding?.52:.39)+object[0]*(holding?0:.13),(high+low)*.5+.08,face[2]*.48+work[2]*(holding?.52:.39)+object[2]*(holding?0:.13)];
+ const targets=[{p:face,w:.19,h:.23},{p:work,w:.32,h:.23},...(holding?[]:[{p:object,w:.16,h:.15}]),...hands.map(p=>({p,w:.09,h:.08})),{p:[face[0],Math.max(low,face[1]-.68),face[2]],w:.29,h:.08}];
  const candidates=[];
- for(const sign of [preferredSide,-preferredSide])for(const offset of [.90,1.24,1.50,.52,1.72])for(const pitch of [.25,.43,.60]){
+ for(const sign of [preferredSide,-preferredSide])for(const offset of [.85,1.20,1.52,.40,1.88])for(const pitch of [.22,.43,.64,.79])for(const factor of [1,.65,.46]){
   const yaw=heading+sign*offset,u=[Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)];
-  let d=clamp(distance,1.65,5.6);
+  let d=clamp(distance*factor,1.48,5.6);
   for(const [i,b] of [[0,room.x],[2,room.z]])if(Math.abs(u[i])>.0001)d=Math.min(d,((u[i]>0?b-.22:-b+.22)-look[i])/u[i]);
   d=Math.min(d,(room.h-.30-look[1])/u[1]);
   if(roomLimit)d=roomLimit(look,u,d);
@@ -49,9 +50,10 @@ export function objectInteractionShot({face,work,object,heading,aspect,fov=48,ro
   if(!faceClear)continue;
   const workClear=canSee(work,shot.position),objectClear=canSee(object,shot.position);
   const handClear=hands.map(p=>canSee(p,shot.position));
-  const visible={face:faceClear,work:workClear,object:objectClear,hands:handClear};
-  const all=faceClear&&workClear&&objectClear&&handClear.every(Boolean);
-  const score=shot.quality+(faceClear?90:0)+(workClear?110:0)+(objectClear?(tableAction?135:95):0)+handClear.filter(Boolean).length*45;
+  const torsoClear=canSee(torso,shot.position);
+  const visible={face:faceClear,work:workClear,object:objectClear,hands:handClear,torso:torsoClear};
+  const all=faceClear&&workClear&&torsoClear&&(holding||objectClear)&&handClear.every(Boolean);
+  const score=shot.quality+(faceClear?90:0)+(workClear?170:0)+(torsoClear?45:0)+(objectClear?(tableAction?135:holding?0:60):0)+handClear.filter(Boolean).length*85;
   if(!best||score>best.score)best={...shot,score,visible};
   if(all)return {...shot,score,visible};
  }
