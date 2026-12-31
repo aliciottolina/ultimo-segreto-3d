@@ -1,3 +1,4 @@
+import {applyDivaProportions} from './diva-proportions.js?v=172';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=165';
@@ -92,6 +93,7 @@ export async function attachCrew(T,actor){
  if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
  o.userData.aliceImported=true;o.material=rebuiltEli||locked?o.material.clone():refineAvatarMaterial(T,o,id);o.material.side=T.DoubleSide;if(locked){o.material.toneMapped=false;if(o.material.emissiveMap)o.material.emissiveMap.anisotropy=4;}meshes.push(o)}});
  const body=meshes.filter(o=>o.isSkinnedMesh).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];if(!body)throw Error('Missing crew skinned mesh: '+id);
+ const divaProportion=locked&&DIVA_WORLD_SCALE[id]?applyDivaProportions(T,model,id,body):null;
  if(exactAnnalisa){actor.userData.crewLoading=true;try{await repairAnnalisaArms(T,body);}catch(e){console.warn('Annalisa: previous arm rig retained',e);}finally{actor.userData.crewLoading=false;}if(!actor.parent||actor.userData.aliceModel)return;}
  if(id==='cleaner2'&&exactCleaner)resizeCastana(T,body);
  if(id==='mirko'){const curls=createMirkoCurls(T,body);if(curls)meshes.push(curls);}
@@ -215,7 +217,7 @@ export async function attachCrew(T,actor){
  for(const o of originals){o.visible=false;o.removeFromParent();}
  for(const l of actor.userData.limbs??[])if(l.contact)l.contact.visible=false;
  actor.userData.detachedFallback=originals;
- body.geometry.computeBoundingBox();const height=(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
+ body.geometry.computeBoundingBox();const height=divaProportion?.height??(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
  // Keep multiplayer names clear of the head at the new world scale.
  if(DIVA_WORLD_SCALE[id])for(const child of actor.children)if(child.isSprite&&child.userData.labelAspect)child.position.y=height+.23;
  actor.userData.aliceModel={update,stageHead,gaze,view:()=>{},height,meshes,contacts,...(stageBone?{faceWorld}:{}),hand:gait.hand,arms:gait.arms,dispose(){

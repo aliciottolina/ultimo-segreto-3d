@@ -1,12 +1,13 @@
+import {applyDivaProportions} from './diva-proportions.js?v=172';
 // Character selector: the original, in-game GLBs with their native Idle clips.
 // One renderer is borrowed from the paused office, with a viewport per card.
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {loadCrewPreview} from './crew-avatar.js?v=171';
+import {loadCrewPreview} from './crew-avatar.js?v=172';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 export function crewLobbyMarkup(roles,selected,joined,room){
  return '<section class="crew-select" aria-label="Selezione personaggio"><header class="crew-header"><div class="crew-brand">DIVA<span>CREW</span></div><h2>Scegli il tuo personaggio</h2></header>'+
  '<div class="crew-viewport"><div class="crew-track" role="group" aria-label="Le Dive">'+roles.map(q=>
- '<button type="button" class="crew-card'+(q.id===selected?' selected':'')+'" data-role="'+esc(q.id)+'" aria-pressed="'+(q.id===selected)+'" style="--crew-accent:'+esc(q.color)+'"><div class="crew-stage"><span class="crew-floor" aria-hidden="true"></span><img src="./assets/lobby/'+esc(q.id)+'.webp?v=165" alt="" width="432" height="720" draggable="false"></div><span class="crew-name">'+esc(q.name)+'</span><span class="crew-tag">'+esc(q.tag)+'</span><span class="crew-check" aria-hidden="true">✓</span></button>').join('')+
+ '<button type="button" class="crew-card'+(q.id===selected?' selected':'')+'" data-role="'+esc(q.id)+'" aria-pressed="'+(q.id===selected)+'" style="--crew-accent:'+esc(q.color)+'"><div class="crew-stage"><span class="crew-floor" aria-hidden="true"></span><img src="./assets/lobby/'+esc(q.id)+'.webp?v=172" alt="" width="432" height="720" draggable="false"></div><span class="crew-name">'+esc(q.name)+'</span><span class="crew-tag">'+esc(q.tag)+'</span><span class="crew-check" aria-hidden="true">✓</span></button>').join('')+
  '</div></div><nav class="crew-pagination" aria-label="Scorri personaggi"><button type="button" class="crew-prev" aria-label="Personaggio precedente">‹</button><div class="crew-dots">'+roles.map(q=>'<button type="button" class="crew-dot'+(q.id===selected?' current':'')+'" data-dot="'+esc(q.id)+'" aria-label="'+esc(q.name)+'" aria-pressed="'+(q.id===selected)+'"></button>').join('')+'</div><button type="button" class="crew-next" aria-label="Personaggio successivo">›</button></nav>'+
  '<footer class="crew-footer"><form id="crewJoinForm" class="crew-join"><div class="crew-code"><label for="roomInput">Codice stanza</label><input id="roomInput" maxlength="12" placeholder="Inserisci il codice" autocomplete="off" autocapitalize="off" spellcheck="false" value="'+esc(joined?room.toLowerCase():'')+'"></div><button type="submit" id="join">Entra nella stanza <span aria-hidden="true">→</span></button></form><div class="feedback" id="lobbyFeedback" role="status"></div>'+
  (joined?'<div class="crew-room-actions"><button type="button" id="cancel">Torna al gioco</button><button type="button" id="leaveRoom">Esci dalla stanza</button></div>':'')+'</footer></section>';
@@ -73,7 +74,7 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
   onRestore?.();
  }
  function makeEntry(id,gltf){
-  const scene=new T.Scene(),model=clone(gltf.scene);scene.add(model);
+  const scene=new T.Scene(),model=clone(gltf.scene);scene.add(model);applyDivaProportions(T,model,id);
   model.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=false;o.frustumCulled=!o.isSkinnedMesh;
    const prepare=m=>{const mat=m.clone();mat.toneMapped=false;mat.side=T.DoubleSide;
     // The high-resolution baked atlas has tight UV islands. At card size,
@@ -88,7 +89,7 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
   mixer.update(0);scene.updateMatrixWorld(true);
   const box=new T.Box3().setFromObject(model),center=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3());
   if(!Number.isFinite(size.y)||size.y<.1)throw Error('Empty original avatar '+id);
-  // Original proportions and atlas remain unchanged. The orthographic framing
+  // Corrected native proportions retain the original atlas. The orthographic framing
   // is computed per actual model, so head, fingers and shoes all fit.
   const camera=new T.OrthographicCamera(-1,1,1,-1,.1,20);camera.position.set(center.x,center.y,center.z+5);camera.lookAt(center);camera.updateProjectionMatrix();
   const light=new T.HemisphereLight(0xfff6f1,0x899aa3,1.15);scene.add(light);
