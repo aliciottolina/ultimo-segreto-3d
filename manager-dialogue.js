@@ -17,14 +17,10 @@ export function managerVisitorStance(origin,valid,reachable){
  }
  return candidates.sort((a,b)=>a.score-b.score).find(reachable)??null;
 }
-// A portrait screen cannot fit two opposite, waist-up profiles side by side
-// at once without revealing their legs. Use a short widescreen presentation
-// only in narrow portrait view; normal gameplay always fills the display.
+// Dialogue uses the actual display aspect. Keep the lateral two-shot,
+ // but render the office behind the HUD over the whole screen.
 export function managerViewport(width,height){
- const aspect=width/height;
- if(aspect>=1.15)return {x:0,y:0,width,height,aspect,letterbox:false};
- const h=Math.round(width/1.85);
- return {x:0,y:Math.round((height-h)/2),width,height:h,aspect:width/h,letterbox:true};
+ return {x:0,y:0,width,height,aspect:width/height,letterbox:false};
 }
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n);
 const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),unit=a=>mul(a,1/Math.max(1e-8,Math.hypot(...a)));
