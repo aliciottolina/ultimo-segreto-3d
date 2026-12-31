@@ -144,7 +144,7 @@ export function makePersonalDesks(T,roles,toX,toZ,group,station){
   model.scale.setScalar(scale);model.position.set(toX(x+dx),base+model.userData.modelHeight*.5*scale+.003,toZ(z+dz));
   model.rotation.y=d.kind==='dino'?-.42:d.kind==='cat'||d.kind==='bunny'?-.10:d.kind==='camera'?.12:0;
   model.userData.objectId=d.id;model.userData.home=model.position.toArray();group.add(model);map.set(d.id,model);
-  const q=station(d.id,d.name,x+dx,z+.84,[x+dx,model.position.y,z+dz],'gesture',{gesture:d.action,message:d.message,personal:d});
+  const q=station(d.id,d.name,x+dx,z+.82,[x+dx,model.position.y,z+dz],'gesture',{gesture:d.action,message:d.message,personal:d,precise:true});
   q.hit.radius=.20;q.prop=model;model.userData.target=q;props.push(q);
  }
  return props;
