@@ -1,7 +1,7 @@
 import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 // Shared placement for the Dive lounge table and its interactive objects.
 export const DIVE_RELAX_TABLE={x:17,z:14.95,w:1.2,d:.6,mug:{dx:.28,dz:.07},book:{dx:-.22,dz:0}};
-import {RELAX_LAYOUT} from './relax-layout.js?v=162';
+import {RELAX_LAYOUT} from './relax-layout.js?v=164';
 export {RELAX_LAYOUT};
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
@@ -221,20 +221,21 @@ function couch(x,z,col='#596872',yaw=0){
  modelPlacements.push({kind:'sofa',x,z,col,yaw,start:batch,end:data.length});
 }
 function coffee(x=2.5,z=13,lounge=false){
- box(x,.49,z,2.7,.98,.75,lounge?'#aab5ac':'#c5b8a5');box(x,1.04,z,2.85,.13,.88,lounge?'#c9b396':'#b88c57',1);
- for(let dx of [-.88,0,.88]){box(x+dx,.49,z+.388,.80,.82,.03,'#e1dacd');box(x+dx,.74,z+.412,.22,.025,.019,'#62696c',12);}
+ const compact=lounge==='compact',width=compact?1.50:2.7;
+ box(x,.49,z,width,.98,.75,lounge?'#b9a2aa':'#c5b8a5');box(x,1.04,z,width+.15,.13,.88,lounge?'#c9b396':'#b88c57',1);
+ for(let dx of (compact?[-.36,.36]:[-.88,0,.88])){box(x+dx,.49,z+.388,compact?.65:.80,.82,.03,'#eee4e6');box(x+dx,.74,z+.412,.22,.025,.019,'#62696c',12);}
  // Sculpted espresso maker: satin steel shell, separate brewing group,
  // drip-tray grille, water reservoir, pressure controls and cup.
- const m=x-.67;softBox(m,1.36,z-.03,.69,.53,.51,'#343c40',0,.055);softBox(m,1.50,z+.21,.63,.24,.055,'#a8b2b4',12,.02);
+ const m=x-(compact?.28:.67);softBox(m,1.36,z-.03,.69,.53,.51,'#343c40',0,.055);softBox(m,1.50,z+.21,.63,.24,.055,'#a8b2b4',12,.02);
  box(m,1.18,z+.255,.64,.145,.10,'#252f34');box(m,1.084,z+.15,.68,.057,.50,'#647074',12);
  for(let i=0;i<7;i++)box(m-.27+i*.09,1.118,z+.25,.055,.008,.28,'#303a3d',12);
  for(let k of [-1,1]){cylinder(m+k*.12,1.325,z+.28,.048,.045,.08,'#a5adae',12);rod([m+k*.12,1.28,z+.29],[m+k*.12,1.23,z+.29],.018,'#b0b9ba');}
  box(m-.17,1.54,z+.246,.23,.073,.017,'#20313a',4);for(let j=0;j<3;j++)ellipse(m+.075+j*.072,1.53,z+.245,.026,.026,.018,'#d7d9d4',12,12,6);
  cylinder(m+.45,1.225,z-.045,.093,.082,.30,'#b2bdbe',13);cylinder(m+.45,1.385,z-.045,.093,.093,.027,'#26383b',12);
- for(let dx of (lounge?[-.03]:[.65,.95])){const propStart=data.length;const cupZ=lounge?z+.23:z;cylinder(x+dx,1.17,cupZ,.07,.065,.15,'#ece8df',13);cylinder(x+dx,1.249,cupZ,.057,.057,.009,'#6a4930');rod([x+dx+.065,1.21,cupZ],[x+dx+.115,1.17,cupZ],.011,'#e8e5de');if(dx===(lounge?-.03:.65))markProp(x===2.5?'coffee':'relax-coffee',propStart);}
+ for(let dx of (compact?[.42]:lounge?[-.03]:[.65,.95])){const propStart=data.length;const cupZ=lounge?z+.23:z;cylinder(x+dx,1.17,cupZ,.07,.065,.15,'#ece8df',13);cylinder(x+dx,1.249,cupZ,.057,.057,.009,'#6a4930');rod([x+dx+.065,1.21,cupZ],[x+dx+.115,1.17,cupZ],.011,'#e8e5de');if(dx===(compact?.42:lounge?-.03:.65))markProp(x===2.5?'coffee':'relax-coffee',propStart);}
  // A small stacked tray, coffee tin and folded napkins within the counter.
  if(!lounge){box(x+.16,1.101,z+.20,.39,.025,.30,'#8c7661',1);box(x+.16,1.124,z+.20,.32,.020,.25,'#efe7d8',2);cylinder(x+.65,1.22,z-.24,.08,.08,.22,'#647d72',13);}else{cylinder(x+.04,1.235,z-.25,.105,.10,.27,'#915d42',13);cylinder(x+.04,1.38,z-.25,.108,.108,.024,'#b39374',12);}
- obstacle(x,z,2.7,.8);
+ obstacle(x,z,width,.8);
 }
 // Tailored velvet seating: the large sofa has an individual cushion for
 // every Diva, with the same seat height/width used by the animation rig.
@@ -258,7 +259,7 @@ function loungeSofa(q){
  }
  // Color accents refer to the film, without clipping into the seven seat positions.
  for(const side of [-1,1]){
-  const px=x+side*(w/2-.40),pz=z-.20,py=.845,from=data.length,pillow=side<0?'#d1c5b3':'#778d84';
+  const px=x+side*(w/2-.40),pz=z-.20,py=.845,from=data.length,pillow=side<0?'#f0d7bc':'#e6b2cf';
   softBox(px,py,pz,.38,.35,.15,pillow,2,.06);softBox(px,py,pz+.081,.32,.30,.027,tint(pillow,1.06),2,.015);
   tiltBatchZ(from,px,py,side*.18);tiltBatchX(from,py,pz,-.24);
  }
@@ -547,7 +548,7 @@ function compactRoom(zone){
   cylinder(7.04,.30,7.3,.22,.21,.6,'#a4a9a7');box(6.26,1.28,8.55,.065,.18,.60,'#a2b9b1',2);box(6.29,1.25,8.55,.055,.075,.64,'#bac4c0');
  }else if(relax){
   // Ordinary daytime staff break room: left seating, right kitchen and dining.
-  const layout=RELAX_LAYOUT,{sofas,table,dining,coffee:coffeePos,microwave,lamps}=layout;
+  const layout=RELAX_LAYOUT,{sofas,table,dining,coffee:coffeePos,kitchen,microwave,lamps}=layout;
   box(6.6,.024,7.55,5.5,.04,5.1,'#c4beb1',7);
   for(const sofa of sofas)loungeSofa(sofa);
   for(const lamp of lamps)relaxFloorLamp(lamp.x,lamp.z);
@@ -587,14 +588,15 @@ function compactRoom(zone){
    obstacle(cx,cz,.60,.59);shadowPoints.push({x:cx,z:cz,rx:.34,rz:.34});
   }
   for(const cx of chairXs)for(const side of [-1,1]){
-   if(cx===chairXs[1]&&side===-1)continue; // Roby’s laptop space
+   if(cx===chairXs.at(-1)&&side===-1)continue; // Roby’s laptop space
    const zz=dz+side*.245;box(cx,.936,zz,.42,.009,.29,'#c4c6b5',2);
    cylinder(cx,.949,zz,.132,.118,.020,'#f5f2e9',13);
    cylinder(cx,.963,zz,.105,.105,.007,'#e5e3dd',13);
    for(const shift of [-.165,.17])box(cx+shift,.954,zz,.018,.02,.19,'#9ca8a7',12);
   }
-  // Side-by-side coffee station and microwave cabinet, with the controls facing the dining area.
-  coffee(coffeePos.x,coffeePos.z,true);
+  // Compact coffee cabinet immediately beside the lounge, not a showy second counter.
+  coffee(coffeePos.x,coffeePos.z,'compact');
+  cabinet(kitchen.x,kitchen.z,kitchen.w,'#aab5ac');
   {const {x,z}=microwave;const start=data.length;
    softBox(x,1.225,z,.87,.43,.55,'#b6bfc0',12,.035);
    softBox(x-.11,1.225,z+.289,.58,.33,.036,'#303b3e',0,.024);

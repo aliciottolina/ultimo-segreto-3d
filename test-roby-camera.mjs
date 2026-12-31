@@ -71,3 +71,21 @@ for(const aspect of [.46,.62,1.78])for(const layout of [{x:6.8,z:5.4,h:5.7},{x:3
 }
 console.log('General conversation:',{all,poor:poor.length,worst,examples:poor.slice(0,6)});
 assert.equal(poor.length,0);
+
+// Current (v164) kiosk: the elevated canopy and its supports must not
+// prevent the shared two-face camera from finding a front-quarter shot.
+{
+ const {RELAX_LAYOUT:L,ROBY_STAGE:S}=await import('./relax-layout.js');
+ const box=(x,y,z,w,h,d)=>new Box3(x-10-w/2,y-h/2,z-8.55-d/2,x-10+w/2,y+h/2,z-8.55+d/2);
+ const kiosk=L.bar,obstacles=[box(kiosk.x,.54,kiosk.z,kiosk.w+.12,1.08,.78),box(kiosk.x,2.4,kiosk.z,kiosk.w+.2,.24,1.22)];
+ for(const side of [-1,1])for(const z of [-.27,.28])obstacles.push(box(kiosk.x+side*.94,1.73,kiosk.z+z,.065,1.32,.065));
+ const origin=new Vector3(S.bar.x-10,0,S.bar.z-8.55),face=new Vector3(origin.x,1.71,origin.z+.15);let tested=0;
+ for(const aspect of [.46,.62,1.78])for(const offset of [-.48,0,.48])for(const step of [0,.28]){
+  const pl=new Vector3(kiosk.frontX-10+offset,0,kiosk.frontZ-8.55+step),playerFace=pl.clone();playerFace.y=1.75;
+  const opts={face,heading:Math.atan2(pl.x-origin.x,pl.z-origin.z),robyOrigin:origin,playerFace,playerOrigin:pl,playerHeading:Math.atan2(origin.x-pl.x,origin.z-pl.z),aspect,room:{x:6.8,z:5.4,h:5.7},obstacles,bothFaces:true,turnLimits:[.66,.66],topNdc:aspect<.9?.25:.58};
+  const shot=robyDialogueShot(T,opts);
+  assert(shot?.visible&&Math.min(...shot.facing)>.03,'New kiosk faces '+JSON.stringify({aspect,offset,step,shot:shot?.facing}));
+  tested++;
+ }
+ console.log('PASS '+tested+' real v164 kiosk conversation shots, canopy and posts included.');
+}

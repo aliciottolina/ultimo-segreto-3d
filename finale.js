@@ -1,4 +1,4 @@
-import {RELAX_LAYOUT,sofaSpots} from './relax-layout.js?v=162';
+import {RELAX_LAYOUT,sofaSpots} from './relax-layout.js?v=164';
 // Shared room finale: server and client use the same timing and permissions.
 // A real MP4 will be installed at src and its measured duration filled in.
 // Until then the final animated scene returns to free play, never a fake film.

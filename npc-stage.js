@@ -1,4 +1,4 @@
-import {ROBY_STAGE} from './relax-layout.js?v=162';
+import {ROBY_STAGE} from './relax-layout.js?v=164';
 export function robyStage(paid){return paid?ROBY_STAGE.bar:ROBY_STAGE.seat;}
 // Original, local office vignettes. Times are seconds, coordinates match the existing floor plan.
 const clamp=(v,l=0,h=1)=>Math.max(l,Math.min(h,v)),mix=(a,b,t)=>a+(b-a)*t;
@@ -84,4 +84,4 @@ export function meetingStage(seconds){
  const pointing=!walking&&cue?.speaker==='fra'&&((t>2&&t<4.2)||(t>24&&t<26));
  return {t,screen:t>=.5&&t<31?1+(Math.floor((t-.5)/10.5)%3):0,cue,fra:{x,z,yaw:walking?Math.sign(b[1]-a[1])*Math.PI/2:pointing?Math.atan2(15-x,.3-z):Math.atan2(15-x,5.1-z),moving:walking,pointing},turn:i+1};
 }
-export const STAGED_NPCS={roby:ROBY_STAGE.seat,marta:{x:9.18,z:6.53,yaw:Math.PI},mike:{x:16.05,z:11.35,yaw:-Math.PI/2},fra:{x:13.50,z:2.38,yaw:0},mirko:{x:12.85,z:4.95,yaw:Math.PI/2,seated:true},andre:{x:17.15,z:4.95,yaw:-Math.PI/2,seated:true}};
+export const STAGED_NPCS={roby:ROBY_STAGE.seat,marta:{x:9.18,z:6.53,yaw:Math.PI},mike:{x:16.08,z:11.35,yaw:Math.PI/2},fra:{x:13.50,z:2.38,yaw:0},mirko:{x:12.85,z:4.95,yaw:Math.PI/2,seated:true},andre:{x:17.15,z:4.95,yaw:-Math.PI/2,seated:true}};

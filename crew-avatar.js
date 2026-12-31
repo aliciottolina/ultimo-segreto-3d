@@ -41,6 +41,14 @@ function load(id){
  }
  return cache.get(id);
 }
+// Selector shares exactly the gameplay GLB cache. If an old-model network fallback
+// occurs, the selector keeps the matching full-body render instead of the wrong face.
+export async function loadCrewPreview(id){
+ if(!approvedDives.has(id)&&id!=='annalisa'&&id!=='federica')throw Error('Not a playable Diva: '+id);
+ const gltf=await load(id),generator=gltf.parser?.json?.asset?.generator?.toLowerCase()||'';
+ if(!generator.includes('locked original '+id))throw Error('Unexpected original GLB: '+id);
+ return gltf;
+}
 // Mike's spectacles follow the native head bone in precisely the same bind space
 // as his original skinned face. Dimensions are fitted to the v135 head mesh.
 function addMikeGlasses(T,body,head,meshes){

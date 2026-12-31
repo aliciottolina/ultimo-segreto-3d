@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {officeLayout} from './office-layout.js';
 import {ROOM_SIZES,OFFICE_DOORS,R} from './data.js';
-import {RELAX_LAYOUT as L,ROBY_STAGE} from './relax-layout.js';
+import {RELAX_LAYOUT as L,ROBY_STAGE,diningSeats} from './relax-layout.js';
 import {relaxSlots,relaxPose,FINAL_ROLES} from './finale.js';
 import {TEST_STAGES} from './room-modes.js';
 import {MISSION_OBJECTS} from './mission-objects.js';
@@ -16,7 +16,13 @@ const slots=relaxSlots();assert.equal(slots.length,7);assert.equal(new Set(slots
 assert.equal(slots.filter(s=>s.heading===Math.PI).length,4);assert.equal(slots.filter(s=>s.heading===Math.PI/2).length,3);
 for(const s of slots)clear(s.approachX,s.approachZ,'seat '+s.role);
 for(const item of MISSION_OBJECTS.filter(q=>q.zone==='room4'))clear(item.ax,item.az,item.name);
-for(const [i,z] of L.dining.chairZs.entries())for(const [j,x] of L.dining.chairXs.entries())clear(x+(j===0?-.64:.64),z,'dining approach '+i+j);
+const chairs=diningSeats();
+assert.equal(chairs.length,6);assert.equal(chairs.filter(c=>c.roby).length,1);
+for(const c of chairs)clear(c.approachX,c.approachZ,'dining approach '+c.row+c.col);
+assert.equal(chairs.find(c=>c.roby).x,ROBY_STAGE.seat.x);
+assert.equal(chairs.find(c=>c.roby).z,ROBY_STAGE.seat.z);
+assert(L.sofas.every(s=>['#a93076','#bb468b'].includes(s.color)));
+clear(L.coffee.machineX,L.coffee.z+.95,'lounge coffee approach');
 clear(L.bar.frontX,L.bar.frontZ,'bar',[...obs,bar,roby]);
 for(const id of FINAL_ROLES){const s=slots.find(q=>q.role===id);const seatObstacle=obs.find(o=>Math.abs(s.x-o.x)<o.w/2&&Math.abs(s.z-o.z)<o.d/2);
  assert(seatObstacle,'seat belongs to sofa');
