@@ -1,5 +1,6 @@
-import {npcSurfaceMaterial} from './npc-appearance.js?v=175';
-import {cleanerMaterial} from './cleaner-material.js?v=173';
+import {applyNPCProportions} from './npc-proportions.js?v=190';
+import {npcSurfaceMaterial} from './npc-appearance.js?v=190';
+import {cleanerMaterial} from './cleaner-material.js?v=190';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
@@ -71,11 +72,11 @@ export async function attachManager(T,actor){
  if(!data.locked){variantMesh(T,body,data.patch,id,data.texture);const old=body.material;body.material=npcSurfaceMaterial(T,old);old.dispose();}
  const bones=new Map(body.skeleton.bones.map(b=>[boneName(b),b])),head=bones.get('head');
  if(!head)throw Error('Missing manager head');
+ const proportions=applyNPCProportions(T,model,id,body);
  const idle=data.gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Missing manager idle');
  const mixer=new T.AnimationMixer(model);mixer.clipAction(idle).play();
  const priorY=actor.position.y;actor.position.y=0;actor.add(model);actor.updateMatrixWorld(true);
- const faceAnchor=head.worldToLocal(model.localToWorld(new T.Vector3(...(data.locked?APPROVED_AVATARS[id].face:[0,1.71,.135]))));
- if(cfg.headScale)head.scale.multiplyScalar(cfg.headScale);
+ const faceAnchor=new T.Vector3(...(data.locked?APPROVED_AVATARS[id].face:[0,1.71,.135])).applyMatrix4(body.bindMatrix).applyMatrix4(body.skeleton.boneInverses[body.skeleton.bones.indexOf(head)]);
  mixer.update(0);actor.updateMatrixWorld(true);
  const sitting=createSeatedController(T,actor,model,body,cfg.base),basePose=createPoseCache(body);
  const arms=['l','r'].map(side=>({upper:bones.get('upperarm'+side),fore:bones.get('forearm'+side),hand:bones.get('hand'+side)}));
@@ -118,22 +119,38 @@ export async function attachManager(T,actor){
   }
   expression(pose.angry,pose.talking,t,pose);
  };
+ // Give seated managers the same real shoe contact shadows as the Dive rigs.
+ const positions=body.geometry.attributes.position, sole=[[],[]], minY=body.geometry.boundingBox.min.y;
+ for(let i=0;i<positions.count;i++)if(positions.getY(i)<minY+.065)sole[positions.getX(i)<0?0:1].push(i);
+ const samples=sole.map(list=>list.filter((_,i)=>i%Math.max(1,Math.ceil(list.length/45))===0));
+ const contacts=[{side:-1},{side:1}],point=new T.Vector3(),localPoint=new T.Vector3();
+ function updateContacts(surfaceAt,ground){
+  actor.updateMatrixWorld(true);
+  for(let i=0;i<2;i++){
+   const f=contacts[i];let y=Infinity,x=0,z=0,n=0;
+   for(const j of samples[i]){point.fromBufferAttribute(positions,j);body.applyBoneTransform(j,point);point.applyMatrix4(body.matrixWorld);y=Math.min(y,point.y);}
+   for(const j of samples[i]){point.fromBufferAttribute(positions,j);body.applyBoneTransform(j,point);point.applyMatrix4(body.matrixWorld);if(point.y<=y+.035){localPoint.copy(point);actor.worldToLocal(localPoint);x+=localPoint.x;z+=localPoint.z;n++;}}
+   if(!n){f.x=f.side*.12;f.forward=.30;f.ground=ground;f.lift=0;continue;}
+   f.x=x/n;f.forward=z/n-.06;localPoint.set(f.x,0,f.forward+.06);actor.localToWorld(localPoint);
+   f.ground=surfaceAt?surfaceAt(localPoint.x,localPoint.z):ground;f.lift=Math.max(0,y-f.ground);
+  }
+ }
  sitting.advance(1,true);
  const update=(moving,dt,action,ground,seatHeight,surfaceAt,sceneSeat=1)=>{
   sceneSeat=typeof sceneSeat==='number'&&Number.isFinite(sceneSeat)?T.MathUtils.clamp(sceneSeat,0,1):1;
   gaze.reset();
-  clock+=dt;basePose.restore();mixer.update(dt);if(cfg.headScale)head.scale.setScalar(cfg.headScale);basePose.capture();
+  clock+=dt;basePose.restore();mixer.update(dt);basePose.capture();
   // Manager avatars stay in the chair even when gesturing or reaching for the tiny button.
-  sitting.advance(dt,sceneSeat>.5);sitting.apply(sceneSeat,ground,.59,surfaceAt,{height:.59,front:.26,sofa:false,clearance:cfg.clearance},true);
+  sitting.advance(dt,sceneSeat>.5);sitting.apply(sceneSeat,ground,.59,surfaceAt,{height:.59,front:.26,sofa:false,clearance:cfg.clearance/cfg.scale*model.scale.y},true);
   if(sceneSeat<.00001){actor.position.y=ground;model.position.z=0;actor.updateMatrixWorld(true);}
-  neutral.copy(head.quaternion);if(chest)chestNeutral.copy(chest.quaternion);expression(false,false,clock);
+  neutral.copy(head.quaternion);if(chest)chestNeutral.copy(chest.quaternion);expression(false,false,clock);updateContacts(surfaceAt,ground);
  };
  try{update(false,0,'',0,.59,()=>0);}catch(e){model.removeFromParent();actor.position.y=priorY;throw e;}
  for(const o of originals){o.visible=false;o.removeFromParent();}
  for(const l of actor.userData.limbs??[])if(l.contact)l.contact.visible=false;
  actor.userData.detachedFallback=originals;
- const height=(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
- actor.userData.aliceModel={update,expression,reaction,gaze,faceWorld,view:()=>{},height,meshes:[...meshes,...owned],contacts:[],arms,dispose(){
+ const height=proportions?.height??(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
+ actor.userData.aliceModel={update,expression,reaction,gaze,faceWorld,view:()=>{},height,meshes:[...meshes,...owned],contacts,arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
   const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if(mesh===body){if(!data.locked)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}}
   for(const mesh of owned){mesh.geometry.dispose();mesh.material.dispose();}
@@ -141,5 +158,6 @@ export async function attachManager(T,actor){
  }};
  actor.userData.managerModel=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;
 }
+
 
 

@@ -1,13 +1,21 @@
 // Keep the authored textures and hair cutouts, but give all legacy NPCs
 // a consistent matte surface under the existing room lights.
+// Keep alpha masks only for existing hair cutouts, never fade the body.
+// A texture-matched ambient component makes the older diffuse NPC textures
+// read like the shaded Dive originals even on the side away from the key.
+export function tuneNPCSurface(T,m){
+ const atlas=m.map;
+ if(atlas){m.emissiveMap=atlas;atlas.anisotropy=4;m.color.setScalar(.48);m.emissive.setScalar(.52);}
+ else {m.emissiveMap=null;m.emissive.copy(m.color);m.emissiveIntensity=.65;}
+ if(atlas)m.emissiveIntensity=1;
+ m.toneMapped=false;m.opacity=1;m.transparent=false;m.depthWrite=true;
+ m.roughness=.91;m.metalness=0;m.envMapIntensity=.10;
+ m.side=T.DoubleSide;m.needsUpdate=true;return m;
+}
 export function npcSurfaceMaterial(T,source){
  const m=source.clone();
- m.toneMapped=true;m.opacity=1;m.transparent=false;m.depthWrite=true;
- m.roughness=.90;m.metalness=0;m.envMapIntensity=.32;
  if(m.normalMap&&m.normalScale)m.normalScale.multiplyScalar(.72);
- m.side=T.DoubleSide;
- m.needsUpdate=true;
- return m;
+ return tuneNPCSurface(T,m);
 }
 
 // Lightweight, seam-aware curved subdivision for the four legacy low-poly
@@ -62,3 +70,4 @@ export function refineNPCSurface(T,source){
  g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setAttribute('skinIndex',new T.Uint16BufferAttribute(J,4));g.setAttribute('skinWeight',new T.Float32BufferAttribute(W,4));g.setIndex(I);
  g.computeBoundingBox();g.computeBoundingSphere();cache.set(source,g);return g;
 }
+

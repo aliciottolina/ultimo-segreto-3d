@@ -1,0 +1,148 @@
+{
+  "reference": "Alice approved rig; measured after full current Three.js attach with office lighting",
+  "referenceHeight": 2.0925422038036046,
+  "originalAssetsUnmodified": true,
+  "casts": {
+    "carla": {
+      "heightBefore": 2.0738,
+      "heightAfter": 2.0798,
+      "headHeightBefore": 0.4583,
+      "headHeightAfter": 0.4952,
+      "headScaleAfter": [
+        1.1,
+        1.1,
+        1.1
+      ],
+      "feetStanding": -0.0,
+      "feetSeated": -0.0,
+      "opaque": true
+    },
+    "pau": {
+      "heightBefore": 2.1469,
+      "heightAfter": 2.1199,
+      "headHeightBefore": 0.4557,
+      "headHeightAfter": 0.4816,
+      "headScaleAfter": [
+        1.09,
+        1.09,
+        1.09
+      ],
+      "feetStanding": -4e-05,
+      "feetSeated": -4e-05,
+      "opaque": true
+    },
+    "roby": {
+      "heightBefore": 2.0896,
+      "heightAfter": 2.0995,
+      "headHeightBefore": 0.3579,
+      "headHeightAfter": 0.4367,
+      "headScaleAfter": [
+        1.27,
+        1.27,
+        1.27
+      ],
+      "feetStanding": -0.00082,
+      "feetSeated": -6e-05,
+      "opaque": true
+    },
+    "marta": {
+      "heightBefore": 2.1665,
+      "heightAfter": 2.1002,
+      "headHeightBefore": 0.4053,
+      "headHeightAfter": 0.4486,
+      "headScaleAfter": [
+        1.18,
+        1.18,
+        1.18
+      ],
+      "feetStanding": 0.00093,
+      "feetSeated": 0.00218,
+      "opaque": true
+    },
+    "mike": {
+      "heightBefore": 2.0483,
+      "heightAfter": 2.0599,
+      "headHeightBefore": 0.3774,
+      "headHeightAfter": 0.4403,
+      "headScaleAfter": [
+        1.2,
+        1.2,
+        1.2
+      ],
+      "feetStanding": -0.00123,
+      "feetSeated": -0.00022,
+      "opaque": true
+    },
+    "fra": {
+      "heightBefore": 2.1621,
+      "heightAfter": 2.1503,
+      "headHeightBefore": 0.378,
+      "headHeightAfter": 0.4596,
+      "headScaleAfter": [
+        1.28,
+        1.28,
+        1.28
+      ],
+      "feetStanding": -0.0013,
+      "feetSeated": -0.00022,
+      "opaque": true
+    },
+    "mirko": {
+      "heightBefore": 2.1036,
+      "heightAfter": 2.1001,
+      "headHeightBefore": 0.3687,
+      "headHeightAfter": 0.4524,
+      "headScaleAfter": [
+        1.29,
+        1.29,
+        1.29
+      ],
+      "feetStanding": -0.00124,
+      "feetSeated": -0.00022,
+      "opaque": true
+    },
+    "andre": {
+      "heightBefore": 2.0966,
+      "heightAfter": 2.1,
+      "headHeightBefore": 0.3554,
+      "headHeightAfter": 0.4394,
+      "headScaleAfter": [
+        1.29,
+        1.29,
+        1.29
+      ],
+      "feetStanding": -0.00125,
+      "feetSeated": -0.00022,
+      "opaque": true
+    },
+    "cleaner1": {
+      "heightBefore": 2.1254,
+      "heightAfter": 2.1204,
+      "headHeightBefore": 0.5305,
+      "headHeightAfter": 0.5293,
+      "headScaleAfter": [
+        1,
+        1,
+        1
+      ],
+      "feetStanding": -0.00492,
+      "feetSeated": 3e-05,
+      "opaque": true
+    },
+    "cleaner2": {
+      "heightBefore": 2.0072,
+      "heightAfter": 2.0007,
+      "headHeightBefore": 0.5037,
+      "headHeightAfter": 0.502,
+      "headScaleAfter": [
+        1,
+        1,
+        1
+      ],
+      "feetStanding": -0.00265,
+      "feetSeated": 1e-05,
+      "opaque": true
+    }
+  },
+  "notes": "Full NPC models checked in isolated Three.js stage, standing and seated three-quarter. Older meshes retain their existing topology and lower detail."
+}

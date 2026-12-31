@@ -1,6 +1,7 @@
 import {applyElbowPatch} from './elbow-patches.js?v=184';
-import {npcSurfaceMaterial,refineNPCSurface} from './npc-appearance.js?v=175';
-import {cleanerMaterial} from './cleaner-material.js?v=173';
+import {npcSurfaceMaterial,refineNPCSurface,tuneNPCSurface} from './npc-appearance.js?v=190';
+import {applyNPCProportions} from './npc-proportions.js?v=190';
+import {cleanerMaterial} from './cleaner-material.js?v=190';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
@@ -63,7 +64,7 @@ export async function loadCrewPreview(id){
 function addMikeGlasses(T,body,head,meshes){
  if(!head)return;const bone=body.skeleton.bones.indexOf(head);if(bone<0)return;
  const group=new T.Group();group.name='Mike prescription glasses';group.applyMatrix4(new T.Matrix4().multiplyMatrices(body.skeleton.boneInverses[bone],body.bindMatrix));head.add(group);
- const frame=new T.MeshStandardMaterial({color:0x282323,roughness:.43,metalness:.15});
+ const frame=new T.MeshStandardMaterial({color:0x282323,roughness:.43,metalness:.15,toneMapped:false});
  const zz=x=>.207-.058*Math.pow(Math.abs(x)/.135,1.5);
  const tube=(points,r,closed=false)=>{const path=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p)),closed,'centripetal');const mesh=new T.Mesh(new T.TubeGeometry(path,closed?44:16,r,8,closed),frame);mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.aliceImported=true;mesh.userData.ownedMikeGlasses=true;group.add(mesh);meshes.push(mesh);};
  for(const side of [-1,1]){
@@ -100,7 +101,7 @@ export async function attachCrew(T,actor){
  if(exactAnnalisa){actor.userData.crewLoading=true;try{await repairAnnalisaArms(T,body);}catch(e){console.warn('Annalisa: previous arm rig retained',e);}finally{actor.userData.crewLoading=false;}if(!actor.parent||actor.userData.aliceModel)return;}
  if(locked&&DIVA_WORLD_SCALE[id]){actor.userData.crewLoading=true;try{await applyElbowPatch(T,body,id);}catch(e){console.warn('Elbow correction retained original rig for '+id,e);}finally{actor.userData.crewLoading=false;}if(!actor.parent||actor.userData.aliceModel)return;}
  if(id==='cleaner2'&&exactCleaner)resizeCastana(T,body);
- if(id==='mirko'){const curls=createMirkoCurls(T,body);if(curls){curls.receiveShadow=true;meshes.push(curls);}}
+ if(id==='mirko'){const curls=createMirkoCurls(T,body);if(curls){curls.receiveShadow=true;curls.material.toneMapped=false;meshes.push(curls);}}
  // The five NPCs have fully modeled surfaces and native UVs. No face
  // projection, cut-off head, separate sleeves, or photo-stretched cheek.
  if(id==='marta'){
@@ -119,7 +120,7 @@ export async function attachCrew(T,actor){
   p.needsUpdate=true;if(n)n.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;
   g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();
   martaTexture.flipY=false;martaTexture.colorSpace=T.SRGBColorSpace;martaTexture.anisotropy=4;
-  body.material.map=martaTexture;body.material.color.setHex(0xffffff);body.material.normalMap=null;body.material.roughnessMap=null;body.material.metalnessMap=null;body.material.roughness=.86;body.material.metalness=0;body.material.needsUpdate=true;
+  body.material.map=martaTexture;body.material.color.setHex(0xffffff);body.material.normalMap=null;body.material.roughnessMap=null;body.material.metalnessMap=null;body.material.roughness=.86;body.material.metalness=0;tuneNPCSurface(T,body.material);
   body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
   // Retire actual cargo-leg faces; retain the native waistband, torso, hands
   // and shoes. The tailored trousers use a smooth, separately rigged surface.
@@ -142,10 +143,11 @@ export async function attachCrew(T,actor){
    for(let i=0;i<rings.length-1;i++)for(let j=0;j<N;j++){const a=start+i*N+j,b=start+i*N+(j+1)%N,c=b+N,d=a+N;if(side===1)indices.push(a,c,b,a,d,c);else indices.push(a,b,c,a,c,d);}
   }
   const tg=new T.BufferGeometry();tg.setAttribute('position',new T.Float32BufferAttribute(pts,3));tg.setAttribute('skinIndex',new T.Uint16BufferAttribute(joint,4));tg.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));tg.setIndex(indices);tg.computeVertexNormals();tg.computeBoundingSphere();
-  martaTrousers=new T.SkinnedMesh(tg,new T.MeshStandardMaterial({color:0x222329,roughness:.92,metalness:0,side:T.DoubleSide}));
+  martaTrousers=new T.SkinnedMesh(tg,tuneNPCSurface(T,new T.MeshStandardMaterial({color:0x222329,roughness:.92,metalness:0,side:T.DoubleSide})));
   martaTrousers.bind(body.skeleton,body.bindMatrix);martaTrousers.castShadow=true;martaTrousers.receiveShadow=true;martaTrousers.frustumCulled=true;martaTrousers.boundingSphere=body.boundingSphere.clone();martaTrousers.userData.aliceImported=true;body.add(martaTrousers);meshes.push(martaTrousers);
 
  }
+ const npcProportion=npc?applyNPCProportions(T,model,id,body):null;
  if(exactCleaner){
   const pos=body.geometry.attributes.position,h=body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y,hip=(id==='cleaner2'?1.70002:h)*.465;
   let depth=0;for(let i=0;i<pos.count;i++)if(Math.abs(pos.getY(i)-hip)<.085&&Math.abs(pos.getX(i))<.32)depth=Math.max(depth,-pos.getZ(i));
@@ -224,7 +226,7 @@ export async function attachCrew(T,actor){
  for(const o of originals){o.visible=false;o.removeFromParent();}
  for(const l of actor.userData.limbs??[])if(l.contact)l.contact.visible=false;
  actor.userData.detachedFallback=originals;
- body.geometry.computeBoundingBox();const height=divaProportion?.height??(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
+ body.geometry.computeBoundingBox();const height=npcProportion?.height??divaProportion?.height??(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
  // Keep multiplayer names clear of the head at the new world scale.
  if(DIVA_WORLD_SCALE[id])for(const child of actor.children)if(child.isSprite&&child.userData.labelAspect)child.position.y=height+.23;
  actor.userData.aliceModel={update,stageHead,gaze,view:()=>{},height,meshes,contacts,...(stageBone?{faceWorld}:{}),hand:gait.hand,arms:gait.arms,dispose(){
@@ -235,5 +237,6 @@ export async function attachCrew(T,actor){
  actor.userData.crewRigged=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;
  update(false,0,'',0,.59,()=>0);
 }
+
 
 
