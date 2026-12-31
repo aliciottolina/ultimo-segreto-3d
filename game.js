@@ -860,8 +860,8 @@ function constructRoom(){
    // Mike eats secretly by the back corner rather than among the sofas.
    addStageNpc('mike');const roby=addStageNpc('roby');buildRobyLaptop(roby);buildRobyBar();
   }else if(zone==='carla'||zone==='boss'){
-   const carla=zone==='carla',name=carla?'Carla':'Pau',q=station(carla?'carla-delivery':'bossdesk',carla?'Consegna oggetti':'Scrivania di Pau',10,8.20,[10,1.02,7.63],carla?'delivery':'gesture',{gesture:'search',message:'La scrivania di Pau. Meglio non fare domande.'});
-   const mount=new T.Group();mount.position.set(X(10.03),1.14*.88,Z(7+.70*.94));roomGroup.add(mount);box(.74,.13,.08,0x8e9b9b,0,-.05,0,mount);plaque(mount,name,0,0,.05,.70,.18,1,q);
+   const carla=zone==='carla',name=carla?'Carla':'Pau',q=station(carla?'carla-delivery':'bossdesk',carla?'Metti l’oggetto sul pulsante':'Scrivania di Pau',carla?SALARY_BUTTON_POSITION.x-1.10:10,carla?SALARY_BUTTON_POSITION.z:8.20,carla?[SALARY_BUTTON_POSITION.x,1.48,SALARY_BUTTON_POSITION.z]:[10,1.02,7.63],carla?'delivery':'gesture',{gesture:'search',message:'La scrivania di Pau. Meglio non fare domande.'});
+   const mount=new T.Group();mount.position.set(X(10.03),1.14*.88,Z(7+.70*.94));roomGroup.add(mount);box(.74,.13,.08,0x8e9b9b,0,-.05,0,mount);plaque(mount,name,0,0,.05,.70,.18,1,carla?null:q);
    roomGroup.userData.managerNpc=addManager(carla?'carla':'pau',10,5.78);
    station(zone+'-sofa1','Divano',8.05,10.25,null,'seat',{sx:X(6.43),sz:Z(10.25),heading:0});
    station(zone+'-files','Archivio',6.32,5.0,null,'inspect',{message:'Documenti e cartelline.'});
@@ -1006,12 +1006,17 @@ function syncRobyBar(state){
  }
  const at=state.obs.indexOf(r.obstacle);if(active&&at<0)state.obs.push(r.obstacle);else if(!active&&at>=0)state.obs.splice(at,1);
 }
+// The collected object and its delivered representation share the same model.
+function makeMissionBox(o,parent,scale=1){
+ const g=new T.Group();g.scale.setScalar(scale);parent.add(g);
+ box(.31,.22,.25,o.color,0,.11,0,g);box(.33,.045,.27,0xdedbc8,0,.228,0,g);
+ box(.035,.035,.15,0x45484b,0,.263,0,g);const tag=box(.08,.075,.011,0xf5ebd8,.06,.11,.132,g);tag.castShadow=false;
+ return g;
+}
 function addMissionProps(){
  for(const o of MISSION_OBJECTS.filter(q=>q.zone===zone)){
   const q=station(o.id,o.name,o.ax,o.az,[o.x,o.y,o.z],'collect',{item:o});q.hit.radius=.38;
-  const g=new T.Group();g.position.set(X(o.x),o.y,Z(o.z));g.rotation.y=.12;roomGroup.add(g);
-  box(.31,.22,.25,o.color,0,0,0,g);box(.33,.045,.27,0xdedbc8,0,.118,0,g);
-  box(.035,.035,.15,0x45484b,0,.153,0,g);const tag=box(.08,.075,.011,0xf5ebd8,.06,0,.132,g);tag.castShadow=false;
+  const g=makeMissionBox(o,roomGroup);g.position.set(X(o.x),o.y-.11,Z(o.z));g.rotation.y=.12;
   q.visual=g;g.visible=!picked[o.role]&&!done[o.role];
  }
  if(zone==='carla'){
@@ -1041,10 +1046,19 @@ function addMissionProps(){
   const small=new T.Group();small.position.set(X(10.24),.954,Z(6.43));roomGroup.add(small);
   box(.095,.035,.085,0x33363c,0,0,0,small);cyl(.020,.025,0xe82e3d,0,.026,0,small);
   small.visible=false;roomGroup.userData.salarySmall=small;
-  // Delivered objects are shown on the desk as small colored weights.
+  // Show the actual delivered boxes directly on the red button. Counteract
+  // the cap's geometry scale so the pile is a rigid child and lowers with it.
+  const pile=new T.Group();pile.name='Oggetti consegnati sul pulsante';cap.add(pile);
+  pile.scale.set(1/cap.scale.x,1/cap.scale.y,1/cap.scale.z);
+  const slots=[[-.17,-.078],[0,-.078],[.17,-.078],[-.17,.078],[0,.078],[.17,.078],[0,0]];
   roomGroup.userData.weights=MISSION_OBJECTS.map((o,i)=>{
-   const m=box(.16,.10,.15,o.color,X(10.05)+(i%4)*.17,1.46+Math.floor(i/4)*.105,Z(7.37));m.visible=!!done[o.role];return {role:o.role,m};
+   const m=makeMissionBox(o,pile,.50),[x,z]=slots[i];m.position.set(x,.104+(i===6?.145:0),z);
+   m.visible=!!done[o.role];return {role:o.role,m};
   });
+  // Reflow only the delivered objects into occupied slots, regardless of
+  // the order in which the Dive arrive; the top box never floats in mid-air.
+  layoutSalaryWeights(roomGroup);
+
  }
 }
 function isActiveTarget(q){
@@ -1055,6 +1069,20 @@ function isActiveTarget(q){
  if(q.type==='salary')return !pressed;
  if(q.type==='delivery')return !pressed&&MISSION_OBJECTS.some(o=>picked[o.role]&&!done[o.role]&&(mode==='solo'||o.role===role));
  return true;
+}
+function layoutSalaryWeights(group,preview=false){
+ const boxes=group?.userData.weights;if(!boxes)return;
+ let index=0;
+ const slots=[[-.17,-.078],[0,-.078],[.17,-.078],[-.17,.078],[0,.078],[.17,.078],[0,0]];
+ const delivered=boxes.filter(({role})=>preview||done[role]);
+ // Center a small number of boxes; then fill a compact 3-by-2 base.
+ const partial={1:[[0,0]],2:[[-.085,0],[.085,0]],3:[[-.17,0],[0,0],[.17,0]],4:[[-.085,-.078],[.085,-.078],[-.085,.078],[.085,.078]],5:[[-.17,-.078],[0,-.078],[.17,-.078],[-.085,.078],[.085,.078]]};
+ const layout=partial[delivered.length]||slots;
+ for(const {role:rid,m} of boxes){
+  const show=preview||!!done[rid];
+  if(show){const [x,z]=layout[index];const y=.104+(index===6?.145:0);if(m.position.x!==x||m.position.y!==y||m.position.z!==z)shadowDirty=true;m.position.set(x,y,z);index++;}
+  if(m.visible!==show){m.visible=show;shadowDirty=true;}
+ }
 }
 function updateMissionVisuals(){
  if(cinematic?.preview)return;
@@ -1067,7 +1095,7 @@ function updateMissionVisuals(){
    if(q.visual.visible!==visible){q.visual.visible=visible;shadowDirty=true;}
   }
   syncRobyBar(state);
-  for(const {role:rid,m} of state.group.userData.weights||[]){if(m.visible!==!!done[rid]){m.visible=!!done[rid];shadowDirty=true;}}
+  layoutSalaryWeights(state.group);
  }
 }
 
@@ -1390,7 +1418,7 @@ function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
  const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
  ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);
- if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=178').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
+ if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=179').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
 }
 // The cleaners are a unique roaming cast, not extra multiplayer slots.
 // Their route time is shared by clients online; brief social holds are local
@@ -1672,6 +1700,10 @@ function remoteInteractionTarget(actor,action){
 }
 function updateHeldProp(actor,action,moving,dt=0){
  const d=actor.userData,now=performance.now(),active=!moving&&GESTURES.includes(action);
+ // Carla's seated rig already positions the arms on her lap. Generic standing
+ // social IK used to pull her elbows and blouse apart during real dialogue.
+ if(d.npc==='carla'&&d.managerModel&&d.ambient?.seated&&['talk','insult','defend','socialhug','shrug'].includes(action)){clearInteraction(actor);return;}
+
  if(!active){clearInteraction(actor);d.finishedInteraction=null;return;}
  let state=d.interaction;
  if(state&&(state.action!==action||state.zone!==zone)){clearInteraction(actor);state=null;}
@@ -2162,6 +2194,7 @@ function startPauScene(preview=false,part='all'){
  const actor=preview||origin!==old?a:[a,...remote.values()].filter(o=>o.visible).sort((u,v)=>Math.hypot(u.position.x-X(SALARY_BUTTON_POSITION.x),u.position.z-Z(SALARY_BUTTON_POSITION.z))-Math.hypot(v.position.x-X(SALARY_BUTTON_POSITION.x),v.position.z-Z(SALARY_BUTTON_POSITION.z)))[0]||a;
  const manager=old.userData.managerNpc,pau=state.group.userData.managerNpc;
  const pauChair=pau?state.group.children.filter(o=>o.userData.furnitureKind==='chair'&&Math.hypot(o.position.x-pau.position.x,o.position.z-pau.position.z)<1.15).sort((a,b)=>a.position.distanceToSquared(pau.position)-b.position.distanceToSquared(pau.position))[0]:null;
+ if(preview)layoutSalaryWeights(old,true);
  const cut=[],props=[old.userData.salaryCap,old.userData.salaryLid,old.userData.salarySmall,old.userData.salarySmall?.children[1]].filter(Boolean).map(o=>({o,pos:o.position.clone(),rot:o.rotation.clone(),visible:o.visible}));
  cinematic={start:performance.now(),preview,previewNetworkAction,previewPressed:pressed,hadDamage,savedSeat,savedReady,old,state,damage,stage,oldCamera,active,portalState,cut,props,actor,actorPos:actor.position.clone(),actorYaw:actor.rotation.y,manager,managerPos:manager?.position.clone(),managerYaw:manager?.rotation.y,pauChair,pauChairPos:pauChair?.position.clone(),localPos:a.position.clone(),localYaw:a.rotation.y,phase:'button'};
  if(preview){const ranges={all:[0,Infinity],button:[0,PAU_BLAST.buttonEnd],pau:[PAU_BLAST.buttonEnd,PAU_BLAST.carlaReturn],small:[PAU_BLAST.carlaReturn,SALARY_CELEBRATION.start],rain:[SALARY_CELEBRATION.start,Infinity]};cinematic.previewRange=ranges[part]||ranges.all;}
@@ -2228,8 +2261,8 @@ function renderPauScene(now){
    lid.rotation.x=-1.52*T.MathUtils.smoothstep(bt,.48,1.44);
    const handle=lid.localToWorld(new T.Vector3(0,.38,.86)),button=cap.getWorldPosition(new T.Vector3());button.z+=.20;button.y+=.09;
    if(bt<1.5)cinematicReach(actor,handle,T.MathUtils.smoothstep(bt,.12,.55));else if(bt<2.70){
-    const center=cap.getWorldPosition(new T.Vector3());center.y+=.075;
-    for(const entry of shot.lineup){const hand=center.clone(),dir=entry.actor.position.clone().sub(center);dir.y=0;dir.normalize();hand.addScaledVector(dir,.205);cinematicReach(entry.actor,hand,T.MathUtils.smoothstep(bt,1.5,2.03));}
+    const center=cap.getWorldPosition(new T.Vector3());center.y+=.16;
+    for(const entry of shot.lineup){const hand=center.clone(),dir=entry.actor.position.clone().sub(center);dir.y=0;dir.normalize();hand.addScaledVector(dir,.248);cinematicReach(entry.actor,hand,T.MathUtils.smoothstep(bt,1.5,2.03));}
    }
    cap.position.y=1.26-.095*T.MathUtils.smoothstep(bt,2.05,2.40);
    if(bt>2.42&&!shot.clicked){shot.clicked=true;toast('CLIC!');}
@@ -2303,7 +2336,7 @@ function finishPauScene(){
  for(const {o,pos,rot,visible} of shot.props){o.position.copy(pos);o.rotation.copy(rot);o.visible=visible;}
  seated=shot.savedSeat;action=seated?'sit':'';actionUntil=0;ready=shot.preview?shot.savedReady:false;
  c.position.copy(shot.oldCamera.pos);c.quaternion.copy(shot.oldCamera.quat);c.zoom=shot.oldCamera.zoom;c.updateProjectionMatrix();
- cinematic=null;document.body.classList.remove('story-shot');if(!keepDamage)resetPauDamage();shadowDirty=true;$('zone').textContent=OFFICE_ZONES[zone];lightRoom(zone);followCamera(0,true);updateReplayControl();
+ cinematic=null;layoutSalaryWeights(shot.old);document.body.classList.remove('story-shot');if(!keepDamage)resetPauDamage();shadowDirty=true;$('zone').textContent=OFFICE_ZONES[zone];lightRoom(zone);followCamera(0,true);updateReplayControl();
  if(shot.preview){
   // If the actual multiplayer event occurred while viewing the preview,
   // show it normally now. Merely watching never unlocks the mission.
@@ -2457,11 +2490,11 @@ async function collectObject(o,q){
 }
 async function carla(q){
  if(missionBusy)return;const deliveries=MISSION_OBJECTS.filter(o=>picked[o.role]&&!done[o.role]&&(mode==='solo'||role===o.role));
- if(deliveries.length&&q.type==='delivery'){
+ if(deliveries.length&&(q.type==='delivery'||q.type==='salary')){
   const epoch=sessionEpoch;missionBusy=true;try{
    if(mode==='solo'){for(const o of deliveries)done[o.role]=true;persist();}
    else {const d=await sync({deliver:true},true);if(d?.result!=='delivered')return;}
-   missionGesture(q,epoch,'deliver','Oggetto consegnato a Carla! '+count()+'/7',1800);
+   missionGesture(q,epoch,'deliver','Oggetto appoggiato sul pulsante! '+count()+'/7',1800);
   }catch(e){toast(e.message)}finally{missionBusy=false;}return;
  }
  if(q.type==='delivery')return;
@@ -2954,7 +2987,10 @@ function updateConversationGazes(now=performance.now()){
  // Turn both roots first. Fixed seats keep their facing and only articulate
  // the upper body, avoiding intersections with tables and furniture.
  for(const [actor,partner] of links){
-  actor.rotation.y=conversationSeat(actor)?conversationSeatHeading(actor):Math.atan2(partner.position.x-actor.position.x,partner.position.z-actor.position.z);
+  const heading=Math.atan2(partner.position.x-actor.position.x,partner.position.z-actor.position.z),fixed=conversationSeat(actor),seatHeading=conversationSeatHeading(actor);
+  // Carla's swivel chair permits a rigid root turn instead of twisting the
+  // blouse and stretching the shoulders. Her head only follows the remainder.
+  actor.rotation.y=fixed?(actor.userData.npc==='carla'?seatHeading+T.MathUtils.clamp(wrapAngle(heading-seatHeading)*.60,-.95,.95):seatHeading):heading;
   actor.updateWorldMatrix(true,false);gazeRig(actor)?.reset();
  }
  for(let pass=0;pass<2;pass++)for(const [actor,partner] of links){

@@ -8,7 +8,7 @@ import {createSeatedController,createPoseCache} from './avatar-seat.js?v=160';
 import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=178';
 
 // Both managers use their own approved one-piece original GLB and native rig.
-const variants={carla:{base:'carla',file:'carla',scale:1.15,clearance:APPROVED_AVATARS.carla.clearance*1.15},pau:{base:'lou',file:'lou',scale:1.13,clearance:APPROVED_AVATARS.pau.clearance*1.13}};
+const variants={carla:{base:'carla',file:'carla',scale:1.24,headScale:1.12,clearance:APPROVED_AVATARS.carla.clearance*1.24},pau:{base:'lou',file:'lou',scale:1.13,clearance:APPROVED_AVATARS.pau.clearance*1.13}};
 const resources=new Map();
 const boneName=b=>b.name.toLowerCase().replace(/[^a-z0-9]/g,'');
 function load(T,id){
@@ -75,12 +75,13 @@ export async function attachManager(T,actor){
  const mixer=new T.AnimationMixer(model);mixer.clipAction(idle).play();
  const priorY=actor.position.y;actor.position.y=0;actor.add(model);actor.updateMatrixWorld(true);
  const faceAnchor=head.worldToLocal(model.localToWorld(new T.Vector3(...(data.locked?APPROVED_AVATARS[id].face:[0,1.71,.135]))));
+ if(cfg.headScale)head.scale.multiplyScalar(cfg.headScale);
  mixer.update(0);actor.updateMatrixWorld(true);
  const sitting=createSeatedController(T,actor,model,body,cfg.base),basePose=createPoseCache(body);
  const arms=['l','r'].map(side=>({upper:bones.get('upperarm'+side),fore:bones.get('forearm'+side),hand:bones.get('hand'+side)}));
  for(const arm of arms)arm.side=Math.sign(actor.worldToLocal(arm.upper.getWorldPosition(new T.Vector3())).x);
  const neutral=head.quaternion.clone(),chest=bones.get('chest')??bones.get('spine'),chestNeutral=chest?.quaternion.clone();
- const faceWorld=()=>head.localToWorld(faceAnchor.clone());const gaze=createRigGaze(T,actor,head,chest,rigForward(T,body,head),faceWorld);
+ const faceWorld=()=>head.localToWorld(faceAnchor.clone());const gaze=createRigGaze(T,actor,head,id==='carla'?null:chest,rigForward(T,body,head),faceWorld);
  let clock=0;
  const parentQ=new T.Quaternion(),headQ=new T.Quaternion(),actorQ=new T.Quaternion(),deltaQ=new T.Quaternion(),axis=new T.Vector3(),worldUp=new T.Vector3(0,1,0),worldRight=new T.Vector3(1,0,0),worldFront=new T.Vector3(0,0,1);
  const expression=(angry=false,talking=false,t=clock,pose=null)=>{
@@ -90,7 +91,7 @@ export async function attachManager(T,actor){
   const desired=T.MathUtils.clamp(pose?.yaw??actor.userData.managerLook??0,data.locked&&!pose?-1.50:data.locked?-.68:-.55,data.locked&&!pose?1.50:data.locked?.68:.55);
   // A seated manager can naturally turn her shoulders as well as her neck.
   // Restore the seated neutral before every expression, so turns never accumulate.
-  const bodyYaw=data.locked&&!pose?T.MathUtils.clamp(desired*.38,-.52,.52):0;
+  const bodyYaw=id!=='carla'&&data.locked&&!pose?T.MathUtils.clamp(desired*.38,-.52,.52):0;
   if(data.locked&&!pose&&chest&&chestNeutral){
    chest.quaternion.copy(chestNeutral);chest.updateWorldMatrix(true,false);
    chest.parent.getWorldQuaternion(parentQ);chest.getWorldQuaternion(headQ);actor.getWorldQuaternion(actorQ);
@@ -121,7 +122,7 @@ export async function attachManager(T,actor){
  const update=(moving,dt,action,ground,seatHeight,surfaceAt,sceneSeat=1)=>{
   sceneSeat=typeof sceneSeat==='number'&&Number.isFinite(sceneSeat)?T.MathUtils.clamp(sceneSeat,0,1):1;
   gaze.reset();
-  clock+=dt;basePose.restore();mixer.update(dt);basePose.capture();
+  clock+=dt;basePose.restore();mixer.update(dt);if(cfg.headScale)head.scale.setScalar(cfg.headScale);basePose.capture();
   // Manager avatars stay in the chair even when gesturing or reaching for the tiny button.
   sitting.advance(dt,sceneSeat>.5);sitting.apply(sceneSeat,ground,.59,surfaceAt,{height:.59,front:.26,sofa:false,clearance:cfg.clearance},true);
   if(sceneSeat<.00001){actor.position.y=ground;model.position.z=0;actor.updateMatrixWorld(true);}
