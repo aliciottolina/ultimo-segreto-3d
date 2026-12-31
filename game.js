@@ -28,11 +28,11 @@ import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOF
 import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=86';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
-let graphicsLost=false,lowGraphics=false;
+let graphicsLost=false,lowGraphics=false,desktopRelief=false,crowdPressure=false;
 const mobileRender=(matchMedia('(pointer:coarse)').matches||(globalThis.navigator?.maxTouchPoints||0)>0)&&Math.min(innerWidth,innerHeight)<900;
 // A sharp, anti-aliased image is the default; only the lighter graphics fallback may render below CSS resolution.
 const pixelCap=()=>Math.min(devicePixelRatio||1,lowGraphics?.95:mobileRender?1.65:2,Math.max(1,Math.sqrt((mobileRender?1750000:3200000)/Math.max(1,innerWidth*innerHeight))));
-const pixelFloor=()=>Math.min(pixelCap(),lowGraphics?.8:mobileRender?1.20:1);
+const pixelFloor=()=>Math.min(pixelCap(),lowGraphics?.8:mobileRender?1.20:desktopRelief?.82:1);
 const preferredPixelRatio=()=>Math.max(pixelFloor(),Math.min(pixelCap(),lowGraphics?.9:mobileRender?1.45:1.5));
 
 function graphicsMessage(message){
@@ -70,6 +70,7 @@ const c=new T.PerspectiveCamera(48,innerWidth/innerHeight,.1,125),r=createRender
 const depthLighting=makeDepthLighting(T,r,!lowGraphics&&!mobileRender);
 let performanceTier=lowGraphics?0:1,renderRatio=preferredPixelRatio(),frameAverage=1/60,qualityCount=0,qualityTime=0,slowFrames=0,lastShadow=-Infinity,fastWindows=0,slowWindows=0,lastQualityChange=0;
 let movingNow=false,lastFrameDraw=-Infinity,shadowDirty=true,renderFailures=0;
+let perfP90=0,perfSlowShare=0,perfSamples=[],perfDrawCalls=0,perfTriangles=0;
 
 r.setPixelRatio(renderRatio);r.setSize(innerWidth,innerHeight);r.localClippingEnabled=true;r.shadowMap.enabled=true;r.shadowMap.type=T.PCFShadowMap;r.shadowMap.autoUpdate=false;r.shadowMap.needsUpdate=true;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=mobileRender?1.04:.98;document.body.prepend(r.domElement);r.domElement.style.position='absolute';r.domElement.style.inset='0';r.domElement.style.zIndex='0';document.body.style.isolation='isolate';
 r.domElement.addEventListener('webglcontextlost',event=>{event.preventDefault();graphicsLost=true;graphicsMessage('La grafica 3D si è interrotta. Sto aspettando il ripristino…');});
@@ -467,17 +468,32 @@ function cityExterior(){
     const yy=-12+floor*spacing,lift=office?.74:.64;
     for(const side of [-1,1]){
      // Floor slabs and window reveals give the city parallax and depth.
-     frames.push([x,yy-lift*.58,z+side*(dep/2+.033),w+.08,.045,.059,border]);
-     frames.push([x+side*(w/2+.033),yy-lift*.58,z,.059,.045,dep+.08,border]);
-     for(let k=0;k<cols;k++){let xx=x-w/2+(k+.5)*w/cols,shade=rand(),cc=new T.Color(shade>.966?0xcbb99a:glazing[Math.min(3,Math.floor(shade*4))]);panes.push([xx,yy,z+side*(dep/2+.017),w/cols*(office?.83:.66),lift,.029,cc]);}
-     for(let k=0;k<rows;k++){let zz=z-dep/2+(k+.5)*dep/rows,shade=rand(),cc=new T.Color(shade>.966?0xcbb99a:glazing[Math.min(3,Math.floor(shade*4))]);panes.push([x+side*(w/2+.017),yy,zz,.029,lift,dep/rows*(office?.83:.66),cc]);}
+     frames.push([x,yy-lift*.58,z+side*(dep/2+.033),w+.08,.045,.059,border,side>0?0:Math.PI]);
+     frames.push([x+side*(w/2+.033),yy-lift*.58,z,.059,.045,dep+.08,border,side*Math.PI/2]);
+     for(let k=0;k<cols;k++){let xx=x-w/2+(k+.5)*w/cols,shade=rand(),cc=new T.Color(shade>.966?0xcbb99a:glazing[Math.min(3,Math.floor(shade*4))]);panes.push([xx,yy,z+side*(dep/2+.017),w/cols*(office?.83:.66),lift,.029,cc,side>0?0:Math.PI]);}
+     for(let k=0;k<rows;k++){let zz=z-dep/2+(k+.5)*dep/rows,shade=rand(),cc=new T.Color(shade>.966?0xcbb99a:glazing[Math.min(3,Math.floor(shade*4))]);panes.push([x+side*(w/2+.017),yy,zz,.029,lift,dep/rows*(office?.83:.66),cc,side*Math.PI/2]);}
     }
    }
-   if(office){for(const side of [-1,1]){let span=floors*spacing-.2,mid=-12+span/2;for(let i=1;i<cols;i++)frames.push([x-w/2+i*w/cols,mid,z+side*(dep/2+.045),.039,span,.065,border]);for(let i=1;i<rows;i++)frames.push([x+side*(w/2+.045),mid,z-dep/2+i*dep/rows,.065,span,.039,border]);}}
+   if(office){for(const side of [-1,1]){let span=floors*spacing-.2,mid=-12+span/2;for(let i=1;i<cols;i++)frames.push([x-w/2+i*w/cols,mid,z+side*(dep/2+.045),.039,span,.065,border,side>0?0:Math.PI]);for(let i=1;i<rows;i++)frames.push([x+side*(w/2+.045),mid,z-dep/2+i*dep/rows,.065,span,.039,border,side*Math.PI/2]);}}
 
   }
-  const geo=new T.BoxGeometry(1,1,1);
-  function batch(items,mat){mat.clippingPlanes=[skylinePlane,cityWindowPlane];const mesh=new T.InstancedMesh(geo,mat,items.length);for(let i=0;i<items.length;i++){const [x,y,z,w,h,dep,col]=items[i];d.position.set(x,y,z);d.scale.set(w,h,dep);d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,col)}mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;cityGroup.add(mesh)}
+  const geo=new T.BoxGeometry(1,1,1),flatGeo=new T.PlaneGeometry(1,1);
+  function batch(items,mat,facade=false){
+   mat.clippingPlanes=[skylinePlane,cityWindowPlane];const chunks=new Map();
+   // Keep the exact near skyline. Thin window faces on distant buildings
+   // use their original colours and positions, with no invisible box backs.
+   // Spatial batches allow the GPU to skip whole city blocks out of view.
+   for(const item of items){const [x,,z]=item,flat=facade&&Math.hypot(x,z)>26,key=mobileRender?'mobile':`${Math.floor(x/18)}:${Math.floor(z/18)}:${flat}`;let chunk=chunks.get(key);if(!chunk){chunk={flat,items:[]};chunks.set(key,chunk);}chunk.items.push(item);}
+   for(const chunk of chunks.values()){
+    const mesh=new T.InstancedMesh(chunk.flat?flatGeo:geo,mat,chunk.items.length);
+    for(let i=0;i<chunk.items.length;i++){const [x,y,z,w,h,dep,col,ang=0]=chunk.items[i];d.position.set(x,y,z);
+     if(chunk.flat){const xFace=Math.abs(Math.sin(ang))>.5;d.rotation.set(0,ang,0);d.position.x+=Math.sin(ang)*w/2;d.position.z+=Math.cos(ang)*dep/2;d.scale.set(xFace?dep:w,h,1);}
+     else{d.rotation.set(0,0,0);d.scale.set(w,h,dep);}
+     d.updateMatrix();mesh.setMatrixAt(i,d.matrix);mesh.setColorAt(i,col);
+    }
+    mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;mesh.computeBoundingSphere();cityGroup.add(mesh);
+   }
+  }
   batch(towers,new T.MeshStandardMaterial({roughness:.88,color:0xffffff}));batch(caps,new T.MeshStandardMaterial({roughness:.9,color:0xffffff}));
   if(mobileRender){
    for(let kind=0;kind<2;kind++){
@@ -496,7 +512,7 @@ function cityExterior(){
     mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true;cityGroup.add(mesh);
    }
   }else{
-   batch(frames,new T.MeshStandardMaterial({roughness:.85,color:0xffffff}));batch(panes,new T.MeshStandardMaterial({color:0xffffff,roughness:.23,metalness:.22,envMapIntensity:.30,emissive:0x21333c,emissiveIntensity:.13}));
+   batch(frames,new T.MeshStandardMaterial({roughness:.85,color:0xffffff}),true);batch(panes,new T.MeshStandardMaterial({color:0xffffff,roughness:.23,metalness:.22,envMapIntensity:.30,emissive:0x21333c,emissiveIntensity:.13}),true);
   }
  }
  roomGroup.add(cityGroup);
@@ -1222,7 +1238,7 @@ function makeDivaActor(id){
 a.position.y=-.021;return a;
 }
 
-function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){import('./crew-avatar.js?v=166').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){import('./crew-avatar.js?v=168').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
@@ -1265,7 +1281,7 @@ function addStageNpc(id){
  const {head,mouth}=npc.userData.faceRig;npc.userData.npc=id;npc.userData.stage={clock:0,hold:0,lastCue:null};npc.userData.ambient={id,activity:'stage',seated:!!d.seated,phase:0,head,mouth,heading:d.yaw,home:npc.position.clone()};
  if(id==='mike'){const pack=new T.Group(),chip=new T.Group();for(const g of [pack,chip]){g.userData.interactionProp=true;npc.add(g);}box(.16,.22,.07,0xd78e33,0,.06,0,pack);box(.163,.035,.075,0x9b443a,0,.165,0,pack);box(.16,.027,.073,0x9b443a,0,-.045,0,pack);ball(0,.067,.041,.046,0xffddb0,pack,[1.15,.85,.18]);box(.064,.037,.018,0xf5c071,0,.012,.035,chip);npc.userData.stage.pack=pack;npc.userData.stage.chip=chip;}
  ambientPeople.push(npc);if(id==='mike')obs.push({x:X(d.x),z:Z(d.z),w:.46,d:.45});
- if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=166').then(m=>m.attachCrew(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Stage NPC '+id+' fallback:',e));
+ if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=168').then(m=>m.attachCrew(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Stage NPC '+id+' fallback:',e));
  return npc;
 }
 function holdStage(actor,ms=8000){if(actor?.userData.stage)actor.userData.stage.hold=performance.now()+ms;}
@@ -1372,7 +1388,7 @@ function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
  const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
  ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);
- if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=166').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
+ if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=168').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
 }
 // The cleaners are a unique roaming cast, not extra multiplayer slots.
 // Their route time is shared by clients online; brief social holds are local
@@ -1391,7 +1407,7 @@ function ensureRoamingCleaners(){
   actor.userData.cleaner=entry;roamingCleaners.push(entry);
   props.mop.userData.interactionProp=true;
   for(const g of [props.pack,props.chip,...props.poms]){g.userData.interactionProp=true;actor.add(g);}
-  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=166').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
+  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=168').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
  }
 }
 function holdCleaner(actor,ms=8000,replace=false){
@@ -1476,15 +1492,67 @@ function updateCleaners(now,dt){
  }
 }
 
-let a=makeActor(role);const remote=new Map();a.position.set(0,-.021,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
+let a=makeActor(role);const remote=new Map(),parkedRemote=new Map(),remoteParking=new T.Group();a.position.set(0,-.021,5.05);a.rotation.y=Math.PI;c.position.set(0,4.4,11.05);
 function releaseActor(actor){
  if(!actor)return;clearInteraction(actor);actor.removeFromParent();actor.userData.aliceModel?.dispose?.();
  // Dispose actor-owned resources; shared primitive geometries and textures are left intact.
  const cachedGeo=new Set([...geometries.values(),sphere,shoeSoleGeo,contactGeometry,...divaShapeCache.values(),...divaSpheres]);
  const cachedMat=new Set([...materials.values(),...divaPatternCache.values(),footShadowMaterial,contactMaterial]);
- for(const root of [actor,...(actor.userData.detachedFallback||[])])root.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isMesh&&!o.userData.aliceImported){if(!cachedGeo.has(o.geometry))o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])if(!cachedMat.has(m))m.dispose();}});
+ for(const root of [actor,...(actor.userData.detachedFallback||[])])root.traverse(o=>{if(o.isSprite){o.material.map?.dispose();o.material.dispose();}else if(o.isMesh&&!o.userData.aliceImported&&!o.userData.shadowOnlyProxy){if(!cachedGeo.has(o.geometry))o.geometry.dispose();for(const m of Array.isArray(o.material)?o.material:[o.material])if(!cachedMat.has(m))m.dispose();}});
  actor.clear();
 }
+
+const peerShadowMaterial=new T.MeshBasicMaterial({color:0xffffff,colorWrite:false,depthWrite:false,side:T.DoubleSide});
+let peerShadowGeometry=null;
+function makePeerShadowGeometry(){
+ if(peerShadowGeometry)return peerShadowGeometry;
+ const positions=[],normals=[];
+ const part=(g,x,y,z,sx,sy,sz)=>{g.scale(sx,sy,sz);g.translate(x,y,z);const src=g.index?g.toNonIndexed():g;positions.push(...src.attributes.position.array);normals.push(...src.attributes.normal.array);if(src!==g)src.dispose();g.dispose();};
+ part(new T.SphereGeometry(1,8,6),0,1.58,0,.19,.24,.18);
+ part(new T.CapsuleGeometry(.23,.48,2,8),0,1.05,0,1,1,.65);
+ for(const sign of [-1,1]){
+  part(new T.CapsuleGeometry(.095,.58,2,6),sign*.31,.98,0,1,1,.90);
+  part(new T.CapsuleGeometry(.13,.62,2,7),sign*.13,.47,0,1,1,.90);
+ }
+ peerShadowGeometry=new T.BufferGeometry();peerShadowGeometry.setAttribute('position',new T.Float32BufferAttribute(positions,3));peerShadowGeometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3));peerShadowGeometry.computeBoundingSphere();return peerShadowGeometry;
+}
+function setPeerShadowMode(actor,cheap){
+ const d=actor.userData,model=d.aliceModel;if(!model)return;
+ if(d.shadowProxyActive===cheap&&d.shadowProxyModel===model)return;
+ // A new rig may have arrived after the fallback actor was created.
+ if(d.shadowProxyModel!==model){d.shadowProxyModel=model;d.shadowOriginals=model.meshes.map(m=>[m,m.castShadow]);}
+ for(const [mesh,casts] of d.shadowOriginals)mesh.castShadow=casts&&!cheap;
+ if(cheap){
+  if(!d.shadowProxy){const mesh=new T.Mesh(makePeerShadowGeometry(),peerShadowMaterial);mesh.castShadow=true;mesh.receiveShadow=false;mesh.userData.shadowOnlyProxy=true;mesh.userData.interactionOutline=true;actor.add(mesh);d.shadowProxy=mesh;}
+  d.shadowProxy.visible=true;
+ }else if(d.shadowProxy)d.shadowProxy.visible=false;
+ d.shadowProxyActive=cheap;shadowDirty=true;
+}
+const poseFrustum=new T.Frustum(),poseProjection=new T.Matrix4(),poseSphere=new T.Sphere(new T.Vector3(),1.35);
+let poseFrustumReady=false;
+function refreshPoseFrustum(){poseFrustum.setFromProjectionMatrix(poseProjection.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));poseFrustumReady=true;}
+function actorInView(actor){if(!poseFrustumReady)return true;poseSphere.center.set(actor.position.x,actor.position.y+.95,actor.position.z);return poseFrustum.intersectsSphere(poseSphere);}
+function updatePeerShadowBudget(){
+ for(const actor of remote.values()){
+  const d=actor.userData;if(!d.aliceModel)continue;
+  const distance=Math.hypot(actor.position.x-c.position.x,actor.position.z-c.position.z);
+  const cheap=crowdPressure&&(!actorInView(actor)||distance>(d.shadowProxyActive?3.15:4.20))&&socialState?.partner!==actor&&portraitView?.companion!==actor;
+  setPeerShadowMode(actor,cheap);
+  if(cheap&&d.shadowProxy){d.shadowProxy.position.y=groundAt(actor.position.x,actor.position.z)-actor.position.y;d.shadowProxy.scale.y=(d.networkSeated?1.22:d.aliceModel.height??1.8)/1.82;}
+ }
+}
+function parkRemoteActor(id,actor){
+ clearInteraction(actor);gazeRig(actor)?.reset();gazingActors.delete(actor);actor.userData.conversationHeading=null;actor.userData.socialPartner=null;
+ actor.visible=false;remoteParking.add(actor);parkedRemote.set(id,actor);remote.delete(id);shadowDirty=true;
+}
+function restoreRemoteActor(id,roleId,nx,nz,heading){
+ let actor=parkedRemote.get(id);if(!actor)return null;parkedRemote.delete(id);
+ if(actor.userData.role!==roleId){releaseActor(actor);return null;}
+ s.add(actor);actor.visible=true;actor.position.set(nx,0,nz);actor.rotation.y=heading;const d=actor.userData;
+ for(const key of ['packet','remoteFromX','remoteFromZ','remoteGoalX','remoteGoalZ','remotePacketAt','remoteTravelMs','cachedSeat','previousPoseAction','previousMoving','poseElapsed','poseDeadline','lastSocialPacket'])delete d[key];
+ d.networkMoving=false;d.networkSeated=false;shadowDirty=true;return actor;
+}
+
 function setRole(id){if(id===role)return;let old=a.position.clone(),rot=a.rotation.y;releaseActor(a);role=id;a=makeActor(id);a.position.copy(old);a.rotation.y=rot;shadowDirty=true;renderUI()}
 
 // Feet are solved against the actual walking surface, not the avatar pivot.
@@ -1670,7 +1738,18 @@ function animateActor(actor,moving,dt,action=''){
  // peers and idle poses do not need to resolve full IK every display refresh.
  let interval=actor===a?(moving||action==='sit'&&seatTransfer?0:1/30):(moving?1/30:1/16);
  if(performanceTier===0)interval=Math.max(interval,actor===a?1/30:1/20);if(d.stage)interval=0;
- d.poseElapsed=(d.poseElapsed||0)+dt;if(d.previousPoseAction===action&&d.previousMoving===moving&&d.poseElapsed<interval)return false;
+ const stagger=!mobileRender&&!cinematic&&actor!==a&&!d.stage&&!d.socialPartner&&(!action||action==='sit');
+ if(stagger){
+  const visible=actorInView(actor),near=Math.hypot(actor.position.x-a.position.x,actor.position.z-a.position.z)<3.2;
+  if(!visible&&!near)interval=Math.max(interval,.25);else if(crowdPressure)interval=Math.max(interval,moving?1/24:1/14);
+  if(visible&&!d.poseWasVisible)d.poseDeadline=0;d.poseWasVisible=visible;
+ }
+ const now=performance.now(),same=d.previousPoseAction===action&&d.previousMoving===moving;d.poseElapsed=(d.poseElapsed||0)+dt;
+ if(stagger&&interval>0){
+  const phase=.45+.55*(actor.id%7)/7;
+  if(same&&d.poseDeadline!==undefined&&now<d.poseDeadline&&d.poseElapsed<interval*1.65)return false;
+  d.poseDeadline=now+interval*1000*(same?1:phase);
+ }else{delete d.poseDeadline;if(same&&d.poseElapsed<interval)return false;}
  d.fallbackGaze?.reset();dt=Math.min(.18,d.poseElapsed);d.poseElapsed=0;d.previousPoseAction=action;d.previousMoving=moving;
  let seat=null;if(action==='sit'){if(actor===a&&seated?.seat)seat=seated.seat;else if(d.cachedSeatZone===zone&&d.cachedSeat)seat=d.cachedSeat;else{let best=Infinity;for(const q of targets)if(q.type==='seat'){const dist=Math.hypot(q.sx-actor.position.x,q.sz-actor.position.z);if(dist<best){best=dist;seat=q}}d.cachedSeat=seat;d.cachedSeatZone=zone;}}else d.cachedSeat=null;
 
@@ -1723,7 +1802,7 @@ function crossDoor(d){
  cameraTransition=null;cameraEntry=null;chaseAssist=null;mobileChasePose=null;
  cameraAnchorX=safe.x;cameraAnchorZ=safe.z;cameraYaw=wrapAngle(cameraYaw+tr.angle);viewYaw=wrapAngle(viewYaw+tr.angle);
  if(mobileRender){mobileCameraYaw=wrapAngle(mobileCameraYaw+tr.angle);mobileYawTarget=wrapAngle(mobileYawTarget+tr.angle);}
- if(joyYaw!==null)joyYaw=wrapAngle(joyYaw+tr.angle);if(keyYaw!==null)keyYaw=wrapAngle(keyYaw+tr.angle);
+ if(desktopHold)resetJoy();else if(joyYaw!==null)joyYaw=wrapAngle(joyYaw+tr.angle);if(keyYaw!==null)keyYaw=wrapAngle(keyYaw+tr.angle);
  ready=false;seated=null;path=[];target=null;followCamera(0,true);
  renderUI();sync();return true;
 }
@@ -1911,7 +1990,7 @@ let sessionEpoch=0,roomJoinPending=false;
 async function leave(){
  sessionEpoch++;resetFinaleRuntime();resetSalaryCelebration();voice.stop();const wasOnline=mode==='online'&&joined;joined=false;
  if(wasOnline){while(busy)await new Promise(r=>setTimeout(r,60));try{await api({leave:true})}catch{}}
- others=[];connected=false;testState=null;lastRoomLatency=null;lastRoomError='';resetPauDamage();
+ others=[];for(const b of parkedRemote.values())releaseActor(b);parkedRemote.clear();connected=false;testState=null;lastRoomLatency=null;lastRoomError='';resetPauDamage();
 }
 function lobby(){
  let selected=role;
@@ -2424,7 +2503,7 @@ function renderTestDiagnostics(){
  const real=others.filter(o=>!o.simulated).length+1,virtual=others.filter(o=>o.simulated).length;
  const rows=[
  ['Connessione',connected?'Online':'Non connessa'],['Risposta server',lastRoomLatency===null?'—':Math.round(lastRoomLatency)+' ms'],
- ['Dive',real+' reali · '+virtual+' simulate'],['Fotogrammi/s',frameAverage>0?Math.round(1/frameAverage)+' FPS (media recente)':'—'],
+ ['Dive',real+' reali · '+virtual+' simulate'],['Fotogrammi/s',frameAverage>0?Math.round(1/frameAverage)+' FPS (media recente)':'—'],['Scatti',perfP90?Math.round(perfP90*1000)+' ms (90° percentile) · '+Math.round(perfSlowShare*100)+'% oltre 50 ms':'—'],['Carico 3D',perfTriangles.toLocaleString('it-IT')+' triangoli · '+perfDrawCalls+' disegni'],
  ['Risoluzione 3D',Math.round(renderRatio*100)+'% · '+(lowGraphics?'Modalità leggera':'Qualità '+(performanceTier+1))],
  ['Audio gioco',audioMuted?'Muto':'Attivo'],['Chat vocale',voice.active?'Attiva':'Non attiva']
  ];
@@ -2583,7 +2662,7 @@ function nearbyObjects(){
  }
  return ranked.filter(v=>{const p=location(v.q);return !ownerOf(v.q)&&Math.hypot(p.x-spot.x,p.z-spot.z)<=1.25;}).map(v=>v.q).slice(0,5);
 }
-function hideSocialMenu(){socialSelection=null;const m=$('socialMenu');if(m){m.hidden=true;m.replaceChildren();}}
+function hideSocialMenu(){socialSelection=null;const m=$('socialMenu');if(m&&!m.hidden){m.hidden=true;m.replaceChildren();}}
 function hideObjectChoices(){choiceStillAt=null;for(const q of highlighted)showTargetHighlight(q,false);highlighted.clear();$('objectChoices').hidden=true;choiceSignature='';}
 function updateInteractionChoices(now,moving){
  updateReplayControl();
@@ -3237,22 +3316,25 @@ const clock=new T.Clock();let lastPoll=0,stuckRoute=0,lastWarm=-Infinity,ambient
 function adaptRenderQuality(raw,now){
  if(!Number.isFinite(raw)||raw<=.001||modal)return;
  // Isolated loading spikes must not permanently blur the office. Judge several sustained windows instead.
- raw=Math.min(raw,.12);qualityTime+=raw;qualityCount++;if(raw>.038)slowFrames++;
- if(qualityTime<2.5||qualityCount<12)return;
- frameAverage=qualityTime/qualityCount;const slowShare=slowFrames/qualityCount;
+ perfSamples.push(Math.min(raw,2));if(perfSamples.length>240)perfSamples.shift();raw=Math.min(raw,.25);qualityTime+=raw;qualityCount++;if(raw>.038)slowFrames++;
+ if(qualityTime<2.5||qualityCount<8)return;
+ frameAverage=perfSamples.length?perfSamples.reduce((sum,v)=>sum+v,0)/perfSamples.length:qualityTime/qualityCount;const slowShare=slowFrames/qualityCount;const sorted=[...perfSamples].sort((a,b)=>a-b);perfP90=sorted[Math.min(sorted.length-1,Math.floor(sorted.length*.9))]||0;perfSlowShare=sorted.filter(v=>v>.05).length/Math.max(1,sorted.length);perfSamples=[];
+ const windowAverage=qualityTime/qualityCount;
+ if(!mobileRender&&!lowGraphics&&windowAverage>.055&&slowShare>.65&&(slowWindows>=1||windowAverage>.075&&performanceTier===0))desktopRelief=true;
+ if(!mobileRender&&crowdPressure&&performanceTier>1)performanceTier=1;
  const max=pixelCap(),min=pixelFloor(),preferred=preferredPixelRatio();let next=renderRatio,oldTier=performanceTier;
- if(frameAverage>.038&&slowShare>.45){
+ if(windowAverage>.038&&slowShare>.45){
   slowWindows++;fastWindows=0;
-  if(slowWindows>=2&&now-lastQualityChange>3500){
+  if(slowWindows>=(windowAverage>.075?1:2)&&now-lastQualityChange>3500){
    // Reclaim expensive effects before reducing the visual resolution.
    if(performanceTier>0)performanceTier--;else next=Math.max(min,renderRatio-.10);
    slowWindows=0;
   }
- }else if(frameAverage<.026&&!lowGraphics){
+ }else if(windowAverage<.026&&!lowGraphics){
   fastWindows++;slowWindows=0;
   if(fastWindows>=3&&now-lastQualityChange>5000){
    if(renderRatio<preferred-.025)next=Math.min(preferred,renderRatio+.10);
-   else if(performanceTier<2)performanceTier++;
+   else if(performanceTier<(crowdPressure?1:2))performanceTier++;
    else next=Math.min(max,renderRatio+.08);
    fastWindows=0;
   }
@@ -3272,9 +3354,9 @@ function loop(){
  // Rendering the unchanged scene under a lobby or mission dialog at 60 Hz
  // drains GPU and gets in the way of the UI; keep the network heartbeat alive.
  if(modal&&!seatTransfer&&now-lastFrameDraw<100){if(mode==='online'&&joined&&now-lastPoll>850){lastPoll=now;sync()}return}
- if(cinematic){hideRoamingCleaners();try{if(cinematic.kind==='finale')renderRelaxFinale(now);else renderPauScene(now)}catch(e){console.warn('Cinematic recovery:',e);if(cinematic?.kind==='finale')finishRelaxFinale();else finishPauScene();}if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync();}return;}
+ if(cinematic){for(const b of remote.values())if(b.userData.shadowProxyActive)setPeerShadowMode(b,false);hideRoamingCleaners();try{if(cinematic.kind==='finale')renderRelaxFinale(now);else renderPauScene(now)}catch(e){console.warn('Cinematic recovery:',e);if(cinematic?.kind==='finale')finishRelaxFinale();else finishPauScene();}if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync();}return;}
  const dt=movementFrameTime(rawDt),renderDt=modal?.016:rawDt;let x=0,z=0,power=0,mobileSpeed=null;
- try{adaptRenderQuality(rawDt,now);
+ try{crowdPressure=!mobileRender&&others.filter(o=>o.zone===zone&&roles[o.role]).length>=3;refreshPoseFrustum();adaptRenderQuality(rawDt,now);
  updateDesktopHold(now);
  let kx=Number(!!(keys.d||keys.arrowright))-Number(!!(keys.a||keys.arrowleft)),ky=Number(!!(keys.w||keys.arrowup))-Number(!!(keys.s||keys.arrowdown));
  let j=desktopMovement&&(kx||ky)?0:Math.hypot(joyX,joyY),yaw=joyYaw??keyYaw??a.rotation.y,dx=j>JOY_DEADZONE?joyX:kx,dy=j>JOY_DEADZONE?-joyY:ky;if(j<=JOY_DEADZONE)yaw=keyYaw??a.rotation.y;
@@ -3282,7 +3364,8 @@ function loop(){
  if(!seatTransfer&&!modal&&!pendingDoor&&Math.hypot(dx,dy)>JOY_DEADZONE){path=[];target=null;autoDoor=null;ready=false;action='';power=Math.min(1,Math.hypot(dx,dy));if(mobileRender&&j>JOY_DEADZONE){const command=mobileMotion(joyX,joyY,yaw);x=command.x;z=command.z;mobileSpeed=command.speed;}else{x=Math.sin(yaw)*dy-Math.cos(yaw)*dx;z=Math.cos(yaw)*dy+Math.sin(yaw)*dx;}}
  else if(!seatTransfer&&!modal&&!pendingDoor&&path.length){let q=path[0];x=q.x-a.position.x;z=q.z-a.position.z;power=1;if(Math.hypot(x,z)<.12){path.shift();if(!path.length){let dest=target;target=null;if(dest&&dest.type!=='walk'&&distance(dest)<(dest.precise?.38:1.5))use(dest);x=z=0}else{x=path[0].x-a.position.x;z=path[0].z-a.position.z}}}
  else if(!seatTransfer&&!modal&&!pendingDoor&&autoDoor){
-  if(autoDoor.from!==zone||now-autoDoor.started>5500){autoDoor=null;toast('Passaggio bloccato. Riprova.');}
+  autoDoor.elapsed=(autoDoor.elapsed||0)+dt;
+  if(autoDoor.from!==zone||autoDoor.elapsed>5.5||now-autoDoor.started>30000){autoDoor=null;toast('Passaggio bloccato. Riprova.');}
   else{const d=autoDoor.d,n=doorOut(d);x=X(d.x)+n.x*.35-a.position.x;z=Z(d.z)+n.z*.35-a.position.z;power=1;}
  }
  updateCleaners(now,dt);updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
@@ -3311,10 +3394,13 @@ function loop(){
  for(const o of others){
   if(o.zone!==zone||!roles[o.role])continue;ids.add(o.player_id);
   let b=remote.get(o.player_id),nx=X(o.x),nz=Z(o.y);
-  if(!b||b.userData.role!==o.role){if(b)releaseActor(b);b=makeActor(o.role);b.position.set(nx,0,nz);b.rotation.y=o.heading||0;label(roles[o.role].name+(o.simulated?' • prova':''),0,2.13,0,b);remote.set(o.player_id,b);shadowDirty=true}
+  if(!b||b.userData.role!==o.role){if(b)releaseActor(b);b=restoreRemoteActor(o.player_id,o.role,nx,nz,o.heading||0);if(!b){b=makeActor(o.role);b.position.set(nx,0,nz);b.rotation.y=o.heading||0;label(roles[o.role].name+(o.simulated?' • prova':''),0,2.13,0,b);}remote.set(o.player_id,b);shadowDirty=true}
   const movedPacket=b.userData.packet!==o.received;
-  if(movedPacket){b.userData.packet=o.received;b.userData.remoteFromX=b.position.x;b.userData.remoteFromZ=b.position.z;if(Math.hypot(nx-b.position.x,nz-b.position.z)>5){b.userData.remoteFromX=nx;b.userData.remoteFromZ=nz}}
-  const alpha=o.travelMs?T.MathUtils.clamp((now-o.received)/o.travelMs,0,1):1,prevX=b.position.x,prevZ=b.position.z;
+  if(movedPacket){const d=b.userData;d.packet=o.received;
+   // Repeated stationary packets must not restart an unfinished interpolation.
+   if(d.remoteGoalX===undefined||Math.hypot(nx-d.remoteGoalX,nz-d.remoteGoalZ)>.002){d.remoteGoalX=nx;d.remoteGoalZ=nz;d.remotePacketAt=o.received;d.remoteTravelMs=o.travelMs;d.remoteFromX=b.position.x;d.remoteFromZ=b.position.z;if(Math.hypot(nx-b.position.x,nz-b.position.z)>5){d.remoteFromX=nx;d.remoteFromZ=nz;}}
+  }
+  const alpha=b.userData.remoteTravelMs?T.MathUtils.clamp((now-b.userData.remotePacketAt)/b.userData.remoteTravelMs,0,1):1,prevX=b.position.x,prevZ=b.position.z;
   b.position.x=T.MathUtils.lerp(b.userData.remoteFromX??nx,nx,alpha);b.position.z=T.MathUtils.lerp(b.userData.remoteFromZ??nz,nz,alpha);
   const m=Math.hypot(b.position.x-prevX,b.position.z-prevZ)>.0005;b.userData.networkMoving=m;b.userData.networkSeated=o.action==='sit';b.userData.networkHeading=o.heading||0;
   b.rotation.y+=Math.atan2(Math.sin((o.heading||0)-b.rotation.y),Math.cos((o.heading||0)-b.rotation.y))*Math.min(1,dt*10);
@@ -3329,7 +3415,10 @@ function loop(){
   if(!m&&incoming&&(!poseAction||poseAction==='sit')){const g=decodeSocial(incoming.action).gesture;poseAction=b.userData.networkSeated?'sit':g==='insult'?'defend':g;b.userData.socialPartner=remote.get(incoming.player_id)??null;if(!b.userData.networkSeated)b.rotation.y=Math.atan2(X(incoming.x)-b.position.x,Z(incoming.y)-b.position.z);}
   animateActor(b,m,dt,poseAction);if(m||poseAction&&poseAction!=='sit')shadowDirty=true;
  }
- for(const [id,b] of remote)if(!ids.has(id)){releaseActor(b);remote.delete(id);shadowDirty=true}
+ const connectedPeers=new Map(others.map(o=>[o.player_id,o]));
+ for(const [id,b] of remote)if(!ids.has(id)){const peer=connectedPeers.get(id);if(peer&&peer.role===b.userData.role&&OFFICE_ZONES[peer.zone])parkRemoteActor(id,b);else{releaseActor(b);remote.delete(id);shadowDirty=true;}}
+ for(const [id,b] of parkedRemote){const peer=connectedPeers.get(id);if(!peer||peer.role!==b.userData.role){releaseActor(b);parkedRemote.delete(id);}}
+
  // The recipient gets the same two-shot, even when the initiator is remote.
  const incomingPeer=incoming&&remote.get(incoming.player_id),incomingGesture=incoming&&decodeSocial(incoming.action)?.gesture;
  if(incomingPeer&&['talk','insult'].includes(incomingGesture)&&!movingNow&&!modal&&!pendingDoor&&!cinematic){
@@ -3337,16 +3426,16 @@ function loop(){
   else if(!portraitView){updateConversationGazes(now);beginInteractionView({type:'social',actor:incomingPeer,gesture:incomingGesture},!!seated,now+1200);if(portraitView)portraitView.incomingKey=incoming.player_id;}
  }else if(portraitView?.incomingKey)finishInteractionView();
  ambientElapsed+=dt;if(ambientElapsed>=1/25){updateAmbient(ambientElapsed);ambientElapsed=0;}
- updateConversationGazes(now);followCamera(dt);updateSpeech(now);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);
+ updateConversationGazes(now);followCamera(dt);updateSpeech(now);a.userData.aliceModel?.view(c);for(const b of remote.values())b.userData.aliceModel?.view(c);resizeSigns();renderPortals(dt);refreshPoseFrustum();updatePeerShadowBudget();
  // Static contact shadows remain in every frame, while the expensive sun
  // map is refreshed at a bounded interval rather than a full second render.
  if(movingNow||action&&action!=='sit'||ambientPeople.length||[...doorMotions.values()].some(m=>m.progress>0&&m.progress<1)||conferenceMotion.progress>0&&conferenceMotion.progress<1)shadowDirty=true;
- const shadowInterval=performanceTier===0?300:mobileRender?170:105;
+ const shadowInterval=crowdPressure?(performanceTier===0?450:260):performanceTier===0?300:mobileRender?170:105;
  if(shadowDirty&&now-lastShadow>=shadowInterval){r.shadowMap.needsUpdate=true;lastShadow=now;shadowDirty=false}
  // Restore the detailed desktop lighting whenever a fast PC is stationary.
  // Movement uses the existing physically lit materials, sky and contacts.
- if(performanceTier===2&&!mobileRender&&!movingNow&&!modal&&!portraitView&&(!action||action==='sit'))depthLighting.render(s,c,renderDt);else{r.setRenderTarget(null);r.render(s,c)}
- lastFrameDraw=now;renderFailures=0;
+ if(performanceTier===2&&!crowdPressure&&!mobileRender&&!movingNow&&!modal&&!portraitView&&(!action||action==='sit'))depthLighting.render(s,c,renderDt);else{r.setRenderTarget(null);r.render(s,c)}
+ perfTriangles=r.info.render.triangles;perfDrawCalls=r.info.render.calls;lastFrameDraw=now;renderFailures=0;
  if(now-lastWarm>1600){lastWarm=now;warmAdjacent()}
  if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync()}
  if($('listen').hidden===voice.active)$('listen').hidden=!voice.active;

@@ -60,7 +60,7 @@ export async function attachManager(T,actor){
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
  const model=clone(data.gltf.scene),meshes=[],owned=[];
  model.scale.setScalar(cfg.scale);if(!data.locked)applyArmSkinPatch(T,model,data.skin);
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=!o.isSkinnedMesh;o.userData.aliceImported=true;
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=true;o.userData.aliceImported=true;
  if(data.locked){o.material=o.material.clone();o.material.toneMapped=false;o.material.side=T.DoubleSide;if(o.material.emissiveMap)o.material.emissiveMap.anisotropy=4;
  if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}}
  meshes.push(o);}});
