@@ -3,9 +3,9 @@
 export function createPeerPoseBudget(limit=3){
  let used=0;
  return {
-  reset(){used=0;},
+  reset(nextLimit=limit){used=0;limit=nextLimit;},
   take({urgent=false,elapsed=0,moving=false}={}){
-   const overdue=elapsed>=(moving?.085:.19);
+   const overdue=elapsed>=(moving?.105:.25);
    if(!urgent&&!overdue&&used>=limit)return false;
    used++;return true;
   },
@@ -24,4 +24,13 @@ export function selectDetailedPeerShadows(peers,limit=2){
 }
 export function crowdShadowInterval(tier,moving){
  return moving?(tier===0?480:340):(tier===0?650:480);
+}
+
+// Mobile and PC share the same crowd policy. Protect the local player and
+// active dialogue participants; never downgrade the original avatar meshes.
+export function crowdPolicy(peerCount,mobile,moving,slow=false){
+ const active=peerCount>=3;
+ return {active,poseLimit:active?(mobile?2:3):3,peerMoving:mobile?1/18:1/24,peerIdle:mobile?1/10:1/14,peerDistant:mobile?.35:.25,
+  shadowLimit:active?(mobile?0:1):2,shadowInterval:active?(mobile?(moving?500:700):(moving?370:530)):0,
+  maxPixelRatio:active&&mobile?1.25:Infinity,minPixelRatio:active&&mobile&&slow?.90:1};
 }
