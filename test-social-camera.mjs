@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {socialInteractionShot,shotBlockers,rayHitsBounds} from './social-camera.js';
+const base={faces:[[0,1.75,0],[0,1.73,1.15]],origins:[[0,0,0],[0,0,1.15]],headings:[0,Math.PI],aspect:.46,room:{x:4,z:4,h:3.4}};
+const clear=socialInteractionShot(base);assert.ok(clear&&clear.clear.every(Boolean));
+assert.ok(clear.frame.minX>=-.831&&clear.frame.maxX<=.831&&clear.frame.maxY<=.441);
+const blocker={actor:'foreground',min:[-4,.3,-1],max:[-.4,2.6,2.3]};
+const other=socialInteractionShot({...base,blockers:[blocker]});assert.ok(other&&other.position[0]>0);assert.equal(other.blocked.length,0);
+const both=[blocker,{actor:'other',min:[.4,.3,-1],max:[4,2.6,2.3]}];
+const fallback=socialInteractionShot({...base,blockers:both});assert.ok(fallback);assert.equal(fallback.blocked.length,1);
+assert.deepEqual(shotBlockers(fallback.position,fallback.points,both),fallback.blocked);
+assert.equal(rayHitsBounds([0,2,0],[0,2,3],[-1,0,1],[1,1,2]),false);
+assert.equal(socialInteractionShot({...base,furnitureClear:()=>false}),null);
+console.log('Social shot: portrait framing, opposite camera side, crowded fallback and scoped blockers: OK');
