@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import {createPeerPoseBudget,selectDetailedPeerShadows,crowdShadowInterval} from './crowd-performance.js';
+import {createPeerPoseBudget,selectDetailedPeerShadows,crowdShadowInterval,crowdPolicy} from './crowd-performance.js';
 const poses=createPeerPoseBudget(3);
 for(let i=0;i<3;i++)assert.equal(poses.take({elapsed:.07}),true);
 assert.equal(poses.take({elapsed:.07}),false);
-assert.equal(poses.take({elapsed:.09,moving:true}),true);
-assert.equal(poses.take({elapsed:.20}),true);
+assert.equal(poses.take({elapsed:.11,moving:true}),true);
+assert.equal(poses.take({elapsed:.26}),true);
 assert.equal(poses.take({urgent:true}),true);
 poses.reset();assert.equal(poses.used,0);assert.equal(poses.take(),true);
 const peers=Array.from({length:6},(_,i)=>({actor:'diva'+i,distance:2+i*.3,visible:true,protected:i===5,wasDetailed:false}));
@@ -14,3 +14,9 @@ assert.deepEqual([...selectDetailedPeerShadows([{actor:'old',distance:3.3,visibl
 assert.ok(crowdShadowInterval(0,true)>crowdShadowInterval(1,true));
 assert.ok(crowdShadowInterval(1,false)>crowdShadowInterval(1,true));
 console.log('Crowd budget, urgent/overdue poses, shadow hysteresis and cadence: OK');
+
+const phone=crowdPolicy(6,true,true,true),pc=crowdPolicy(6,false,true);
+assert.ok(phone.active&&pc.active&&phone.poseLimit<pc.poseLimit&&phone.shadowLimit===0);
+assert.ok(phone.peerIdle>phone.peerMoving&&phone.minPixelRatio===.90&&phone.maxPixelRatio===1.25);
+assert.ok(!crowdPolicy(2,true,true).active);
+poses.reset(phone.poseLimit);assert.ok(poses.take({elapsed:.05}));assert.ok(poses.take({elapsed:.05}));assert.equal(poses.take({elapsed:.05}),false);
