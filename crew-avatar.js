@@ -16,7 +16,11 @@ const stableCast=id=>newCast.has(id)||exactCleaners.has(id);
 const newCast=new Set(['marta','mike','fra','mirko','andre','roby']);const males=new Set(['mike','fra','mirko','andre','roby']);
 
 const models={alice:'alice',roby:'roby',marta:'eli',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'bionda',cleaner2:'castana',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
-const heights={alice:1.00,roby:1.00,marta:1.14,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.25,cleaner2:1.25,sofia:1.04,annalisa:1.10,michela:1.02,elisabetta:1.03,federica:1.16,lou:1.01};
+// All seven approved source rigs are about 1.90 units tall. Match the
+// smaller playable characters to Annalisa's approved in-office size.
+// Keep Federica's existing height and every NPC's individual proportions.
+export const DIVA_WORLD_SCALE=Object.freeze({alice:1.10,sofia:1.10,annalisa:1.10,michela:1.10,elisabetta:1.10,federica:1.16,lou:1.10});
+const heights={...DIVA_WORLD_SCALE,roby:1.00,marta:1.14,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.25,cleaner2:1.25};
 const cache=new Map();
 function load(id){
  if(approvedDives.has(id))return loadApprovedAvatar(id);
@@ -212,6 +216,8 @@ export async function attachCrew(T,actor){
  for(const l of actor.userData.limbs??[])if(l.contact)l.contact.visible=false;
  actor.userData.detachedFallback=originals;
  body.geometry.computeBoundingBox();const height=(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
+ // Keep multiplayer names clear of the head at the new world scale.
+ if(DIVA_WORLD_SCALE[id])for(const child of actor.children)if(child.isSprite&&child.userData.labelAspect)child.position.y=height+.23;
  actor.userData.aliceModel={update,stageHead,gaze,view:()=>{},height,meshes,contacts,...(stageBone?{faceWorld}:{}),hand:gait.hand,arms:gait.arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
   const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if(id==='marta'&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}if(mesh===martaTrousers||mesh.userData.ownedCurlyHair||mesh.userData.ownedStraightHair||mesh.userData.ownedCleanerGarment||mesh.userData.ownedMikeGlasses)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}

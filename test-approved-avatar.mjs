@@ -11,7 +11,7 @@ const source=readFileSync(new URL('./approved-avatar.js',import.meta.url),'utf8'
 const manifest=JSON.parse(source.match(/APPROVED_AVATARS=Object.freeze\((\{[^\n]+\})\);/)[1]);
 assert.deepEqual(Object.keys(audit),['alice','sofia','elisabetta','lou','michela','pau']);
 assert(!game.includes('attachAlice(T,actor)'));
-assert(game.includes('crew-avatar.js?v=168')&&game.includes('manager-avatar.js?v=168'));
+assert(game.includes('crew-avatar.js?v=169')&&game.includes('manager-avatar.js?v=168'));
 assert(crew.includes('if(approvedDives.has(id))return loadApprovedAvatar(id)'));
 assert(managers.includes("loadApprovedAvatar('pau')"));
 for(const [id,a] of Object.entries(audit)){
