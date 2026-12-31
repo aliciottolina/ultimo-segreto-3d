@@ -1,0 +1,17 @@
+{
+  "role": "carla",
+  "triangles": 499902,
+  "vertices": 261298,
+  "headProtected": 158133,
+  "rigidFace": 148361,
+  "textureSha256": "f3904f733e2e87a236a92852ae0f2d4527a74324ee96e8c26e4f9de0beb1476e",
+  "rigSha256": "5050f2f1d696655a8783131c5f6213133307d955d6ec1f02f6b28db55baf112c",
+  "parts": 14,
+  "gzipBytes": 12410073,
+  "face": [
+    0.0,
+    1.505,
+    0.126
+  ],
+  "clearance": 0.11799999999999998
+}

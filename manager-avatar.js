@@ -5,10 +5,10 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=160';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=178';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=189';
 
 // Both managers use their own approved one-piece original GLB and native rig.
-const variants={carla:{base:'carla',file:'carla',scale:1.24,headScale:1.12,clearance:APPROVED_AVATARS.carla.clearance*1.24},pau:{base:'lou',file:'lou',scale:1.13,clearance:APPROVED_AVATARS.pau.clearance*1.13}};
+const variants={carla:{base:'carla',file:'carla',scale:1.22,clearance:APPROVED_AVATARS.carla.clearance*1.22},pau:{base:'lou',file:'lou',scale:1.13,clearance:APPROVED_AVATARS.pau.clearance*1.13}};
 const resources=new Map();
 const boneName=b=>b.name.toLowerCase().replace(/[^a-z0-9]/g,'');
 function load(T,id){
@@ -64,7 +64,7 @@ export async function attachManager(T,actor){
  model.scale.setScalar(cfg.scale);if(!data.locked)applyArmSkinPatch(T,model,data.skin);
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=true;o.userData.aliceImported=true;
  if(data.locked){o.material=cleanerMaterial(T,o.material);
- if(id==='carla'){o.material.color.setScalar(.68);o.material.emissive.setScalar(.32);o.material.envMapIntensity=.14;}
+ // Carla retains the original atlas, with the same neutral office lighting as Pau.
  if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}}
  meshes.push(o);}});
  const body=meshes.find(o=>o.isSkinnedMesh);if(!body)throw Error('Missing manager rig');
@@ -141,4 +141,5 @@ export async function attachManager(T,actor){
  }};
  actor.userData.managerModel=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;
 }
+
 
