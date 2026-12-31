@@ -1,3 +1,4 @@
+import {managerVisitorStance,isManagerVisitor,managerViewport,managerSideShot} from './manager-dialogue.js?v=183';
 import {objectInteractionShot} from './object-camera.js?v=182';
 import {createPeerPoseBudget,selectDetailedPeerShadows,crowdShadowInterval} from './crowd-performance.js?v=181';
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
@@ -2831,6 +2832,9 @@ function openSocialMenu(actor,e){
 function socialReachable(q){const origin=seated?{x:seated.x,z:seated.z}:a.position;if(Math.hypot(origin.x-q.x,origin.z-q.z)<.28)return true;const route=planWalk(q,origin);return !!route?.length&&Math.hypot(route.at(-1).x-q.x,route.at(-1).z-q.z)<.28;}
 function socialApproach(actor,gesture){
  const pos=actor.position;
+ if(actor.userData.manager==='carla'||actor.userData.manager==='pau'){
+  return managerVisitorStance(seated?{x:seated.x,z:seated.z}:a.position,(x,z)=>valid(x,z,true),socialReachable);
+ }
  // Preserve every occupied chair and approach from a natural side, not
  // from behind the person. The same rule also covers a seated remote Diva.
  if(isDialogue(gesture)&&conversationSeat(actor)){
@@ -2894,7 +2898,8 @@ function reactNPC(npc,source,gesture,sourceRole){
 }
 function performSocial(q){
  const partner=q.actor,gesture=q.gesture;if(partner===a){playGesture(gesture,'');if(mode==='online')sync();return;}
- if(!partner?.parent||!partner.visible||Math.hypot(partner.position.x-a.position.x,partner.position.z-a.position.z)>(isDialogue(gesture)&&conversationSeat(partner)?4.05:partner.userData.npc==='roby'&&second&&isDialogue(gesture)?2.10:partner.userData.manager?2.15:1.85)){toast('Il personaggio si è spostato. Avvicinati di nuovo.');return;}
+ if(!partner?.parent||!partner.visible||Math.hypot(partner.position.x-a.position.x,partner.position.z-a.position.z)>(partner.userData.manager||isDialogue(gesture)&&conversationSeat(partner)?4.05:partner.userData.npc==='roby'&&second&&isDialogue(gesture)?2.10:1.85)){toast('Il personaggio si è spostato. Avvicinati di nuovo.');return;}
+ if(partner.userData.manager&&!isManagerVisitor(a.position)){toast('Rimani davanti alla scrivania.');return;}
  if(gesture==='kicknpc'){if(distance(q)>.17){go(q);return;}if(valid(q.x,q.z,true)){a.position.x=q.x;a.position.z=q.z;}parkCleanerCart(partner,a.position);}
  const face=actorFaceWorld(T,partner);q.hit={x:partner.position.x,y:face.y,z:partner.position.z,radius:.4};
  a.rotation.y=Math.atan2(partner.position.x-a.position.x,partner.position.z-a.position.z);
@@ -2998,6 +3003,7 @@ let portraitView=null;
 const portraitRay=new T.Raycaster();
 function endPortraitView(){
  if(!portraitView)return;
+ if(portraitView.managerViewport){c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();}
  portraitView=null;$('portraitView').setAttribute('aria-pressed','false');refreshZoomControls();
 }
 // End only the temporary interaction camera. Manual photo mode is independent.
@@ -3041,7 +3047,7 @@ function beginInteractionView(q=null,sitting=false,expiresAt=performance.now()+(
  endPortraitView();manualLook=false;mobileOrbit=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true;
  // An open side-on (or forward three-quarter) view of the gesture, with
  // framing independent from the persistent walking-camera zoom.
- const companion=q?.type==='social'&&q.actor!==a?q.actor:null,managerShot=!!companion?.userData.manager,robyShot=companion?.userData.npc==='roby'&&q?.gesture!=='socialhug',twoShot=!!companion&&['talk','insult'].includes(q?.gesture);
+ const companion=q?.type==='social'&&q.actor!==a?q.actor:null,managerShot=!!companion?.userData.manager,robyShot=companion?.userData.npc==='roby'&&q?.gesture!=='socialhug',twoShot=!!companion&&(managerShot||['talk','insult'].includes(q?.gesture));
  const managerHeading=managerShot?(companion.userData.ambient?.heading??companion.rotation.y):heading;
  const cameraSide=side;
  const distance=companion?(mobileRender?5.1:4.5):(mobileRender?4.55:4.30);
@@ -3123,7 +3129,7 @@ function automaticObjectShot(p,b){
 function portraitCamera(dt){
  const p=portraitView,b=bounds();
  if(!p)return false;
- if(p.companion&&(!ambientPeople.includes(p.companion)&&!Array.from(remote.values()).includes(p.companion)||Math.hypot(p.companion.position.x-a.position.x,p.companion.position.z-a.position.z)>4.1)){p.companion=null;p.kind='free';p.dirty=true}
+ if(p.companion&&(!ambientPeople.includes(p.companion)&&!Array.from(remote.values()).includes(p.companion)||Math.hypot(p.companion.position.x-a.position.x,p.companion.position.z-a.position.z)>4.1)){if(p.managerViewport){p.managerViewport=null;c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();}p.companion=null;p.kind='free';p.dirty=true}
  const partner=p.companion,interaction=p.kind==='interaction',focus=new T.Vector3(a.position.x,action==='sit'?a.position.y+(interaction?1.06:1.24):interaction?1.05:1.26,a.position.z);
  // Include the object in the shot without centering away from the avatar.
  // A small offset is particularly important on narrow mobile screens.
@@ -3135,6 +3141,24 @@ function portraitCamera(dt){
  // Only recalculate collision rays on changes or at a modest rate in a
  // multiplayer two-shot. Static scenes do not add a per-frame ray cast.
  const now=performance.now();
+ // Carla and Pau have a dedicated lateral visitor-side conversation shot.
+ // Neither character nor the desk is relocated to get this framing.
+ if(partner&&interaction&&p.managerShot){
+  if(p.dirty||!p.managerFrame){
+   const vp=managerViewport(innerWidth,innerHeight);
+   roomGroup.updateMatrixWorld(true);const meshes=worldPickMeshes(roomGroup,true),ray=new T.Raycaster(),from=new T.Vector3(),dir=new T.Vector3(),hits=[];
+   const canSee=(point,pos)=>{from.fromArray(pos);dir.fromArray(point).sub(from);const length=dir.length();if(length<.35)return false;ray.set(from,dir.multiplyScalar(1/length));ray.near=.08;ray.far=length-.05;for(const mesh of meshes){hits.length=0;ray.intersectObject(mesh,false,hits);if(hits.length)return false;}return true;};
+   const opts={playerFace:actorFaceWorld(T,a).toArray(),managerFace:actorFaceWorld(T,partner).toArray(),playerOrigin:a.position.toArray(),managerOrigin:partner.position.toArray(),room:b,aspect:vp.aspect,fov:c.fov,distance:p.distance,canSee};
+   // Always stay on the side axis even if props make a perfect angle impossible.
+   const shot=managerSideShot(opts)||managerSideShot({...opts,canSee:()=>true});
+   if(shot){p.managerFrame=shot;p.managerViewport=vp;p.position=new T.Vector3(...shot.position);p.look=new T.Vector3(...shot.look);p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;p.dirty=false;p.lastCheck=now;}
+  }
+  if(p.managerFrame&&p.position){
+   c.position.copy(p.position);c.lookAt(p.look);if(c.aspect!==p.managerViewport.aspect||c.zoom!==p.renderZoom){c.aspect=p.managerViewport.aspect;c.zoom=p.renderZoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
+   const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
+   return true;
+  }
+ }
  // Dedicated two-shot for dialogue gestures. Both participants' heads and
  // shoulders must fit the viewport; room obstacles are lightweight boxes.
  if(partner&&interaction&&!p.manual){
@@ -3262,7 +3286,7 @@ r.domElement.onpointermove=e=>{
   setZoom(pinch.zoom*pinchDistance()/pinch.distance);
   const mxDelta=mx-pinch.midX,myDelta=my-pinch.midY,mag=Math.hypot(mxDelta,myDelta),threshold=Math.max(2,change*.56);
   if(!mobileRender&&cameraZoom>DEFAULT_ZOOM&&(mag>threshold||pinch.panning)){if(mag>threshold){startLook();pinch.panning=true}const k=.009*Math.max(0,1-threshold/Math.max(1,mag));panX=T.MathUtils.clamp(pinch.panX+Math.cos(lookYaw)*mxDelta*k,-4,4);panZ=T.MathUtils.clamp(pinch.panZ-Math.sin(lookYaw)*mxDelta*k,-4,4);panY=T.MathUtils.clamp(pinch.panY+myDelta*k,-1.7,1.7);followCamera(0)}
- }else if(skipTap&&portraitView&&worldPointers.size===1){portraitView.yaw-=dx*.009;portraitView.pitch=T.MathUtils.clamp(portraitView.pitch+dy*.006,-.22,.67);portraitView.manual=true;portraitView.dirty=true;followCamera(0);
+ }else if(skipTap&&portraitView&&worldPointers.size===1){if(portraitView.managerShot)return;portraitView.yaw-=dx*.009;portraitView.pitch=T.MathUtils.clamp(portraitView.pitch+dy*.006,-.22,.67);portraitView.manual=true;portraitView.dirty=true;followCamera(0);
  }else if(skipTap&&mobileRender&&worldPointers.size===1&&cameraZoom>MIN_ZOOM){if(joyId===null&&!path.length){if(manualLook)resetView();if(!mobileOrbit){mobileOrbit=true;mobileYawTarget=mobileCameraYaw;}mobileYawTarget-=dx*.0045;$('cameraReset').hidden=false;}}else if(skipTap&&cameraZoom>DEFAULT_ZOOM&&worldPointers.size===1){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50);followCamera(0)}
 };
 $('cameraReset').onclick=()=>{if(cinematic||modal)return;if(mobileRender)mobileYawTarget=mobileCameraYaw=a.rotation.y;resetView();followCamera(0)};
@@ -3513,6 +3537,18 @@ function adaptRenderQuality(raw,now){
  if(performanceTier!==oldTier||ratioChanged)lastQualityChange=now;
  qualityTime=qualityCount=slowFrames=0;
 }
+function renderWorldFrame(){
+ r.setRenderTarget(null);
+ const vp=portraitView?.managerViewport;
+ if(!vp?.letterbox){r.render(s,c);return;}
+ // Keep the game HUD in its usual place. Only the shot is widescreen,
+ // avoiding a full-body zoom-out on portrait phones.
+ const clear=r.getClearColor(new T.Color()),alpha=r.getClearAlpha();
+ r.setScissorTest(false);r.setViewport(0,0,innerWidth,innerHeight);
+ r.setClearColor(0x243336,1);r.clear(true,true,true);r.setClearColor(clear,alpha);
+ r.setViewport(vp.x,vp.y,vp.width,vp.height);r.setScissor(vp.x,vp.y,vp.width,vp.height);r.setScissorTest(true);
+ try{r.render(s,c);}finally{r.setScissorTest(false);r.setViewport(0,0,innerWidth,innerHeight);r.setScissor(0,0,innerWidth,innerHeight);}
+}
 function loop(){
  requestAnimationFrame(loop);const rawDt=clock.getDelta(),now=performance.now();if(testRoomEnabled())updateReplayControl();
  if(graphicsLost||document.hidden){keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;return;}
@@ -3603,7 +3639,7 @@ function loop(){
  if(shadowDirty&&now-lastShadow>=shadowInterval){r.shadowMap.needsUpdate=true;lastShadow=now;shadowDirty=false}
  // Restore the detailed desktop lighting whenever a fast PC is stationary.
  // Movement uses the existing physically lit materials, sky and contacts.
- if(performanceTier===2&&!crowdPressure&&!mobileRender&&!movingNow&&!modal&&!portraitView&&(!action||action==='sit'))depthLighting.render(s,c,renderDt);else{r.setRenderTarget(null);r.render(s,c)}
+ if(performanceTier===2&&!crowdPressure&&!mobileRender&&!movingNow&&!modal&&!portraitView&&(!action||action==='sit'))depthLighting.render(s,c,renderDt);else renderWorldFrame();
  perfTriangles=r.info.render.triangles;perfDrawCalls=r.info.render.calls;lastFrameDraw=now;renderFailures=0;
  if(now-lastWarm>1600){lastWarm=now;warmAdjacent()}
  if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync()}
