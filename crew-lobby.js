@@ -2,7 +2,7 @@ import {applyDivaProportions} from './diva-proportions.js?v=172';
 // Character selector: the original, in-game GLBs with their native Idle clips.
 // One renderer is borrowed from the paused office, with a viewport per card.
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {loadCrewPreview} from './crew-avatar.js?v=172';
+import {loadCrewPreview} from './crew-avatar.js?v=173';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 export function crewLobbyMarkup(roles,selected,joined,room){
  return '<section class="crew-select" aria-label="Selezione personaggio"><header class="crew-header"><div class="crew-brand">DIVA<span>CREW</span></div><h2>Scegli il tuo personaggio</h2></header>'+

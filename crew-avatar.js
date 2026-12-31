@@ -1,3 +1,4 @@
+import {cleanerMaterial} from './cleaner-material.js?v=173';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
@@ -21,7 +22,7 @@ const models={alice:'alice',roby:'roby',marta:'eli',mike:'lou',fra:'lou',mirko:'
 // smaller playable characters to Annalisa's approved in-office size.
 // Keep Federica's existing height and every NPC's individual proportions.
 export const DIVA_WORLD_SCALE=Object.freeze({alice:1.10,sofia:1.10,annalisa:1.10,michela:1.10,elisabetta:1.10,federica:1.16,lou:1.10});
-const heights={...DIVA_WORLD_SCALE,roby:1.00,marta:1.14,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.25,cleaner2:1.25};
+const heights={...DIVA_WORLD_SCALE,roby:1.00,marta:1.14,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.25,cleaner2:1.12};
 const cache=new Map();
 function load(id){
  if(approvedDives.has(id))return loadApprovedAvatar(id);
@@ -89,9 +90,9 @@ export async function attachCrew(T,actor){
  const model=clone(gltf.scene);model.scale.setScalar(heights[id]);if(!males.has(id)&&!locked)applyArmSkinPatch(T,model,skinPatch);
  const meshes=[];let martaTrousers=null;
  const rebuiltEli=id==='elisabetta'&&gltf.parser?.json?.asset?.generator?.includes('continuous facial retopology');
- model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=false;o.frustumCulled=true;
+ model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=exactCleaner;o.frustumCulled=true;
  if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
- o.userData.aliceImported=true;o.material=rebuiltEli||locked?o.material.clone():refineAvatarMaterial(T,o,id);o.material.side=T.DoubleSide;if(locked){o.material.toneMapped=false;if(o.material.emissiveMap)o.material.emissiveMap.anisotropy=4;}meshes.push(o)}});
+ o.userData.aliceImported=true;o.material=exactCleaner?cleanerMaterial(T,o.material):rebuiltEli||locked?o.material.clone():refineAvatarMaterial(T,o,id);o.material.side=T.DoubleSide;if(locked&&!exactCleaner){o.material.toneMapped=false;if(o.material.emissiveMap)o.material.emissiveMap.anisotropy=4;}meshes.push(o)}});
  const body=meshes.filter(o=>o.isSkinnedMesh).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];if(!body)throw Error('Missing crew skinned mesh: '+id);
  const divaProportion=locked&&DIVA_WORLD_SCALE[id]?applyDivaProportions(T,model,id,body):null;
  if(exactAnnalisa){actor.userData.crewLoading=true;try{await repairAnnalisaArms(T,body);}catch(e){console.warn('Annalisa: previous arm rig retained',e);}finally{actor.userData.crewLoading=false;}if(!actor.parent||actor.userData.aliceModel)return;}
@@ -180,14 +181,17 @@ export async function attachCrew(T,actor){
  const footPoints=samples.map(indices=>new Float32Array(indices.length*3));
  const update=(moving,dt,action,ground,seatHeight,surfaceAt,seatInfo)=>{
   gaze?.reset();
-  const speed=dt>0?Math.hypot(actor.position.x-lastX,actor.position.z-lastZ)/dt:0;
+  const measuredSpeed=dt>0?Math.hypot(actor.position.x-lastX,actor.position.z-lastZ)/dt:0;
+  // Their synchronized route advances at .86 units/s. Doorway/room changes
+  // are not real strides and must never trigger the running/jumping gait.
+  const speed=exactCleaner?Math.min(measuredSpeed,1.08):measuredSpeed;
   lastX=actor.position.x;lastZ=actor.position.z;
   const seated=action==='sit',k=1-Math.exp(-dt*13);
   const dynamics=gait.advance(dt,speed,moving,seated);
   walkWeight=T.MathUtils.lerp(walkWeight,moving&&!seated?1:0,1-Math.exp(-dt*7));
   sitWeight=sitting.advance(dt,seated);
   walk.setEffectiveTimeScale(0);walk.time=dynamics.phase*walk.getClip().duration;
-  if(stableCast(id))idle.setEffectiveTimeScale(0);
+  if(stableCast(id)&&!exactCleaner)idle.setEffectiveTimeScale(0);
   idle.setEffectiveWeight(1-walkWeight*(1-sitWeight));walk.setEffectiveWeight(walkWeight*(1-sitWeight));sit.setEffectiveWeight(0);
   basePose.restore();mixer.update(dt);basePose.capture();gait.apply(walkWeight,sitWeight);coffee=T.MathUtils.lerp(coffee,action==='coffee'?1:0,1-Math.exp(-dt*5.5));
   actor.updateMatrixWorld(true);
@@ -206,7 +210,7 @@ export async function attachCrew(T,actor){
   }
   const groundY=Number.isFinite(targetY)?targetY:ground;
   if(!seatedPose){
-   if(stableCast(id)){const desired=groundY+.001;stableY=stableY===null||dt===0?desired:T.MathUtils.lerp(stableY,desired,1-Math.exp(-dt*(moving?12:5)));actor.position.y=stableY;}
+   if(stableCast(id)&&!exactCleaner){const desired=groundY+.001;stableY=stableY===null||dt===0?desired:T.MathUtils.lerp(stableY,desired,1-Math.exp(-dt*(moving?12:5)));actor.position.y=stableY;}
    else actor.position.y=groundY+.001;
   }else if(stableCast(id))stableY=actor.position.y;
 
