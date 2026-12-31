@@ -1,3 +1,4 @@
+import {applyElbowPatch} from './elbow-patches.js?v=184';
 import {npcSurfaceMaterial,refineNPCSurface} from './npc-appearance.js?v=175';
 import {cleanerMaterial} from './cleaner-material.js?v=173';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
@@ -97,6 +98,7 @@ export async function attachCrew(T,actor){
  const body=meshes.filter(o=>o.isSkinnedMesh).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];if(!body)throw Error('Missing crew skinned mesh: '+id);
  const divaProportion=locked&&DIVA_WORLD_SCALE[id]?applyDivaProportions(T,model,id,body):null;
  if(exactAnnalisa){actor.userData.crewLoading=true;try{await repairAnnalisaArms(T,body);}catch(e){console.warn('Annalisa: previous arm rig retained',e);}finally{actor.userData.crewLoading=false;}if(!actor.parent||actor.userData.aliceModel)return;}
+ if(locked&&DIVA_WORLD_SCALE[id]){actor.userData.crewLoading=true;try{await applyElbowPatch(T,body,id);}catch(e){console.warn('Elbow correction retained original rig for '+id,e);}finally{actor.userData.crewLoading=false;}if(!actor.parent||actor.userData.aliceModel)return;}
  if(id==='cleaner2'&&exactCleaner)resizeCastana(T,body);
  if(id==='mirko'){const curls=createMirkoCurls(T,body);if(curls){curls.receiveShadow=true;meshes.push(curls);}}
  // The five NPCs have fully modeled surfaces and native UVs. No face
