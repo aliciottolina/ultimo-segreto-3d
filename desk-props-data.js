@@ -28,4 +28,5 @@ export const DESK_PROP_BY_ACTION=Object.fromEntries(DESK_PROPS.map(p=>[p.action,
 export const DESK_ACTIONS=DESK_PROPS.map(p=>p.action);
 // Desktop width 2.43m and depth 1.008m after the room's authored scaling.
 // Leave independent gaps for the monitor stands, keyboard, mouse and mission note.
-export const DESK_SLOTS=[[-1.02,.16],[1.00,.24],[1.01,-.19]];
+export const DESK_SLOTS=[[-1.02,.16],[1.00,.24],[1.01,-.04]];
+
