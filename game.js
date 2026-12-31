@@ -1,5 +1,6 @@
 import {managerVisitorStance,isManagerVisitor,managerViewport,managerSideShot} from './manager-dialogue.js?v=185';
-import {objectInteractionShot} from './object-camera.js?v=184';
+import {objectInteractionShot} from './object-camera.js?v=187';
+import {cameraObstacleBounds,deskStance,clearDeskRay,targetRayDepth} from './desk-visibility.js?v=187';
 import {createPeerPoseBudget,selectDetailedPeerShadows,crowdPolicy} from './crowd-performance.js?v=186';
 import {socialInteractionShot,shotBlockers} from './social-camera.js?v=186';
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
@@ -10,8 +11,8 @@ import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.j
 import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=180';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=180';
-import {DESK_PROP_BY_ACTION} from './desk-props-data.js';
-import {makePersonalDesks,personalModel} from './desk-personal.js?v=184';
+import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=187';
+import {makePersonalDesks,personalModel} from './desk-personal.js?v=187';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=180';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=149';
@@ -126,14 +127,6 @@ function box(w,h,d,col,x,y,z,p=roomGroup){let m=new T.Mesh(geo(w,h,d),material(c
 const sphere=new T.SphereGeometry(1,28,18);
 function ball(x,y,z,rad,col,p=roomGroup,sc=[1,1,1]){let m=new T.Mesh(sphere,material(col));m.position.set(x,y,z);m.scale.set(...sc.map(v=>v*rad));m.castShadow=true;p.add(m);return m}
 function cyl(rad,h,col,x,y,z,p=roomGroup){let m=new T.Mesh(new T.CylinderGeometry(rad,rad*.86,h,16),material(col));m.position.set(x,y,z);m.castShadow=true;p.add(m);return m}
-function label(text,x,y,z,p=roomGroup){
- const cv=document.createElement('canvas'),g=cv.getContext('2d');const font='800 61px system-ui';
- g.font=font;cv.width=Math.max(150,Math.ceil(g.measureText(text).width)+54);cv.height=102;g.font=font;
- g.fillStyle='rgba(22,39,39,.96)';g.beginPath();g.roundRect(2,2,cv.width-4,98,18);g.fill();
- g.strokeStyle='#e7e0cb';g.lineWidth=3;g.stroke();g.fillStyle='#fffef5';g.textAlign='center';g.textBaseline='middle';g.fillText(text,cv.width/2,53,cv.width-34);
- let tex=new T.CanvasTexture(cv);tex.colorSpace=T.SRGBColorSpace;let sp=new T.Sprite(new T.SpriteMaterial({map:tex,depthTest:true,depthWrite:false,toneMapped:false,alphaTest:.015}));
- sp.position.set(x,y,z);sp.userData.labelAspect=cv.width/cv.height;sp.scale.set(.36*sp.userData.labelAspect,.36,1);p.add(sp);return sp
-}
 // Plaques are fixed-size physical objects, not billboard sprites.
 function plaque(parent,text,x,y,z,w,h,face=1,target=null,style='metal'){
  const g=new T.Group();g.position.set(x,y,z);g.rotation.y=face<0?Math.PI:0;parent.add(g);
@@ -928,6 +921,12 @@ function bindInteractionObjects(){
   if(alias){q.interactionAlias=true;q.type=alias.type;q.gesture=alias.gesture;q.message=alias.message;q.hit={...alias.hit};q.alias=alias.id;q.x=alias.x;q.z=alias.z;}
   const prop=props.get(q.alias||q.id);
   if(prop){q.prop=prop;if(q.type==='gesture'&&q.id!=='hall-coat'&&q.id!=='hall-umbrella')q.hit={...q.hit,x:prop.position.x,y:prop.position.y,z:prop.position.z};}
+  if(q.personal){
+   const [dx,dz]=roles[q.personal.owner].desk,desk={x:X(dx),z:Z(dz)};
+   const hit=q.prop?.position??q.hit,stance=deskStance(desk,hit,(x,z)=>valid(x,z,true),(x,z)=>!targets.some(t=>t.type==='seat'&&Math.hypot(x-t.sx,z-t.sz)<.44));
+   if(stance){q.x=stance.x;q.z=stance.z;}q.precise=true;q.desk=desk;
+   continue;
+  }
   if(q.type==='gesture'||q.type==='coffee'){
    if(!q.hit){q.hit={x:q.x,y:1.15,z:q.z-.55,radius:.33};}
    // Find a genuinely walkable approach, favoring the original aisle.
@@ -1947,7 +1946,7 @@ function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
 function go(q){
  if(!q||modal||pendingDoor||cinematic||!isActiveTarget(q))return;if(portraitView?.kind==='interaction'&&portraitView.target===q&&performance.now()<portraitView.expiresAt)return;if(seated){stand();if(seatTransfer)seatTransfer.after=q;return;}if(seatTransfer){seatTransfer.after=q;return;}
  ready=false;action='';actionUntil=0;finishInteractionView();path=[];target=null;autoDoor=null;stuckRoute=0;if(distance(q)<(q.gesture==='kicknpc'?.10:q.type==='door'?.55:q.precise?.28:1.15)&&q.type!=='walk'){use(q);return}
- const route=planWalk(q);if(!route){toast('Il passaggio è bloccato.');return;}path=route;
+ const route=planWalk(q);if(!route||q.personal&&(!route.length||Math.hypot(route.at(-1).x-q.x,route.at(-1).z-q.z)>.30)){toast('Il passaggio è bloccato.');return;}path=route;
  target=path.length?q:null;if(!path.length&&q.type!=='walk'&&distance(q)<(q.precise?.38:1.5))use(q);
 }
 function planWalk(q,origin=a.position){ const direct=(u,v)=>{const n=Math.max(1,Math.ceil(Math.hypot(v.x-u.x,v.z-u.z)/.12));for(let i=1;i<=n;i++){const f=i/n;if(!valid(u.x+(v.x-u.x)*f,u.z+(v.z-u.z)*f,true))return false}return true};
@@ -1982,6 +1981,9 @@ let action='',actionUntil=0;
 function playGesture(name,message,duration=3200,q=null){
  if(seated||cinematic)return;if(socialState?.partner?.userData.npc)socialState.partner.userData.socialUntil=.1;socialState=null;hideSocialMenu();hideObjectChoices();path=[];target=null;ready=false;clearInteraction(a);a.userData.finishedInteraction=null;duration=INTERACTION_DURATION[name]||duration;action=name;actionUntil=performance.now()+duration;a.userData.interaction={action:name,target:q,zone,start:performance.now(),duration};
  beginInteractionView(q,false,actionUntil);
+ const start=performance.now();actionUntil=start+duration;
+ if(a.userData.interaction?.action===name)a.userData.interaction.start=start;
+ if(portraitView?.kind==='interaction')portraitView.expiresAt=actionUntil;
  if(message)toast(message);shadowDirty=true;
 }
 function use(q){
@@ -2924,6 +2926,11 @@ function tapWorld(e){
  if(modal||pendingDoor||cinematic)return;
  hideSocialMenu();
  ray.setFromCamera(new T.Vector2(e.clientX/r.domElement.clientWidth*2-1,-e.clientY/r.domElement.clientHeight*2+1),c);
+ const personalHit=personalTargetInRay(ray.ray);if(personalHit){
+  const person=pickActor(T,ray.ray,[a,...ambientPeople,...remote.values()],personalHit.depth);
+  if(person)openSocialMenu(person.actor,e);else go(personalHit.q);
+  return;
+ }
  const hits=ray.intersectObjects(worldPickMeshes(roomGroup),false);
  const blocker=hits.find(h=>!h.object.material?.transparent||h.object.userData.target?.type==='door');
  const person=pickActor(T,ray.ray,[a,...ambientPeople,...remote.values()],blocker?blocker.distance+.012:Infinity);
@@ -2950,6 +2957,7 @@ function tapWorld(e){
 function desktopFloorPoint(e,initial=false){
  const rect=r.domElement.getBoundingClientRect();ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1),c);
  if(initial){
+  if(personalTargetInRay(ray.ray))return null;
   const hits=ray.intersectObjects(worldPickMeshes(roomGroup),false);
   const blocker=hits.find(h=>!h.object.material?.transparent||h.object.userData.target?.type==='door');
   if(pickActor(T,ray.ray,[a,...ambientPeople,...remote.values()],blocker?blocker.distance+.012:Infinity))return null;
@@ -3123,8 +3131,26 @@ function clearSocialShot(p,partner,b){
  const opts={faces:[face.toArray(),other.toArray()],origins:[a.position.toArray(),partner.position.toArray()],headings:[a.rotation.y,partner.rotation.y],room:b,aspect:c.aspect,fov:c.fov,distance:p.distance,blockers,furnitureClear,roomLimit:hallLimit,top:mobileRender?.41:.62,previous:p.socialFrame};
  return socialInteractionShot(opts)||socialInteractionShot({...opts,furnitureClear:()=>true});
 }
+function interactionGeometry(){
+ // Every personal desk is known from the original layout. Other furniture
+ // uses the walking footprints. Cache the static office instead of traversing
+ // its entire textured geometry for each candidate camera ray.
+ const build=()=>cameraObstacleBounds(zone==='dive'?R.map(r=>({x:X(r.desk[0]),z:Z(r.desk[1]),owner:r.id})):[],obs);
+ return zone==='hall'?build():(roomGroup.userData.interactionGeometry??=build());
+}
+function personalTargetInRay(ray){
+ if(zone!=='dive')return null;
+ const origin=ray.origin.toArray(),direction=ray.direction.toArray(),boxes=interactionGeometry();
+ let best=null,depth=Infinity;
+ for(const q of targets){
+  if(!q.personal||!q.hit||!isActiveTarget(q)||q.prop&&!q.prop.visible)continue;
+  const center=[q.hit.x,q.hit.y,q.hit.z],d=targetRayDepth(origin,direction,center,Math.max(.15,q.hit.radius));
+  if(d<depth&&clearDeskRay(center,origin,boxes)){best=q;depth=d;}
+ }
+ return best?{q:best,depth}:null;
+}
 function automaticObjectShot(p,b,holding=false){
- const face=actorFaceWorld(T,a),source=p.target?.prop,personal=DESK_PROP_BY_ACTION[action];
+ const face=actorFaceWorld(T,a),personal=DESK_PROP_BY_ACTION[action];
  const tableAction=['type','mouse','calculator','wash','printer','press'].includes(action)||personal?.mode==='puzzle';
  const object=new T.Vector3(p.hit.x,p.hit.y+.06,p.hit.z);
  const reach=Math.hypot(object.x-a.position.x,object.z-a.position.z);
@@ -3139,27 +3165,18 @@ function automaticObjectShot(p,b,holding=false){
   handPoints=interactionArms(a).filter(chain=>chain.hand&&(two||chain.side===1)).map(chain=>chain.hand.getWorldPosition(new T.Vector3()).toArray());
  }
 
- roomGroup.updateMatrixWorld(true);
- const meshes=worldPickMeshes(roomGroup,true).filter(mesh=>{for(let node=mesh;node;node=node.parent){if(node===source)return false;if(node===roomGroup)break;}return true;});
- const ray=new T.Raycaster(),from=new T.Vector3(),dir=new T.Vector3(),hits=[],blockers=interactionBystanders(),visibilityCache=new Map();
- const furnitureClear=(point,pos)=>{
-  const key=point.join(',')+'|'+pos.join(',');if(visibilityCache.has(key))return visibilityCache.get(key);
-  // Camera-to-subject rays agree with the visible side of solid furniture.
-  from.fromArray(pos);dir.fromArray(point).sub(from);const length=dir.length();
-  if(length<.35)return false;
-  ray.set(from,dir.multiplyScalar(1/length));ray.near=.06;ray.far=length-.045;
-  for(const mesh of meshes){hits.length=0;ray.intersectObject(mesh,false,hits);if(hits.length){visibilityCache.set(key,false);return false;}}
-  visibilityCache.set(key,true);return true;
- };
- const roomLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u[0])>.001&&center[0]*u[0]<0){const cross=-center[0]/u[0],z=center[2]+u[2]*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
+ const boxes=interactionGeometry(),blockers=interactionBystanders();
+ const furnitureClear=(point,pos)=>clearDeskRay(point,pos,boxes);
  const canSee=(point,pos)=>!shotBlockers(pos,[point],blockers).length&&furnitureClear(point,pos);
+ const roomLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u[0])>.001&&center[0]*u[0]<0){const cross=-center[0]/u[0],z=center[2]+u[2]*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
  if(holding&&p.objectShot){
   const actual=[face.toArray(),work.toArray(),...(handPoints||[])];
   if(actual.every(point=>{const projected=new T.Vector3(...point).project(c);return Math.abs(projected.x)<.80&&projected.y<.60&&projected.y>-.78&&canSee(point,p.objectShot.position);}))return {...p.objectShot,points:actual};
  }
- const opts={face:face.toArray(),work:work.toArray(),object:object.toArray(),heading:p.heading,aspect:c.aspect,fov:c.fov,room:b,distance:p.distance,preferredSide:p.preferredSide,canSee,roomLimit,tableAction,holding,handPoints};
+ const opts={face:face.toArray(),work:work.toArray(),object:object.toArray(),heading:p.heading,aspect:c.aspect,fov:c.fov,room:b,distance:p.distance,preferredSide:p.preferredSide,canSee,roomLimit,tableAction,holding,handPoints,desk:!!p.target?.personal};
  let shot=objectInteractionShot(opts);
  if(!shot?.visible?.work||!shot?.visible?.hands?.every(Boolean)){const alt=objectInteractionShot({...opts,canSee:furnitureClear});if(alt?.visible?.work&&alt?.visible?.hands?.every(Boolean)||!shot)shot=alt;}
+ if(opts.desk&&!tableAction&&(!shot?.visible?.work||!shot?.visible?.hands?.every(Boolean))){const close=objectInteractionShot({...opts,holding:true,canSee:furnitureClear});if(close?.visible?.work&&close?.visible?.hands?.every(Boolean))shot=close;}
  if(shot)shot.points=[opts.face,opts.work,...(handPoints||[[work.x+.16*Math.cos(p.heading),work.y,work.z-.16*Math.sin(p.heading)],[work.x-.16*Math.cos(p.heading),work.y,work.z+.16*Math.sin(p.heading)]]),...(holding?[]:[opts.object])];
  return shot;
 }
@@ -3268,7 +3285,7 @@ function portraitCamera(dt){
   }
  }
  if(p.dirty||!p.position||action==='sit'&&p.look&&now-p.lastCheck>95&&focus.distanceTo(p.look)>.035||partner&&now-p.lastCheck>220){
-  const obstacles=p.managerShot?cameraOccluders(T,roomGroup):null,meshes=p.managerShot?null:worldPickMeshes(roomGroup,true);
+  const obstacles=interaction?interactionGeometry().map(b=>new T.Box3(new T.Vector3(...b.min),new T.Vector3(...b.max))):null,meshes=interaction?null:worldPickMeshes(roomGroup,true);
   const firstObstacle=(from,dir,far)=>{if(obstacles)return closestCameraObstacle(T,obstacles,from,dir,far);portraitRay.set(from,dir);portraitRay.far=far;portraitRay.near=.20;return portraitRay.intersectObjects(meshes,false)[0]?.distance??Infinity;};
   const handFocus=interaction&&!p.sitting&&!p.managerShot?new T.Vector3(a.position.x+Math.sin(p.heading)*.35,a.position.y+(['type','mouse','calculator','wash','printer','press'].includes(action)?1.17:1.30),a.position.z+Math.cos(p.heading)*.35):null;
   const evaluate=(yaw,pitch=p.pitch)=>{
@@ -3604,7 +3621,6 @@ function renderWorldFrame(){
  const p=portraitView;
  if(p?.kind!=='interaction'){r.render(s,c);return;}
  const hidden=[];
- for(const actor of [a,...remote.values(),...ambientPeople])for(const child of actor.children)if(child.isSprite&&child.userData.labelAspect&&child.visible){child.visible=false;hidden.push(child);}
  const points=p.socialFrame?.points||p.objectShot?.points;
  if(points&&p.position){
   for(const actor of shotBlockers(c.position.toArray(),points,interactionBystanders(p.companion)))if(actor.visible){actor.visible=false;hidden.push(actor);}
@@ -3660,7 +3676,7 @@ function loop(){
  for(const o of others){
   if(o.zone!==zone||!roles[o.role])continue;ids.add(o.player_id);
   let b=remote.get(o.player_id),nx=X(o.x),nz=Z(o.y);
-  if(!b||b.userData.role!==o.role){if(crowdPressure&&peerSpawns>=1)continue;if(b)releaseActor(b);b=restoreRemoteActor(o.player_id,o.role,nx,nz,o.heading||0);if(!b){peerSpawns++;b=makeActor(o.role);b.position.set(nx,0,nz);b.rotation.y=o.heading||0;label(roles[o.role].name+(o.simulated?' • prova':''),0,2.13,0,b);}remote.set(o.player_id,b);shadowDirty=true}
+  if(!b||b.userData.role!==o.role){if(crowdPressure&&peerSpawns>=1)continue;if(b)releaseActor(b);b=restoreRemoteActor(o.player_id,o.role,nx,nz,o.heading||0);if(!b){peerSpawns++;b=makeActor(o.role);b.position.set(nx,0,nz);b.rotation.y=o.heading||0;}remote.set(o.player_id,b);shadowDirty=true}
   const movedPacket=b.userData.packet!==o.received;
   if(movedPacket){const d=b.userData;d.packet=o.received;
    // Repeated stationary packets must not restart an unfinished interpolation.
