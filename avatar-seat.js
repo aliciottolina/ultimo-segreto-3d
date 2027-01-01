@@ -1,6 +1,6 @@
 // A common seated articulation for the Rodin and DIVA rigs. Every target is
 // specified in avatar/world space, not in the two incompatible bone axes.
-export function createSeatedController(T,actor,model,mesh,role){
+export function createSeatedController(T,actor,model,mesh,role,options={}){
  const clamp=T.MathUtils.clamp,lerp=T.MathUtils.lerp;
  const bmap=new Map(mesh.skeleton.bones.map(b=>[b.name.toLowerCase().replace(/[^a-z0-9]/g,''),b]));
  const bone=n=>bmap.get(n),pelvis=bone('pelvis'),spine=bone('spine'),chest=bone('chest'),head=bone('head');
@@ -76,7 +76,7 @@ export function createSeatedController(T,actor,model,mesh,role){
    if(toe)toe.quaternion.slerp(q.identity(),w);
   }
   actor.updateMatrixWorld(true);
-  for(const leg of parts){
+  if(!options.pocketHands)for(const leg of parts){
    // Place each wrist over the corresponding thigh. Fingers follow the thigh
    // line rather than jutting up or dangling below the cushion.
    leg.thigh.getWorldPosition(A);leg.shin.getWorldPosition(B);

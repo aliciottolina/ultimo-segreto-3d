@@ -6,15 +6,16 @@ import {cleanerMaterial} from './cleaner-material.js?v=209';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=209';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=213';
+import {createPocketArms} from './roby-pocket-arms.js?v=213';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
-import {createSeatedController,createPoseCache} from './avatar-seat.js?v=160';
+import {createSeatedController,createPoseCache} from './avatar-seat.js?v=213';
 import {repairAnnalisaArms} from './annalisa-arm-rig.js?v=147';
 import {createMirkoCurls} from './mirko-curly.js?v=139';
 // Native original rig for all approved playable avatars; retain the earlier NPC assets.
-const approvedNPCs=new Set(['fra','mike','mirko']);
+const approvedNPCs=new Set(['fra','mike','mirko','roby']);
 const approvedDives=new Set(['alice','sofia','elisabetta','lou','michela','annalisa']);
 // Both approved source meshes use the same locked shaded material and native rig pipeline as Annalisa.
 const exactCleaners=new Set(['cleaner1','cleaner2']);
@@ -172,7 +173,8 @@ export async function attachCrew(T,actor){
   actor.userData.kickTarget={height:hip*model.scale.y,depth:Math.max(.14,depth*model.scale.z)};
  }
  if(id==='annalisa'&&exactNew)for(const mesh of meshes)preserveAnnalisaEyeDetail(T,mesh.material);
- for(const mesh of meshes)if(mesh.isSkinnedMesh)installArmVolume(T,mesh);
+ // Roby's pocket seam has validated native weights; do not run the generic arm reweighting pass.
+ for(const mesh of meshes)if(mesh.isSkinnedMesh&&!(exactRoby&&exactNPC))installArmVolume(T,mesh);
  const clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
  if(!clips.Idle||!clips.Walk||!clips.Sit)throw Error('Incomplete crew animations: '+id);
  const mixer=new T.AnimationMixer(model),idle=mixer.clipAction(clips.Idle),walk=mixer.clipAction(softenWalkArms(T,clips.Walk,clips.Idle)),sit=mixer.clipAction(clips.Sit);
@@ -183,7 +185,9 @@ export async function attachCrew(T,actor){
  if(samples.some(a=>!a.length))throw Error('Missing foot geometry: '+id);
  actor.add(model);mixer.update(0);actor.updateMatrixWorld(true);
  const gait=createNaturalGait(T,actor,model,body,id==='marta'?'elisabetta':id==='roby'?'roby':newCast.has(id)?'lou':actor.userData.role||'alice');
- const sitting=createSeatedController(T,actor,model,body,id==='marta'?'elisabetta':id==='roby'?'roby':newCast.has(id)||id==='alice'&&exactNew?'lou':actor.userData.role||'alice');
+ const pocketSafe=exactRoby&&exactNPC;
+ const sitting=createSeatedController(T,actor,model,body,id==='marta'?'elisabetta':id==='roby'?'roby':newCast.has(id)||id==='alice'&&exactNew?'lou':actor.userData.role||'alice',{pocketHands:pocketSafe});
+ const pocketArms=pocketSafe?createPocketArms(T,actor,body):null;
  const basePose=createPoseCache(body);
  const stageBone=body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='head');const stageBase=new T.Quaternion();if(stageBone)stageBase.copy(stageBone.quaternion);
  const chestBone=body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='chest')??body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='spine');
@@ -193,7 +197,7 @@ export async function attachCrew(T,actor){
  if(npcProportion?.headLift)faceAnchor.y+=npcProportion.headLift;
  if(castHeadId>=0)faceAnchor.applyMatrix4(body.bindMatrix).applyMatrix4(body.skeleton.boneInverses[castHeadId]);
  const faceWorld=()=>stageBone.localToWorld(faceAnchor.clone());
- const gaze=stageBone?createRigGaze(T,actor,stageBone,chestBone,rigForward(T,body,stageBone),faceWorld):null;if(id==='mike'&&!exactNPC)addMikeGlasses(T,body,stageBone,meshes);const stageQ=new T.Quaternion(),stageP=new T.Quaternion(),stageA=new T.Quaternion(),stageDelta=new T.Quaternion(),stageAxis=new T.Vector3();
+ const gaze=stageBone?createRigGaze(T,actor,stageBone,pocketSafe?null:chestBone,rigForward(T,body,stageBone),faceWorld):null;if(id==='mike'&&!exactNPC)addMikeGlasses(T,body,stageBone,meshes);const stageQ=new T.Quaternion(),stageP=new T.Quaternion(),stageA=new T.Quaternion(),stageDelta=new T.Quaternion(),stageAxis=new T.Vector3();
  function stageHead(yaw=0,pitch=0,roll=0){if(!stageBone)return;gaze?.reset();stageBone.quaternion.copy(stageBase);stageBone.updateWorldMatrix(true,false);stageBone.parent.getWorldQuaternion(stageP);stageBone.getWorldQuaternion(stageQ);actor.getWorldQuaternion(stageA);for(const [axis,a] of [[[0,1,0],yaw],[[1,0,0],pitch],[[0,0,1],roll]]){stageAxis.set(...axis).applyQuaternion(stageA);stageQ.premultiply(stageDelta.setFromAxisAngle(stageAxis,a));}stageBone.quaternion.copy(stageP.invert().multiply(stageQ)).normalize();stageBone.updateWorldMatrix(false,true);}
 
  const v=new T.Vector3(),relative=new T.Matrix4(),inverse=new T.Matrix4(),worldAxis=new T.Vector3(),boneAxis=new T.Vector3(),orientation=new T.Quaternion(),actorOrientation=new T.Quaternion(),coffeeRot=new T.Quaternion();
@@ -224,6 +228,7 @@ export async function attachCrew(T,actor){
   gait.sip(coffee,true);gait.interact(action,moving,dt,true);
   const exactSeat=(exactNew||exactNPC||exactCleaner)&&(seatInfo||seated)?{height:seatHeight,front:seatHeight>.605?.50:.35,sofa:seatHeight>.605,...seatInfo,clearance:APPROVED_AVATARS[id].clearance*model.scale.y}:seatInfo;
   const seatedPose=sitting.apply(sitWeight,ground,seatHeight,surfaceAt,exactSeat,seated);
+  pocketArms?.apply();
   relative.multiplyMatrices(inverse.copy(actor.matrixWorld).invert(),body.matrixWorld);
   const sin=Math.sin(actor.rotation.y),cos=Math.cos(actor.rotation.y);let targetY=-Infinity;
   for(let side=0;side<2;side++){
@@ -250,7 +255,7 @@ export async function attachCrew(T,actor){
  body.geometry.computeBoundingBox();const height=npcProportion?.height??divaProportion?.height??(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
  // Keep multiplayer names clear of the head at the new world scale.
  if(DIVA_WORLD_SCALE[id])for(const child of actor.children)if(child.isSprite&&child.userData.labelAspect)child.position.y=height+.23;
- actor.userData.aliceModel={update,stageHead,gaze,view:()=>{},height,meshes,contacts,...(stageBone?{faceWorld}:{}),hand:gait.hand,arms:gait.arms,dispose(){
+ actor.userData.aliceModel={update,stageHead,gaze,view:()=>{},height,meshes,contacts,...(stageBone?{faceWorld}:{}),hand:gait.hand,arms:pocketSafe?[]:gait.arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
   const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh){skeletons.add(mesh.skeleton);mesh.customDepthMaterial?.dispose();mesh.customDistanceMaterial?.dispose();}if(id==='marta'&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}if(mesh===martaTrousers||mesh.userData.ownedCurlyHair||mesh.userData.ownedStraightHair||mesh.userData.ownedCleanerGarment||mesh.userData.ownedMikeGlasses)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
   for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();
