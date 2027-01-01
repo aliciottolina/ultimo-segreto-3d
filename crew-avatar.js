@@ -1,3 +1,4 @@
+import {fitHandProportions} from './hand-proportions.js?v=231';
 import {applyArmStrainPatch} from './arm-strain-patch.js?v=229-arm';
 import {createArmSafety} from './arm-safety.js?v=229-arm';
 import {installArmVolume,prepareArmVolumeAsync} from './arm-volume.js?v=229-arm';
@@ -7,7 +8,7 @@ import {npcSurfaceMaterial,refineNPCSurface,tuneNPCSurface} from './npc-appearan
 import {applyNPCProportions} from './npc-proportions.js?v=218';
 import {cleanerMaterial} from './cleaner-material.js?v=209';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
-import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
+import {createRigGaze,rigForward} from './conversation-gaze.js?v=231';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=220';
 import {createPocketArms} from './roby-pocket-arms.js?v=229-arm';
@@ -180,7 +181,8 @@ export async function attachCrew(T,actor){
   if(!(exactRoby&&exactNPC)){
    let calibrated=false;try{calibrated=await applyArmStrainPatch(T,mesh,id);}catch(e){console.warn('Arm skin calibration unavailable for '+id,e);}
    if(!calibrated)await prepareArmVolumeAsync(T,mesh);
-   installArmVolume(T,mesh,{preserveWeights:calibrated,stableBlend:calibrated});
+   if(calibrated||id!=='roby')fitHandProportions(T,mesh,id);
+  installArmVolume(T,mesh,{preserveWeights:calibrated,stableBlend:calibrated});
   }
   registerAvatarLOD(T,mesh);
  }

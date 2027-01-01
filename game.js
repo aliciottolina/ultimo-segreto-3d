@@ -8,8 +8,8 @@ import {createPeerPoseBudget,selectDetailedPeerShadows,crowdPolicy} from './crow
 import {socialInteractionShot,shotBlockers} from './social-camera.js?v=186';
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
 import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=221';
-import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=221';
-import {loadCrewPreview} from './crew-avatar.js?v=229-arm';
+import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=231';
+import {loadCrewPreview} from './crew-avatar.js?v=231';
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=221';
@@ -26,7 +26,8 @@ import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {dialogueDock} from './speech-layout.js?v=139';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
 import {dialogueShot,robyDialogueShot,lateralDialogueShot,cinematicDialogueShot,closeDialogueShot,interactionOrbitShot} from './dialogue-camera.js?v=224';
-import {createRigGaze,seatedStance,isDialogue} from './conversation-gaze.js?v=166';
+import {dialogueLens,dialogueObstacles} from './dialogue-lens.js?v=231';
+import {createRigGaze,seatedStance,isDialogue} from './conversation-gaze.js?v=231';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=159';
 import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=166';
 import {sampleCleaner,CLEANER_CYCLE} from './cleaners.js?v=157';
@@ -633,7 +634,7 @@ function renderPortals(dt=0){
  const view=new T.Vector3();c.getWorldDirection(view);const visibleNow=new Set(),candidates=[];
  const frustum=new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
  for(const p of doorPortals.values()){
-  if(!isDoorOpen(p.d)||rearCutaway&&cutawayState[p.d.side]||p.previewFailed)continue;
+  if(!isDoorOpen(p.d)||(rearCutaway||portraitView?.lateralFrame?.telephoto&&!portraitView.manualOrbit)&&cutawayState[p.d.side]||p.previewFailed)continue;
   const n=doorOut(p.d),center=doorCenter(p.d),cameraDepth=doorCoordinates(p.d,c.position.x,c.position.z).depth,delta=center.clone().add(new T.Vector3(0,1.3,0)).sub(c.position);
   const opening=new T.Box3().setFromCenterAndSize(center.clone().addScaledVector(doorY,STANDARD_DOOR.openingTop/2),new T.Vector3(Math.abs(n.x)>.5?.40:STANDARD_DOOR.width+.30,STANDARD_DOOR.openingTop+.35,Math.abs(n.z)>.5?.40:STANDARD_DOOR.width+.30));
   if(cameraDepth>=-.015||delta.dot(view)<-1.6||delta.length()>(mobileRender?13:28)||!frustum.intersectsBox(opening))continue;
@@ -1290,7 +1291,7 @@ function ensureActorRig(actor){
  if(actor.userData.aliceModel||!rigActors.has(actor))return Promise.resolve();
  if(rigJobs.has(actor))return rigJobs.get(actor);
  const kind=pendingRigs.get(actor)|| (actor.userData.manager?'manager':'crew');pendingRigs.delete(actor);loadingRigs++;
- const job=(kind==='manager'?import('./manager-avatar.js?v=229-arm').then(m=>m.attachManager(T,actor)):import('./crew-avatar.js?v=229-arm').then(m=>m.attachCrew(T,actor))).then(()=>{
+ const job=(kind==='manager'?import('./manager-avatar.js?v=231').then(m=>m.attachManager(T,actor)):import('./crew-avatar.js?v=231').then(m=>m.attachCrew(T,actor))).then(()=>{
   if(!actor.userData.aliceModel&&rigActors.has(actor))throw Error('Modello non disponibile');
   shadowDirty=true;lastDetailUpdate=-Infinity;
  }).catch(error=>{
@@ -3258,7 +3259,7 @@ function portraitZoom(factor){
 function startInteractionOrbit(p){
  if(p.manualOrbit)return;
  const target=p.look?.clone()??actorFaceWorld(T,a).add(new T.Vector3(0,-.44,0)),delta=c.position.clone().sub(target),radius=Math.max(.35,delta.length());
- p.manualOrbit={target,yaw:Math.atan2(delta.x,delta.z),pitch:Math.asin(T.MathUtils.clamp(delta.y/radius,-1,1)),radius,zoom:c.zoom};
+ p.manualOrbit={target,yaw:Math.atan2(delta.x,delta.z),pitch:Math.asin(T.MathUtils.clamp(delta.y/radius,-1,1)),radius,zoom:Math.min(c.zoom,3.2)};
  p.poseCamera=p.poseCamera??p.position?.clone()??c.position.clone();p.manual=true;$('cameraReset').hidden=false;
 }
 // Gaze belongs to the participants and persists for the entire dialogue, not
@@ -3296,24 +3297,24 @@ function updateConversationGazes(now=performance.now()){
   // blouse and stretching the shoulders. Her head only follows the remainder.
   const pv=portraitView,openShot=pv?.dialogue&&pv.lateralFrame?.cinematic&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion));
   const cameraBearing=openShot?Math.atan2((pv.poseCamera??pv.position).x-actor.position.x,(pv.poseCamera??pv.position).z-actor.position.z):heading;
-  const tight=!!pv?.lateralFrame?.close,bodyLimit=tight?.48:.36;
-  const openBody=openShot?T.MathUtils.clamp(wrapAngle(cameraBearing-heading)*(tight?.38:.27),-bodyLimit,bodyLimit):0;
+  const tight=!!pv?.lateralFrame?.close,bodyLimit=tight?.72:.36;
+  const openBody=openShot?T.MathUtils.clamp(wrapAngle(cameraBearing-heading)*(tight?.52:.27),-bodyLimit,bodyLimit):0;
   actor.rotation.y=fixed?(actor.userData.npc==='carla'?seatHeading+T.MathUtils.clamp(wrapAngle(heading-seatHeading)*.60+(tight?openBody*.45:0),-.95,.95):seatHeading):heading+openBody;
   actor.updateWorldMatrix(true,false);gazeRig(actor)?.reset();
  }
- for(let pass=0;pass<2;pass++)for(const [actor,partner] of links){
+ for(const [actor,partner] of links){
   const rig=gazeRig(actor);
   if(rig){
-   const goal=actorFaceWorld(T,partner);
+   const partnerFace=actorFaceWorld(T,partner),goal=partner.position.clone().setY(partnerFace.y);
    // A natural open three-quarter pose: retain the partner as the point
    // of attention; gently open each face toward the lens for the
    // two-shot. Seats and actor positions stay unchanged.
    const pv=portraitView;
    if(pv?.dialogue&&pv.lateralFrame&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion))){
     const own=actorFaceWorld(T,actor),dx=goal.x-own.x,dz=goal.z-own.z,d=Math.hypot(dx,dz);
-    if(d>.15){const heading=Math.atan2(dx,dz),cameraHeading=Math.atan2((pv.poseCamera??pv.position).x-own.x,(pv.poseCamera??pv.position).z-own.z),turn=wrapAngle(cameraHeading-heading),cinematic=pv.lateralFrame.cinematic,tight=pv.lateralFrame.close,open=heading+(cinematic?(tight?T.MathUtils.clamp(turn*.67,-1,1):T.MathUtils.clamp(turn*.52,-.72,.72)):T.MathUtils.clamp(turn,-.31,.31));goal.x=own.x+Math.sin(open)*d;goal.z=own.z+Math.cos(open)*d;if(cinematic)goal.y=own.y+(goal.y-own.y)*.83;}
+    if(d>.15){const heading=Math.atan2(dx,dz),cameraHeading=Math.atan2((pv.poseCamera??pv.position).x-own.x,(pv.poseCamera??pv.position).z-own.z),turn=wrapAngle(cameraHeading-heading),cinematic=pv.lateralFrame.cinematic,tight=pv.lateralFrame.close,open=heading+(cinematic?(tight?T.MathUtils.clamp(turn*(pv.lateralFrame.telephoto?.78:.67),pv.lateralFrame.telephoto?-1.40:-1,pv.lateralFrame.telephoto?1.40:1):T.MathUtils.clamp(turn*.52,-.72,.72)):T.MathUtils.clamp(turn,-.31,.31));goal.x=own.x+Math.sin(open)*d;goal.z=own.z+Math.cos(open)*d;if(cinematic)goal.y=own.y+(goal.y-own.y)*.83;}
    }
-   if(!pass||rig.direction().angleTo(goal.clone().sub(actorFaceWorld(T,actor)))>.075)rig.aim(goal,conversationSeat(actor));const dir=rig.direction();actor.userData.conversationHeading=Math.atan2(dir.x,dir.z);}
+   rig.aim(goal,conversationSeat(actor));const dir=rig.direction();actor.userData.conversationHeading=Math.atan2(dir.x,dir.z);}
   else actor.userData.conversationHeading=actor.rotation.y;
   gazingActors.add(actor);
  }
@@ -3417,30 +3418,28 @@ function portraitCamera(dt){
  // Every dialogue, including seated managers, stage NPCs, cleaners,
  // Roby and multiplayer peers, uses the same eye-level cinematic two-shot.
  if(partner&&interaction&&p.dialogue){
-  const key=[a.position.x,a.position.z,partner.position.x,partner.position.z,a.userData.aliceModel?.height??0,partner.userData.aliceModel?.height??0,c.aspect,actorFaceWorld(T,a).y,actorFaceWorld(T,partner).y];
-  const bubble=$('speechBubble'),rect=!bubble.hidden?bubble.getBoundingClientRect():null;
-  const narrow=c.aspect<.88,topNdc=T.MathUtils.clamp(Math.min(narrow?.40:.66,rect?.height?1-2*rect.bottom/innerHeight-.055:narrow?.40:.66),.13,.68);
+  const source=[a,partner],key=[a.position.x,a.position.z,partner.position.x,partner.position.z,a.userData.aliceModel?.height??0,partner.userData.aliceModel?.height??0,c.aspect];
   const old=p.lateralKey;
-  if(p.dirty||now-p.lastCheck>500&&(!p.lateralFrame||key.some((v,i)=>Math.abs(v-(old?.[i]??v))>(i<4?.17:i>=7?.10:.025))||!!p.lateralFrame&&topNdc<p.lateralFrame.safeTop-.075)){
-   const hallLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u.x)>.001&&center.x*u.x<0){const cross=-center.x/u.x,z=center.z+u.z*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
-   const source=[a,partner],faces=source.map(o=>actorFaceWorld(T,o));
+  // Do not chase head motion or speech-bubble height. Reframe only if someone
+  // actually changes position, the native rig loads, or the viewport resizes.
+  const changed=old&&key.some((v,i)=>Math.abs(v-old[i])>(i<4?.34:.025));
+  if(p.dirty||!p.lateralFrame&&!p.dialogueAttempted||changed&&now-p.lastCheck>700){
+   const bubble=$('speechBubble'),rect=!bubble.hidden?bubble.getBoundingClientRect():null;
+   const narrow=c.aspect<.88,topNdc=T.MathUtils.clamp(Math.min(narrow?.36:.64,rect?.height?1-2*rect.bottom/innerHeight-.085:narrow?.36:.64),.13,.66);
+   const faces=source.map(o=>{const f=actorFaceWorld(T,o),d=o.position.clone().sub(f).setY(0),len=d.length();if(len>.03)f.addScaledVector(d,Math.min(.10,len*.60)/len);return f;});
    const heads=source.map(o=>{const id=o.userData.npc||o.userData.role;return ['annalisa','cleaner1'].includes(id)?.35:['carla','pau','mirko','cleaner2'].includes(id)?.30:.28;});
-   const furniture=p.dialogueObstacles??=cameraOccluders(T,roomGroup);
+   const furniture=p.lensFurniture??=dialogueObstacles(T,roomGroup);
    const bystanders=interactionBystanders(partner).map(o=>new T.Box3(new T.Vector3(...o.min),new T.Vector3(...o.max)));
-   const opts={faces,origins:source.map(o=>o.position.clone()),aspect:c.aspect,fov:c.fov,room:b,obstacles:furniture,bystanders,distance:p.distance,topNdc,roomLimit:hallLimit,headWidths:heads,previous:p.lateralFrame};
-   let shot=closeDialogueShot(T,opts);
-   // Box bounds may overestimate merged furniture. If no clear shot is
-   // found, check the actual mesh surfaces before using a lateral fallback.
-   if(!shot?.visible&&!crowdPressure&&performanceTier>0&&(!p.lastExactRayAt||now-p.lastExactRayAt>1200)){
-    p.lastExactRayAt=now;const meshes=worldPickMeshes(roomGroup,true).map(mesh=>{if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();return {mesh,box:mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld)};}),ray=new T.Raycaster(),direction=new T.Vector3(),hits=[],v=new T.Vector3();
-    const lightBoxes=interactionGeometry();let exactDeadline=0,exactChecks=0;
-    const canSee=(point,pos)=>{if(!exactDeadline)exactDeadline=performance.now()+12;if(++exactChecks>32||performance.now()>exactDeadline)return clearDeskRay(point.toArray(),pos.toArray(),lightBoxes);direction.copy(point).sub(pos);const len=direction.length();if(len<.38)return false;ray.set(pos,direction.multiplyScalar(1/len));ray.near=.08;ray.far=len-.07;for(const {mesh,box} of meshes){if(!ray.ray.intersectBox(box,v)||!box.containsPoint(pos)&&v.distanceTo(pos)>ray.far)continue;hits.length=0;ray.intersectObject(mesh,false,hits);if(hits.length)return false;}return true;};
-    const exact=closeDialogueShot(T,{...opts,obstacles:[],canSee});if(exact?.visible||!shot)shot=exact;
+   const opts={faces,origins:source.map(o=>o.position.clone()),aspect:c.aspect,fov:48,room:b,obstacles:furniture,bystanders,distance:p.distance,topNdc,headWidths:heads,previous:p.lateralFrame,zone,conferenceOpen};
+   let shot=dialogueLens(T,opts);
+   // A conservative in-room fallback only if the actors are in an unusual
+   // position for which no optical two-shot can be constructed.
+   if(!shot){
+    const hallLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u.x)>.001&&center.x*u.x<0){const cross=-center.x/u.x,z=center.z+u.z*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
+    shot=cinematicDialogueShot(T,{...opts,obstacles:cameraOccluders(T,roomGroup),roomLimit:hallLimit});
    }
-   if(!shot?.visible){const broad=cinematicDialogueShot(T,opts);if(broad?.visible||!shot)shot=broad;}
-   if(!shot?.visible){const safe=lateralDialogueShot(T,opts);if(safe?.visible||!shot)shot=safe;}
-   if(shot){const first=!p.lateralFrame;p.lateralFrame=shot;p.position=shot.position;p.poseCamera=shot.position.clone();p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;if(first){p.dialogueStart=now;updateConversationGazes(now);}}
-   p.lateralKey=key;p.dirty=false;p.lastCheck=now;
+   if(shot){const first=!p.lateralFrame;p.lateralFrame=shot;p.position=shot.position;p.poseCamera=shot.position.clone();p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;if(first){p.dialogueStart=now;updateConversationGazes(now);shadowDirty=true;}}
+   p.lateralKey=key;p.dialogueAttempted=true;p.dirty=false;p.lastCheck=now;
   }
   if(p.lateralFrame&&p.position){
    // Use the fitted optical zoom directly, rather than reducing
@@ -3646,7 +3645,8 @@ function updateWallCutaway(dt=0,immediate=false){
   // away the camera-side wall to expose the room.
   const hidden=cutawayState[side],overview=!portraitView&&(mobileRender?cameraZoom<=MIN_ZOOM:cameraZoom<DEFAULT_ZOOM)&&!walkZoomReturn;
   const mobileWalk=mobileRender&&!portraitView&&!manualLook&&cameraZoom>MIN_ZOOM;
-  cutawayState[side]=mobileWalk?false:overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10)));
+  const dialogueCut=portraitView?.dialogue&&!portraitView.manualOrbit&&portraitView.lateralFrame?.telephoto&&portraitView.lateralFrame.cuts.includes(side);
+  cutawayState[side]=dialogueCut||(!mobileWalk&&overview&&(distance<-.02||(distance<(hidden?.12:.04)&&facing>(hidden?-.22:-.10))));
  }
  // In ordinary play no synthetic outside floor or cutaway is needed.
  if(rearFloor)rearFloor.visible=false;
@@ -3662,7 +3662,7 @@ function updateWallCutaway(dt=0,immediate=false){
   if(o.userData.corridor==='front')o.visible=!cutawayState.front;
   if(o.userData.city)updateCityView(o,b);
   if(o.userData.relaxNight)o.visible=!cutawayState.back&&c.position.z>-b.z-.3;
-  if(o.userData.roof)o.visible=mobileRender&&!portraitView&&!manualLook&&cameraZoom>MIN_ZOOM?true:!(mobileRender&&rearCutaway)&&(portraitView||(mobileRender?cameraZoom>MIN_ZOOM:cameraZoom>=DEFAULT_ZOOM))&&c.position.y<b.h-.15&&(rearCutaway||!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
+  if(o.userData.roof)o.visible=portraitView?.dialogue&&portraitView.lateralFrame?.telephoto&&!portraitView.manualOrbit?true:mobileRender&&!portraitView&&!manualLook&&cameraZoom>MIN_ZOOM?true:!(mobileRender&&rearCutaway)&&(portraitView||(mobileRender?cameraZoom>MIN_ZOOM:cameraZoom>=DEFAULT_ZOOM))&&c.position.y<b.h-.15&&(rearCutaway||!!outside||!!cameraEntry||(Math.abs(c.position.x)<b.x-.05&&Math.abs(c.position.z)<b.z-.05));
  }
  // Only fade the meeting-room divider when it lies directly between
  // the avatar and camera or the camera touches its frame. Never alter

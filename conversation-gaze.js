@@ -41,21 +41,18 @@ export function createRigGaze(T,actor,head,chest,forwardLocal,faceWorld){
   reset();headBase.copy(head.quaternion);if(chest)chestBase.copy(chest.quaternion);active=true;
   const heading=Math.atan2(target.x-actor.position.x,target.z-actor.position.z),relative=wrapYaw(heading-actor.rotation.y);
   if(seated&&chest)turnWorld(chest,up,T.MathUtils.clamp(relative*.36,-.53,.53));
-  // Re-evaluate the head after the torso turn (the face itself has moved).
-  // Aim in world axes; restore the animation pose on every update.
-  for(let i=0;i<2;i++){
-   face.copy(faceWorld());desired.copy(target).sub(face);
-   if(desired.lengthSq()<.0144)break;
-   desired.normalize();const current=getDirection();
-   const yaw=Math.atan2(current.x,current.z),targetYaw=Math.atan2(desired.x,desired.z);
-   // Limit total seated turn via the approach position. Only a modest
-   // neck residual remains when shoulders have already rotated.
-   const yawDelta=T.MathUtils.clamp(wrapYaw(targetYaw-yaw),-1.30,1.30);
-   turnWorld(head,up,yawDelta);
-   const v=getDirection(),angle=Math.atan2(v.x,v.z),pitch=Math.atan2(-v.y,Math.hypot(v.x,v.z)),targetPitch=Math.atan2(-desired.y,Math.hypot(desired.x,desired.z));
-   axis.set(Math.cos(angle),0,-Math.sin(angle));
-   turnWorld(head,axis,T.MathUtils.clamp(targetPitch-pitch,-.46,.46));
-  }
+  // One bounded yaw/pitch correction from the restored animation pose.
+  // The old two-pass solve could add a second large turn after the head's
+  // face anchor moved, stretching the neck and shifting the shot.
+  face.copy(faceWorld());desired.copy(target).sub(face);
+  if(desired.lengthSq()<.0144)return;
+  desired.normalize();const current=getDirection();
+  const yaw=Math.atan2(current.x,current.z),targetYaw=Math.atan2(desired.x,desired.z);
+  turnWorld(head,up,T.MathUtils.clamp(wrapYaw(targetYaw-yaw),seated?-1.03:-.82,seated?1.03:.82));
+  const v=getDirection(),angle=Math.atan2(v.x,v.z),pitch=Math.atan2(-v.y,Math.hypot(v.x,v.z)),targetPitch=Math.atan2(-desired.y,Math.hypot(desired.x,desired.z));
+  axis.set(Math.cos(angle),0,-Math.sin(angle));
+  turnWorld(head,axis,T.MathUtils.clamp(targetPitch-pitch,-.30,.30));
+
  }
  return {aim,reset,direction:()=>getDirection().clone()};
 }

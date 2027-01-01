@@ -1,3 +1,4 @@
+import {fitHandProportions} from './hand-proportions.js?v=231';
 import {applyArmStrainPatch} from './arm-strain-patch.js?v=229-arm';
 import {createArmSafety} from './arm-safety.js?v=229-arm';
 import {installArmVolume,prepareArmVolumeAsync} from './arm-volume.js?v=229-arm';
@@ -5,7 +6,7 @@ import {registerAvatarLOD} from './avatar-lod.js?v=214';
 import {applyNPCProportions} from './npc-proportions.js?v=218';
 import {npcSurfaceMaterial} from './npc-appearance.js?v=190';
 import {cleanerMaterial} from './cleaner-material.js?v=190';
-import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
+import {createRigGaze,rigForward} from './conversation-gaze.js?v=231';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
@@ -80,6 +81,7 @@ export async function attachManager(T,actor){
  for(const mesh of meshes)if(mesh.isSkinnedMesh){
   let calibrated=false;try{calibrated=await applyArmStrainPatch(T,mesh,id);}catch(e){console.warn('Manager arm skin calibration unavailable',e);}
   if(!calibrated)await prepareArmVolumeAsync(T,mesh);
+  if(calibrated||id!=='roby')fitHandProportions(T,mesh,id);
   installArmVolume(T,mesh,{preserveWeights:calibrated,stableBlend:calibrated});registerAvatarLOD(T,mesh);
  }
  if(!actor.parent||actor.userData.aliceModel)return;

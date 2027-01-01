@@ -1,8 +1,9 @@
+import {fitHandProportions} from './hand-proportions.js?v=231';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
 // Character selector: the original, in-game GLBs with their native Idle clips.
 // One renderer is borrowed from the paused office, with a viewport per card.
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {loadCrewPreview} from './crew-avatar.js?v=221';
+import {loadCrewPreview} from './crew-avatar.js?v=231';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 export function crewLobbyMarkup(roles,selected,joined,room){
  return '<section class="crew-select" aria-label="Selezione personaggio"><header class="crew-header"><div class="crew-brand">DIVA<span>CREW</span></div><h2>Scegli il tuo personaggio</h2></header>'+
@@ -88,7 +89,7 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
     // Use the original texture at full resolution for the selector only.
     // Reuse the original atlas; duplicating it creates a second large GPU texture.
     return mat;};o.material=Array.isArray(o.material)?o.material.map(prepare):prepare(o.material);
-   if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius*=1.35;}
+   if(o.isSkinnedMesh){fitHandProportions(T,o,id);if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius*=1.35;}
   }});
   const mixer=new T.AnimationMixer(model),idle=gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Original idle unavailable: '+id);
   const action=mixer.clipAction(idle);action.play();action.time=roles.findIndex(q=>q.id===id)*.21;
