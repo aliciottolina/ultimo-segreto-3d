@@ -26,7 +26,7 @@ export function mobileCameraPose({x,z,yaw,w,d,h,zoom,aspect=1,zone,conferenceOpe
  const u=clamp(Math.log(Math.max(.44,zoom)/.44)/Math.log(2.4/.44),0,1),smooth=u*u*(3-2*u);
  const scale=clamp(Math.min(w/20,d/17.1),.64,1);
  const wide=clamp((.44-zoom)/.14,0,1);
- const desired=lerp(8.6*scale,2.50,smooth)+wide*.85;
+ const desired=lerp(6.15*scale,2.50,smooth)+wide*3.0;
  // Project the requested camera endpoint onto the interior. Clamping the
  // endpoint (rather than clipping the whole rear ray) is essential: a tiny
  // turn alongside a wall must NOT make a distant camera jump forward.
@@ -67,7 +67,7 @@ export function mobileCameraPose({x,z,yaw,w,d,h,zoom,aspect=1,zone,conferenceOpe
  }
  const horizontal=Math.hypot(px-x,pz-z);
  const boom=Math.max(0,rear),safe=normalHorizontal;
- const targetY=lerp(1.18,1.05,smooth),normalAhead=lerp(1.6,.18,smooth),slope=Math.tan(lerp(.45,.24,smooth));
+ const targetY=lerp(1.18,1.05,smooth),normalAhead=lerp(1.6,.18,smooth),slope=Math.tan(lerp(.33+wide*.12,.24,smooth));
  // Lift progressively only when the camera becomes very close to a wall.
  // This maintains usable clearance above furniture and never leaves the room.
  const near=1-ease(.15,3.8,horizontal),ahead=lerp(normalAhead,.65,near)*lerp(1,.38,ease(.25,1.8,Math.abs((px-x)*c-(pz-z)*s)));
@@ -77,7 +77,7 @@ export function mobileCameraPose({x,z,yaw,w,d,h,zoom,aspect=1,zone,conferenceOpe
  const refY=clamp(targetY+slope*(desired+normalAhead),2.02,h-.45);
  const actual=Math.hypot(px-x,pz-z,py-.90);
  const ratio=clamp(actual/Math.hypot(desired,refY-.90),.25,1);
- const baseLens=lerp(.62*Math.pow(scale,.82),.92,smooth)-wide*.055;
+ const baseLens=lerp(.78*Math.pow(scale,.72),.92,smooth)-wide*.20;
  // Keep the approved scale in open space, widening the optics as the boom
  // retracts. Protect the manual close-up in narrow portrait viewports too.
  let lens=baseLens*Math.pow(ratio,.85*(1-smooth)+.35*smooth)*lerp(1,clamp(aspect/.50,.74,1),smooth);

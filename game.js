@@ -26,7 +26,7 @@ import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {dialogueDock} from './speech-layout.js?v=139';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
 import {dialogueShot,robyDialogueShot,lateralDialogueShot,cinematicDialogueShot,closeDialogueShot,interactionOrbitShot} from './dialogue-camera.js?v=224';
-import {dialogueLens,dialogueObstacles} from './dialogue-lens.js?v=233';
+import {dialogueLens,dialogueObstacles,dialogueBlocking} from './dialogue-lens.js?v=234';
 import {createRigGaze,seatedStance,isDialogue} from './conversation-gaze.js?v=231';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=159';
 import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=166';
@@ -37,7 +37,7 @@ import {loadFurniture,makeFurniture} from './furniture-assets.js?v=221';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=152';
 import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOFIA_LINE,finaleEligible,finaleSnapshot,gossipCue,cleanerMeetingPose,relaxSlots,relaxPose} from './finale.js?v=166';
-import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=86';
+import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=234';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
 let graphicsLost=false,lowGraphics=false,desktopRelief=false,crowdPressure=false,mobileRelief=false,closeDialogueQuality=false;
@@ -1903,7 +1903,7 @@ function updateHeldProp(actor,action,moving,dt=0){
  const d=actor.userData,now=performance.now(),active=!moving&&GESTURES.includes(action);
  // Carla's seated rig already positions the arms on her lap. Generic standing
  // social IK used to pull her elbows and blouse apart during real dialogue.
- if(d.npc==='carla'&&d.managerModel&&d.ambient?.seated&&['talk','insult','defend','socialhug','shrug'].includes(action)){clearInteraction(actor);return;}
+ if(d.managerModel&&d.ambient?.seated&&(d.npc==='carla'?['talk','insult','defend','socialhug','shrug'].includes(action):action==='talk')){clearInteraction(actor);return;}
 
  if(!active){clearInteraction(actor);d.finishedInteraction=null;return;}
  let state=d.interaction;
@@ -1931,6 +1931,15 @@ function updateHeldProp(actor,action,moving,dt=0){
  const anchor=partner?.parent&&action==='socialhug'?actor.worldToLocal(new T.Vector3(partner.position.x,partner.position.y+(partner.userData.aliceModel?.height??1.86)*.69,partner.position.z)).toArray():world?actor.worldToLocal(world.clone()).toArray():[0,height-.15,.42];
  const width=shoulder?Math.abs(actor.worldToLocal(shoulder.clone()).x):.22;
  if(DESK_PROP_BY_ACTION[action]){animatePersonalInteraction(actor,state,t,height,anchor,width,left,right);return;}
+ // During a reply the player listens; the speaker makes only one small
+ // open-hand beat. Keep the approved arm solver and all other actions intact.
+ if(action==='talk'){
+  const listener=speech?.actor&&speech.actor!==actor&&portraitView?.dialogue&&(actor===a||actor===portraitView.companion);
+  if(listener||d.ambient?.seated||d.networkSeated)return;
+  const beat=Math.pow(Math.sin(Math.PI*T.MathUtils.clamp((t-.18)/.60,0,1)),2);
+  if(beat>.005)reachArm(T,actor,right,[width+.075,height-.28,.19],beat*.36,.08);
+  return;
+ }
  const pose=interactionPose(action,t,height,anchor,{width});
  if(pose.left)reachArm(T,actor,left,pose.left,pose.reachLeft??pose.reach,pose.rollLeft);
  if(pose.right)reachArm(T,actor,right,pose.right,pose.reachRight??pose.reach,pose.rollRight);
@@ -2143,7 +2152,8 @@ function updateSpeech(now){
  // Ambient conference text vanishes immediately when you leave the group.
  if(now>=speech.until||modal||speech.ambientMeeting&&!nearMeeting()){clearSpeech();return;}
  if(now<speech.next)return;speech.next=now+120;
- const bubble=$('speechBubble'),w=bubble.offsetWidth,h=bubble.offsetHeight,W=innerWidth,H=innerHeight;
+ const bubble=$('speechBubble');if(document.body.classList.contains('conversation-shot')){bubble.style.left='50%';bubble.style.top='auto';return;}
+ const w=bubble.offsetWidth,h=bubble.offsetHeight,W=innerWidth,H=innerHeight;
  if(!w||!h)return;
  const controls=['hud','toolbar','replayScene'].map(id=>{const el=$(id);if(!el||el.hidden||!el.offsetWidth)return null;const p=el.getBoundingClientRect();return {x:p.left,y:p.top,w:p.width,h:p.height};}).filter(Boolean);
  const rect=dialogueDock({W,H,w,h,controls,margin:10});
@@ -2160,7 +2170,7 @@ function toast(t){
  $('toast').textContent=t;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),Math.min(5200,Math.max(2800,t.length*46)))}
 let lobbyPreview=null;
 function stopLobbyPreview(){const previous=lobbyPreview;lobbyPreview=null;previous?.dispose();}
-let modal=false;function show(html,wide=false){stopLobbyPreview();stopMartaMutter();hideSocialMenu();hideObjectChoices();clearSpeech();$('selfActions').hidden=true;modal=true;updateReplayControl();keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){stopLobbyPreview();modal=false;$('modal').hidden=true;$('dialog').innerHTML='';updateReplayControl()}function on(id,fn){$(id)?.addEventListener('click',fn)}
+let modal=false;function show(html,wide=false){if(portraitView?.dialogue){updateActionLifecycle(performance.now(),true);finishInteractionView();}stopLobbyPreview();stopMartaMutter();hideSocialMenu();hideObjectChoices();clearSpeech();$('selfActions').hidden=true;modal=true;updateReplayControl();keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){stopLobbyPreview();modal=false;$('modal').hidden=true;$('dialog').innerHTML='';updateReplayControl()}function on(id,fn){$(id)?.addEventListener('click',fn)}
 function readMissionNote(q){
  if(q.type==='mission-notice'){
   recordNoteRead();
@@ -2949,7 +2959,7 @@ if(nativeTouchJoy){
  const finish=e=>{if(joySource==='touch'&&getJoyTouch(e))resetJoy()};
  addEventListener('touchend',finish);addEventListener('touchcancel',finish);
 }
-addEventListener('keydown',e=>{if(cinematic)return;if(modal){if(e.key==='Escape'&&joined&&!roomJoinPending)close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){e.preventDefault();if(desktopMovement&&(joyId!==null||desktopHold))resetJoy();if(keyYaw===null)keyYaw=portraitView?a.rotation.y:viewYaw}else if(key===' '&&!e.target?.closest?.('button'))e.preventDefault();keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else if(!$('objectChoices').hidden){const list=nearbyObjects();if(list.length===1)go(list[0]);else $('objectChoices').querySelector('button')?.focus();}}if(key==='escape')hideSocialMenu();if(key==='m'&&!e.repeat)voice.toggleMute()});
+addEventListener('keydown',e=>{if(cinematic)return;if(portraitView?.dialogue){if(e.key==='Escape')$('conversationClose').click();else if(e.key.toLowerCase()==='m'&&!e.repeat)voice.toggleMute();return;}if(modal){if(e.key==='Escape'&&joined&&!roomJoinPending)close();return}let key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){e.preventDefault();if(desktopMovement&&(joyId!==null||desktopHold))resetJoy();if(keyYaw===null)keyYaw=portraitView?a.rotation.y:viewYaw}else if(key===' '&&!e.target?.closest?.('button'))e.preventDefault();keys[key]=true;if(key==='e'&&!e.repeat){if(seated)stand();else if(!$('objectChoices').hidden){const list=nearbyObjects();if(list.length===1)go(list[0]);else $('objectChoices').querySelector('button')?.focus();}}if(key==='escape')hideSocialMenu();if(key==='m'&&!e.repeat)voice.toggleMute()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(!['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys[k]))keyYaw=null});
 addEventListener('blur',()=>{keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true});
 document.addEventListener('visibilitychange',()=>{keys={};keyYaw=null;resetJoy();worldPointers.clear();pinch=null;skipTap=true;if(!document.hidden){clock.getDelta();drawPacer.reset();lastFrameDraw=-Infinity;shadowDirty=true;}});
@@ -3057,15 +3067,15 @@ function socialApproach(actor,gesture){
   const alternatives=[-.60,.60,-.86,.86].map(dx=>({x:front.x+dx,z:front.z,score:Math.hypot(front.x+dx-a.position.x,front.z-a.position.z)}));
   return alternatives.sort((a,b)=>a.score-b.score).find(q=>valid(q.x,q.z,true)&&socialReachable(q))??null;
  }
- const currentDistance=Math.hypot(pos.x-a.position.x,pos.z-a.position.z);
- if(isDialogue(gesture)&&currentDistance>=.86&&currentDistance<=1.68&&valid(a.position.x,a.position.z,true))return {x:a.position.x,z:a.position.z,score:0};
+ const currentDistance=Math.hypot(pos.x-a.position.x,pos.z-a.position.z),talkIdeal=actor.userData.npc==='cleaner1'?1.13:1.04;
+ if(isDialogue(gesture)&&currentDistance>=talkIdeal-.10&&currentDistance<=talkIdeal+.16&&valid(a.position.x,a.position.z,true))return {x:a.position.x,z:a.position.z,score:0};
  const theta=gesture==='kicknpc'?actor.rotation.y+Math.PI:Math.atan2(a.position.x-pos.x,a.position.z-pos.z);
  const kick=a.userData.kickRig??{reach:.78,shoeReach:.15};const idealKick=T.MathUtils.clamp((actor.userData.kickTarget?.depth??.20)+kick.shoeReach+kick.reach*.86+.035,.88,1.32);
  const candidates=[];
- for(const radius of (actor.userData.manager?[.69,.77,.92,1.05,1.25,1.48,1.75,2.0]:gesture==='socialhug'?[.59,.67,.77,.92,1.05,1.25]:gesture==='kicknpc'?[idealKick,idealKick+.07,Math.max(.86,idealKick-.06)]:[.86,1.02,1.20,1.48]))for(const offset of [0,.45,-.45,.9,-.9,1.5,-1.5,Math.PI]){
+ for(const radius of (actor.userData.manager?[.69,.77,.92,1.05,1.25,1.48,1.75,2.0]:gesture==='socialhug'?[.59,.67,.77,.92,1.05,1.25]:gesture==='kicknpc'?[idealKick,idealKick+.07,Math.max(.86,idealKick-.06)]:isDialogue(gesture)?[talkIdeal,talkIdeal+.14,talkIdeal+.30,1.48]:[.86,1.02,1.20,1.48]))for(const offset of [0,.45,-.45,.9,-.9,1.5,-1.5,Math.PI]){
   const x=pos.x+Math.sin(theta+offset)*radius,z=pos.z+Math.cos(theta+offset)*radius;
   if(!valid(x,z,true))continue;
-  const score=Math.hypot(x-a.position.x,z-a.position.z)+ (gesture==='kicknpc'?Math.abs(radius-idealKick)*14:radius*(gesture==='socialhug'?3.4:.8))+Math.abs(offset)*(gesture==='kicknpc'?1.1:.12);candidates.push({x,z,score});
+  const score=Math.hypot(x-a.position.x,z-a.position.z)+ (gesture==='kicknpc'?Math.abs(radius-idealKick)*14:isDialogue(gesture)?Math.abs(radius-talkIdeal)*2.8+radius*.8:radius*(gesture==='socialhug'?3.4:.8))+Math.abs(offset)*(gesture==='kicknpc'?1.1:.12);candidates.push({x,z,score});
  }
  return candidates.sort((a,b)=>a.score-b.score).find(socialReachable)??null;
 }
@@ -3080,6 +3090,23 @@ function parkCleanerCart(actor,stance){
   options.push({x,z,heading,score:Math.hypot(x-cart.position.x,z-cart.position.z)});
  }
  options.sort((a,b)=>a.score-b.score);entry.kickPark=options[0]??{hide:true};
+}
+// During a conversation the cleaner can leave the cart at their side,
+// rather than between the talking actors and the camera.
+function parkDialogueCart(actor,position,partner){
+ const entry=actor.userData.cleaner;if(!entry)return;
+ const cart=entry.props.cart,p=actor.position,dx=position.x-p.x,dz=position.z-p.z,heading=Math.atan2(dx,dz);
+ const choices=[];
+ for(const a of [0,.45,-.45,.9,-.9,1.35,-1.35,1.8,-1.8])for(const radius of [1.12,1.48,1.82]){
+  const yaw=heading+Math.PI+a,x=p.x+Math.sin(yaw)*radius,z=p.z+Math.cos(yaw)*radius;
+  if(!valid(x,z,true)||Math.hypot(x-partner.position.x,z-partner.position.z)<1.02)continue;
+  choices.push({x,z,heading:entry.sample?.cartHeading??heading,score:Math.abs(a)*1.8+radius*.30+.12*Math.hypot(x-cart.position.x,z-cart.position.z)});
+ }
+ choices.sort((a,b)=>a.score-b.score);
+ if(choices.length){
+  entry.kickPark=choices[0];
+  const q=choices[0];cart.position.set(q.x,groundAt(q.x,q.z),q.z);cart.rotation.y=q.heading;shadowDirty=true;
+ }
 }
 function startSocial(actor,gesture){
  if(actor===a){if(seated){stand();if(seatTransfer)seatTransfer.after={type:'social',id:'self',x:seatTransfer.x,z:seatTransfer.z,actor:a,gesture};return;}playGesture(gesture,'');if(mode==='online')sync();return;}
@@ -3126,7 +3153,7 @@ function performSocial(q){
 }
 const ray=new T.Raycaster(),plane=new T.Plane(new T.Vector3(0,1,0),0),point=new T.Vector3();
 function tapWorld(e){
- if(modal||pendingDoor||cinematic)return;
+ if(modal||pendingDoor||cinematic||portraitView?.dialogue)return;
  hideSocialMenu();
  ray.setFromCamera(new T.Vector2(e.clientX/r.domElement.clientWidth*2-1,-e.clientY/r.domElement.clientHeight*2+1),c);
  const personalHit=personalTargetInRay(ray.ray);if(personalHit){
@@ -3212,9 +3239,9 @@ let cutawayRoom=null,cutawayState={},conferenceFade=1,rearCutaway=false,rearFloo
 const MIN_ZOOM=.12, MOBILE_WIDE_ZOOM=.30, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAULT_ZOOM, START_ZOOM=mobileRender?DEFAULT_ZOOM:.88;let cameraTransition=null,cameraEntry=null,chaseAssist=null,mobileChasePose=null;let cameraZoom=START_ZOOM,mobileCameraYaw=a.rotation.y,mobileYawTarget=a.rotation.y,mobileOrbit=false,cameraYaw=a.rotation.y,cameraAnchorX=a.position.x,cameraAnchorZ=a.position.z,edgeBlend=0,viewYaw=a.rotation.y,cameraDistance=8.6, pinch=null, worldPointers=new Map(), skipTap=false,previousZoom=cameraZoom,manualLook=false,lookYaw=0,lookPitch=0,panX=0,panZ=0,panY=0;
 // Stationary portrait/orbit camera. Its zoom and yaw are local to this
 // mode; movement always resumes with the normal rear-follow camera.
-let portraitView=null;
+let portraitView=null,dismissedConversation=null;
 const portraitRay=new T.Raycaster();
-function endPortraitView(){lastDetailUpdate=-Infinity;closeDialogueQuality=false;
+function endPortraitView(){lastDetailUpdate=-Infinity;closeDialogueQuality=false;document.body.classList.remove('conversation-shot');
  if(!portraitView)return;
  portraitView=null;$('portraitView').setAttribute('aria-pressed','false');refreshZoomControls();
 }
@@ -3267,6 +3294,7 @@ function beginInteractionView(q=null,sitting=false,expiresAt=performance.now()+(
  const distance=companion?(mobileRender?5.1:4.5):(mobileRender?4.55:4.30);
  portraitView={kind:'interaction',yaw:managerShot?managerHeading+cameraSide*.94:heading+side*(sitting?.92:.70),heading:managerShot?managerHeading:heading,side:cameraSide,preferredSide:cameraSide,pitch:managerShot?.10:.29,distance,companion,managerShot,robyShot,twoShot,dialogue,hit:sitting||managerShot||twoShot||robyShot?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
  closeDialogueQuality=dialogue;
+ if(dialogue){document.body.classList.add('conversation-shot');resetJoy();autoDoor=null;keyYaw=null;for(const key of Object.keys(keys))keys[key]=false;hideObjectChoices();hideSocialMenu();}
  if(dialogue&&!lowGraphics&&!mobileRelief&&!desktopRelief&&frameAverage<.042){const preferred=preferredPixelRatio();if(renderRatio<preferred-.05){renderRatio=preferred;r.setPixelRatio(renderRatio);shadowDirty=true;lastQualityChange=performance.now();}}
  $('portraitView').setAttribute('aria-pressed','true');if(!dialogue)followCamera(0);
 }
@@ -3312,26 +3340,26 @@ function updateConversationGazes(now=performance.now()){
  // the upper body, avoiding intersections with tables and furniture.
  for(const [actor,partner] of links){
   const heading=Math.atan2(partner.position.x-actor.position.x,partner.position.z-actor.position.z),fixed=conversationSeat(actor),seatHeading=conversationSeatHeading(actor);
-  // Carla's swivel chair permits a rigid root turn instead of twisting the
-  // blouse and stretching the shoulders. Her head only follows the remainder.
-  const pv=portraitView,openShot=pv?.dialogue&&pv.lateralFrame?.cinematic&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion));
-  const cameraBearing=openShot?Math.atan2((pv.poseCamera??pv.position).x-actor.position.x,(pv.poseCamera??pv.position).z-actor.position.z):heading;
-  const tight=!!pv?.lateralFrame?.close,wideDesk=!!pv?.lateralFrame?.telephoto&&Math.hypot(partner.position.x-actor.position.x,partner.position.z-actor.position.z)>1.85,bodyLimit=tight?(wideDesk?.92:.72):.36;
-  const openBody=openShot?T.MathUtils.clamp(wrapAngle(cameraBearing-heading)*(tight?(wideDesk?.60:.52):.27),-bodyLimit,bodyLimit):0;
-  actor.rotation.y=fixed?(actor.userData.npc==='carla'?seatHeading+T.MathUtils.clamp(wrapAngle(heading-seatHeading)*.60+(tight?openBody*.45:0),-.95,.95):seatHeading):heading+openBody;
+  const pv=portraitView,paired=pv?.dialogue&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion));
+  const blocking=paired&&pv.lateralFrame?.blocking;
+  const pose=blocking?.[actor===a?0:1];
+  actor.rotation.y=pose?pose.root:fixed?seatHeading:heading;
   actor.updateWorldMatrix(true,false);gazeRig(actor)?.reset();
  }
  for(const [actor,partner] of links){
   const rig=gazeRig(actor);
   if(rig){
    const partnerFace=actorFaceWorld(T,partner),goal=partner.position.clone().setY(partnerFace.y);
-   // A natural open three-quarter pose: retain the partner as the point
-   // of attention; gently open each face toward the lens for the
-   // two-shot. Seats and actor positions stay unchanged.
-   const pv=portraitView;
-   if(pv?.dialogue&&pv.lateralFrame&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion))){
-    const own=actorFaceWorld(T,actor),dx=goal.x-own.x,dz=goal.z-own.z,d=Math.hypot(dx,dz);
-    if(d>.15){const heading=Math.atan2(dx,dz),cameraHeading=Math.atan2((pv.poseCamera??pv.position).x-own.x,(pv.poseCamera??pv.position).z-own.z),turn=wrapAngle(cameraHeading-heading),cinematic=pv.lateralFrame.cinematic,tight=pv.lateralFrame.close,open=heading+(cinematic?(tight?T.MathUtils.clamp(turn*(pv.lateralFrame.telephoto?.78:.67),pv.lateralFrame.telephoto?-(d>1.85?1.58:1.40):-1,pv.lateralFrame.telephoto?(d>1.85?1.58:1.40):1):T.MathUtils.clamp(turn*.52,-.72,.72)):T.MathUtils.clamp(turn,-.31,.31));goal.x=own.x+Math.sin(open)*d;goal.z=own.z+Math.cos(open)*d;if(cinematic)goal.y=own.y+(goal.y-own.y)*.83;}
+   const pv=portraitView,paired=pv?.dialogue&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion));
+   const pose=paired&&pv.lateralFrame?.blocking?.[actor===a?0:1];
+   if(pose){
+    const own=actorFaceWorld(T,actor),dist=Math.max(.15,Math.hypot(goal.x-own.x,goal.z-own.z));
+    // Keep attention on the partner; use the blocked bearing, never the
+    // literal camera position. A small natural nod keeps the listener alive.
+    const nod=speech?.actor&&speech.actor!==actor ? .014*Math.sin(now*.004) : 0;
+    const glance=pose.fixed?0:.05+.06*(.5+.5*Math.sin(now*.0018+(actor===a?0:1.5)));
+    const heading=pose.face+wrapAngle(pose.heading-pose.face)*glance;
+    goal.x=own.x+Math.sin(heading)*dist;goal.z=own.z+Math.cos(heading)*dist;goal.y+=nod;
    }
    rig.aim(goal,conversationSeat(actor));const dir=rig.direction();actor.userData.conversationHeading=Math.atan2(dir.x,dir.z);}
   else actor.userData.conversationHeading=actor.rotation.y;
@@ -3414,7 +3442,7 @@ function automaticObjectShot(p,b,holding=false){
 function portraitCamera(dt){
  const p=portraitView,b=bounds();
  if(!p)return false;
- if(p.companion&&(!ambientPeople.includes(p.companion)&&!Array.from(remote.values()).includes(p.companion)||Math.hypot(p.companion.position.x-a.position.x,p.companion.position.z-a.position.z)>4.1)){p.companion=null;p.kind='free';p.dirty=true;closeDialogueQuality=false}
+ if(p.companion&&(!ambientPeople.includes(p.companion)&&!Array.from(remote.values()).includes(p.companion)||Math.hypot(p.companion.position.x-a.position.x,p.companion.position.z-a.position.z)>4.1)){if(p.dialogue){finishInteractionView();return false;}p.companion=null;p.kind='free';p.dirty=true;closeDialogueQuality=false}
  const partner=p.companion,interaction=p.kind==='interaction',focus=new T.Vector3(a.position.x,action==='sit'?a.position.y+(interaction?1.06:1.24):interaction?1.05:1.26,a.position.z);
  // Include the object in the shot without centering away from the avatar.
  // A small offset is particularly important on narrow mobile screens.
@@ -3443,13 +3471,16 @@ function portraitCamera(dt){
   // actually changes position, the native rig loads, or the viewport resizes.
   const changed=old&&key.some((v,i)=>Math.abs(v-old[i])>(i<4?.34:.025));
   if(p.dirty||!p.lateralFrame&&!p.dialogueAttempted||changed&&now-p.lastCheck>700){
-   const bubble=$('speechBubble'),rect=!bubble.hidden?bubble.getBoundingClientRect():null;
-   const narrow=c.aspect<.88,topNdc=T.MathUtils.clamp(Math.min(narrow?.36:.64,rect?.height?1-2*rect.bottom/innerHeight-.085:narrow?.36:.64),.13,.66);
+   const bubble=$('speechBubble'),narrow=c.aspect<.88;
+   // The subtitle is below the picture, with a compact dismiss and mute
+   // control above it. Use the actual space for the performers.
+   const topNdc=narrow?.69:.76,bottomNdc=T.MathUtils.clamp(1-2*(Math.max(62,bubble.offsetHeight)+24)/innerHeight,.48,.78);
+   const seats=source.map(o=>conversationSeat(o)?conversationSeatHeading(o):null);
    const faces=source.map(o=>{const f=actorFaceWorld(T,o),d=o.position.clone().sub(f).setY(0),len=d.length();if(len>.03)f.addScaledVector(d,Math.min(.10,len*.60)/len);return f;});
    const heads=source.map(o=>{const id=o.userData.npc||o.userData.role;return ['annalisa','cleaner1'].includes(id)?.35:['carla','pau','mirko','cleaner2'].includes(id)?.30:.28;});
    const furniture=p.lensFurniture??=dialogueObstacles(T,roomGroup);
    const bystanders=interactionBystanders(partner).map(o=>new T.Box3(new T.Vector3(...o.min),new T.Vector3(...o.max)));
-   const opts={faces,origins:source.map(o=>o.position.clone()),aspect:c.aspect,fov:48,room:b,obstacles:furniture,bystanders,distance:p.distance,topNdc,headWidths:heads,previous:p.lateralFrame,zone,conferenceOpen};
+   const opts={faces,origins:source.map(o=>o.position.clone()),aspect:c.aspect,fov:48,room:b,obstacles:furniture,bystanders,distance:p.distance,topNdc,bottomNdc,seats,headWidths:heads,previous:p.lateralFrame,zone,conferenceOpen};
    let shot=dialogueLens(T,opts);
    // A conservative in-room fallback only if the actors are in an unusual
    // position for which no optical two-shot can be constructed.
@@ -3457,7 +3488,7 @@ function portraitCamera(dt){
     const hallLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u.x)>.001&&center.x*u.x<0){const cross=-center.x/u.x,z=center.z+u.z*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
     shot=cinematicDialogueShot(T,{...opts,obstacles:cameraOccluders(T,roomGroup),roomLimit:hallLimit});
    }
-   if(shot){const first=!p.lateralFrame;p.lateralFrame=shot;p.position=shot.position;p.poseCamera=shot.position.clone();p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;if(first){p.dialogueStart=now;updateConversationGazes(now);shadowDirty=true;}}
+   if(shot){shot.blocking??=dialogueBlocking(opts.origins,shot.position,seats);const first=!p.lateralFrame;p.lateralFrame=shot;p.position=shot.position;p.poseCamera=shot.position.clone();p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;if(first){p.dialogueStart=now;if(partner.userData.cleaner)parkDialogueCart(partner,shot.position,a);updateConversationGazes(now);shadowDirty=true;}}
    p.lateralKey=key;p.dialogueAttempted=true;p.dirty=false;p.lastCheck=now;
   }
   if(p.lateralFrame&&p.position){
@@ -3607,6 +3638,7 @@ function portraitCamera(dt){
  avatarViewOpacity(1);updateWallCutaway(dt,false);
  return true;
 }
+$('conversationClose').onclick=()=>{if(portraitView?.dialogue){dismissedConversation=portraitView.incomingKey??null;updateActionLifecycle(performance.now(),true);finishInteractionView();followCamera(0);}};
 $('portraitView').onclick=()=>{if(cinematic||modal)return;if(portraitView){if(!finishInteractionView())endPortraitView();followCamera(0)}else if(Math.hypot(joyX,joyY)<=JOY_DEADZONE&&!path.length&&!Object.values(keys).some(Boolean))beginPortraitView()};
 function resetView(){endPortraitView();manualLook=false;mobileOrbit=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true}
 function startLook(){if(!manualLook){cameraTransition=null;const dir=new T.Vector3();c.getWorldDirection(dir);lookYaw=Math.atan2(dir.x,dir.z);lookPitch=Math.asin(dir.y);manualLook=true;$('cameraReset').hidden=false}}
@@ -3627,9 +3659,9 @@ function restoreWalkingZoom(dt,walking){
  refreshZoomControls();
 }
 function pinchDistance(){let [p,q]=worldPointers.values();return Math.hypot(p.x-q.x,p.y-q.y)}
-r.domElement.onpointerdown=e=>{const orbit=e.button===2&&(portraitView?.kind==='interaction'||desktopMovement&&desktopMode==='point');if(modal||cinematic||(e.button>0&&!orbit))return;if(beginDesktopHold(e))return;if(worldPointers.size===0)skipTap=orbit;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom,portraitDistance:portraitView?.distance,portraitUserZoom:portraitView?.userZoom??1,portraitOrbitRadius:portraitView?.manualOrbit?.radius,midX:(Array.from(worldPointers.values())[0].x+e.clientX)/2,midY:(Array.from(worldPointers.values())[0].y+e.clientY)/2,panX,panZ,panY}}};
+r.domElement.onpointerdown=e=>{const orbit=e.button===2&&(portraitView?.kind==='interaction'||desktopMovement&&desktopMode==='point');if(modal||cinematic||portraitView?.dialogue||(e.button>0&&!orbit))return;if(beginDesktopHold(e))return;if(worldPointers.size===0)skipTap=orbit;worldPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});r.domElement.setPointerCapture?.(e.pointerId);if(worldPointers.size===2){skipTap=true;pinch={distance:Math.max(1,pinchDistance()),zoom:cameraZoom,portraitDistance:portraitView?.distance,portraitUserZoom:portraitView?.userZoom??1,portraitOrbitRadius:portraitView?.manualOrbit?.radius,midX:(Array.from(worldPointers.values())[0].x+e.clientX)/2,midY:(Array.from(worldPointers.values())[0].y+e.clientY)/2,panX,panZ,panY}}};
 r.domElement.onpointermove=e=>{
- if(modal||cinematic)return;if(moveDesktopHold(e))return;const p=worldPointers.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+ if(modal||cinematic||portraitView?.dialogue)return;if(moveDesktopHold(e))return;const p=worldPointers.get(e.pointerId);if(!p)return;const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
  if(Math.hypot(p.x-p.sx,p.y-p.sy)>(mobileRender?12:8))skipTap=true;
  if(pinch&&worldPointers.size===2){
   const [a,b]=worldPointers.values(),mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dist=pinchDistance(),change=Math.abs(dist-pinch.distance);
@@ -3649,7 +3681,7 @@ r.domElement.addEventListener('contextmenu',e=>{if(portraitView?.kind==='interac
 addEventListener('pointerup',e=>endDesktopHold(e));addEventListener('pointercancel',e=>endDesktopHold(e,true));
 if(desktopMovement){let saved='joystick';try{saved=localStorage.getItem('diva-desktop-movement-v1')||saved}catch{}setDesktopMovement(['arrows','joystick','point'].includes(saved)?saved:'joystick');}
 
-r.domElement.addEventListener('wheel',e=>{if(modal||cinematic)return;e.preventDefault();if(portraitView)portraitZoom(Math.exp(e.deltaY*.0015));else setZoom(cameraZoom*Math.exp(-e.deltaY*.0015))},{passive:false});
+r.domElement.addEventListener('wheel',e=>{if(modal||cinematic||portraitView?.dialogue)return;e.preventDefault();if(portraitView)portraitZoom(Math.exp(e.deltaY*.0015));else setZoom(cameraZoom*Math.exp(-e.deltaY*.0015))},{passive:false});
 $('zoomIn').onclick=()=>{if(!cinematic&&!modal){if(portraitView)portraitZoom(1/1.3);else setZoom(cameraZoom*1.3);}};$('zoomOut').onclick=()=>{if(!cinematic&&!modal){if(portraitView)portraitZoom(1.3);else setZoom(cameraZoom/1.3);}};$('zoomFit').onclick=()=>{if(cinematic||modal)return;if(portraitView)endPortraitView();if(cameraZoom<=MIN_ZOOM)setZoom(previousZoom);else{previousZoom=cameraZoom;setZoom(MIN_ZOOM,true)}};setZoom(cameraZoom);
 
 // Camera-relative movement uses a fixed reference per gesture, so a held
@@ -3989,7 +4021,8 @@ function loop(){
 
  // The recipient gets the same two-shot, even when the initiator is remote.
  const incomingPeer=incoming&&remote.get(incoming.player_id),incomingGesture=incoming&&decodeSocial(incoming.action)?.gesture;
- if(incomingPeer&&['talk','insult'].includes(incomingGesture)&&!movingNow&&!modal&&!pendingDoor&&!cinematic){
+ if(!incomingPeer)dismissedConversation=null;
+ if(incomingPeer&&dismissedConversation!==incoming.player_id&&['talk','insult'].includes(incomingGesture)&&!movingNow&&!modal&&!pendingDoor&&!cinematic){
   if(portraitView?.incomingKey===incoming.player_id)portraitView.expiresAt=now+1200;
   else if(!portraitView){updateConversationGazes(now);beginInteractionView({type:'social',actor:incomingPeer,gesture:incomingGesture},!!seated,now+1200);if(portraitView)portraitView.incomingKey=incoming.player_id;}
  }else if(portraitView?.incomingKey)finishInteractionView();
