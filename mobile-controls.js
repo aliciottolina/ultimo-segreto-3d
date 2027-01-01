@@ -2,7 +2,7 @@
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const lerp=(a,b,t)=>a+(b-a)*t;
 export const MOBILE_DEADZONE=.055;
-export const MOBILE_TOP_SPEED=4.25;
+export const MOBILE_TOP_SPEED=3.40;
 export function mobileMotion(stickX,stickY,yaw){
  const magnitude=Math.hypot(stickX,stickY);
  if(magnitude<=MOBILE_DEADZONE)return {x:0,z:0,power:0,speed:0};
