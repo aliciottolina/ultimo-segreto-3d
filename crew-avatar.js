@@ -6,7 +6,7 @@ import {cleanerMaterial} from './cleaner-material.js?v=190';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=204';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=205';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
@@ -16,7 +16,7 @@ import {repairAnnalisaArms} from './annalisa-arm-rig.js?v=147';
 import {createMirkoCurls} from './mirko-curly.js?v=139';
 // Native original rig for all approved playable avatars; retain the earlier NPC assets.
 const approvedNPCs=new Set(['fra','mike','mirko']);
-const approvedDives=new Set(['alice','sofia','elisabetta','lou','michela']);
+const approvedDives=new Set(['alice','sofia','elisabetta','lou','michela','annalisa']);
 // Both approved source meshes use the same locked shaded material and native rig pipeline as Annalisa.
 const exactCleaners=new Set(['cleaner1','cleaner2']);
 const stableCast=id=>newCast.has(id)||exactCleaners.has(id);
@@ -27,7 +27,7 @@ const models={alice:'alice',roby:'roby',marta:'eli',mike:'lou',fra:'lou',mirko:'
 // smaller playable characters to Annalisa's approved in-office size.
 // Keep Federica's existing height and every NPC's individual proportions.
 export const DIVA_WORLD_SCALE=Object.freeze({alice:1.10,sofia:1.10,annalisa:1.10,michela:1.10,elisabetta:1.10,federica:1.16,lou:1.10});
-const heights={...DIVA_WORLD_SCALE,roby:1.10,marta:1.14,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.25,cleaner2:1.12};
+const heights={...DIVA_WORLD_SCALE,annalisa:DIVA_WORLD_SCALE.annalisa*1.9007823/1.6500001,roby:1.10,marta:1.14,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.25,cleaner2:1.12};
 const cache=new Map();
 function load(id){
  if(approvedDives.has(id)||approvedNPCs.has(id))return loadApprovedAvatar(id);
@@ -103,7 +103,7 @@ export async function attachCrew(T,actor){
  const body=meshes.filter(o=>o.isSkinnedMesh).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];if(!body)throw Error('Missing crew skinned mesh: '+id);
  const divaProportion=locked&&DIVA_WORLD_SCALE[id]?applyDivaProportions(T,model,id,body):null;
  if(exactAnnalisa){actor.userData.crewLoading=true;try{await repairAnnalisaArms(T,body);}catch(e){console.warn('Annalisa: previous arm rig retained',e);}finally{actor.userData.crewLoading=false;}if(!actor.parent||actor.userData.aliceModel)return;}
- if(locked&&DIVA_WORLD_SCALE[id]){actor.userData.crewLoading=true;try{await applyElbowPatch(T,body,id);}catch(e){console.warn('Elbow correction retained original rig for '+id,e);}finally{actor.userData.crewLoading=false;}if(!actor.parent||actor.userData.aliceModel)return;}
+ if(locked&&DIVA_WORLD_SCALE[id]&&!(id==='annalisa'&&exactNew)){actor.userData.crewLoading=true;try{await applyElbowPatch(T,body,id);}catch(e){console.warn('Elbow correction retained original rig for '+id,e);}finally{actor.userData.crewLoading=false;}if(!actor.parent||actor.userData.aliceModel)return;}
  if(id==='cleaner2'&&exactCleaner)resizeCastana(T,body);
  if(id==='mirko'&&!exactNPC){const curls=createMirkoCurls(T,body);if(curls){curls.receiveShadow=true;curls.material.toneMapped=false;meshes.push(curls);}}
  // The five NPCs have fully modeled surfaces and native UVs. No face

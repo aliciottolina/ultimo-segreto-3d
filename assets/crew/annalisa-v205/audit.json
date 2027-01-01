@@ -1,0 +1,17 @@
+{
+  "role": "annalisa",
+  "triangles": 390000,
+  "vertices": 222485,
+  "headProtected": 101148,
+  "rigidFace": 156734,
+  "textureSha256": "f978f7816efbc63447ba5d688d96d335393d15ddc0a68cf42e61fcd099a3a253",
+  "rigSha256": "fcfe673b43206e9c503bbdeaa3038333b75e115e89076dab01b7768841eb4a39",
+  "parts": 14,
+  "gzipBytes": 12379746,
+  "face": [
+    0.0,
+    1.415,
+    0.195
+  ],
+  "clearance": 0.114
+}
