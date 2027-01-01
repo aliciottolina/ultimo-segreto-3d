@@ -3,7 +3,7 @@
 // Keep the taller, readable head proportions requested for the three seated NPCs.
 export const NPC_PROPORTIONS=Object.freeze({
  carla:{height:2.08,head:1.34},pau:{height:2.12,head:1.22},
- roby:{height:2.10,head:1.27},marta:{height:2.10,head:1.18},
+ roby:{height:2.10,head:1.00,referenceHead:1.27},marta:{height:2.10,head:1.18},
  mike:{height:2.06,head:.90},fra:{height:2.50,baseHeight:2.15,head:.96,armLength:.89},
  mirko:{height:2.50,baseHeight:2.10,head:1.23,armLength:.94},andre:{height:2.50,baseHeight:2.10,head:1.29,armLength:1.18},
  cleaner1:{height:2.12,head:1.10},cleaner2:{height:2.00,head:1.21}
@@ -19,14 +19,16 @@ export function applyNPCProportions(T,model,id,body){
  // Scale the one native head joint uniformly, not the facial coordinates.
  // Rebalance the entire rig so the character's shoes-to-crown height stays
  // matched to the stage; seating IK is built only after the fit.
- const fittedHeight=max.y-min.y+(max.y-pivot.y)*(cfg.head-1);
+ // Roby's approved body and seating fit stay at their previous scale. Only the head size changes.
+ const fittedHeight=max.y-min.y+(max.y-pivot.y)*((cfg.referenceHead??cfg.head)-1);
  if(!Number.isFinite(fittedHeight)||fittedHeight<.5)throw Error('Invalid NPC size: '+id);
  const scale=(cfg.baseHeight??cfg.height)/fittedHeight;
  const headLift=cfg.baseHeight?(cfg.height-cfg.baseHeight)/scale:0;
  if(headLift>0)fitTallNPC(T,body,headLift,cfg.armLength);
  head.scale.multiplyScalar(cfg.head);model.scale.setScalar(scale);
  model.updateMatrixWorld(true);
- return {height:cfg.height,factor:cfg.head,headLift};
+ const actualHeight=cfg.referenceHead?cfg.height+(max.y-pivot.y)*(cfg.head-cfg.referenceHead)*scale:cfg.height;
+ return {height:actualHeight,factor:cfg.head,headLift};
 }
 
 
