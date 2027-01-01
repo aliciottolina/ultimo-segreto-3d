@@ -2287,6 +2287,7 @@ function salaryCrowdShot(returnToCarla=false){
  const shot=salaryCrowdCamera(T,c.aspect,returnToCarla);
  c.position.copy(shot.position);c.zoom=shot.zoom;c.updateProjectionMatrix();c.lookAt(shot.aim);
 }
+const OFFICIAL_PAU=new URL('./assets/microfilms/pau-explosion-cinema-4k.mp4',import.meta.url).href;
 const OFFICIAL_CARLA_INTRO=new URL('./assets/microfilms/carla-intro-cinema-4k.mp4',import.meta.url).href;
 function playLiveSalaryIntro(shot){
  if(cinematic!==shot)return;shot.start=performance.now();playCarlaVoice('intro');toast('Carla: «Finalmente, ora per un mese il mio lavoro è finito.»');
@@ -2308,6 +2309,25 @@ function beginSalaryIntro(shot){
    shot.start=performance.now()-PAU_BLAST.buttonEnd*1000;
   },onFallback:()=>{if(cinematic!==shot)return;shot.officialIntro=null;playLiveSalaryIntro(shot)}});
  }catch(err){console.warn('Official Carla film fallback',err);playLiveSalaryIntro(shot);}
+}
+function beginOfficialPau(shot){
+ // A single attempt per story/replay. The existing live scene remains a fallback.
+ if(shot.officialPauAttempted)return false;
+ shot.officialPauAttempted=true;
+ stopPauAudio();stopPauVoice();clearSpeech();$('toast').classList.remove('show');
+ try{
+  shotRender(performance.now());
+  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_PAU,muted:audioMuted,onEnd:()=>{
+   if(cinematic!==shot)return;shot.officialIntro=null;
+   animatePauDamage(shot.damage,PAU_BLAST.settled);
+   shot.boom=true;shot.pauLine=true;
+   shot.start=performance.now()-PAU_BLAST.carlaReturn*1000;
+  },onFallback:()=>{
+   if(cinematic!==shot)return;shot.officialIntro=null;
+   shot.start=performance.now()-PAU_BLAST.buttonEnd*1000;
+  }});
+  return true;
+ }catch(err){console.warn('Official Pau film fallback',err);return false;}
 }
 function beginSalaryCelebration(shot){
  clearSpeech();stopPauVoice();$('toast').classList.remove('show');shot.phase='celebration';
@@ -2476,6 +2496,7 @@ function renderPauScene(now){
   $('zone').textContent='UFFICIO PAU';c.zoom=1;c.updateProjectionMatrix();c.position.set(0,4.0,5.25);c.lookAt(0,1.65,-1.4);
  }
  if(t<PAU_BLAST.carlaReturn){
+  if(!shot.officialPauAttempted&&beginOfficialPau(shot))return;
   if(boom>=0){
    animatePauDamage(shot.damage,boom);
    if(!shot.boom){shot.boom=true;clearSpeech();playPauAudio();}
