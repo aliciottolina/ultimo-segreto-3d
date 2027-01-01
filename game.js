@@ -2287,6 +2287,7 @@ function salaryCrowdShot(returnToCarla=false){
  const shot=salaryCrowdCamera(T,c.aspect,returnToCarla);
  c.position.copy(shot.position);c.zoom=shot.zoom;c.updateProjectionMatrix();c.lookAt(shot.aim);
 }
+const OFFICIAL_CARLA_SMALL=new URL('./assets/microfilms/carla-small-button-cinema-4k.mp4',import.meta.url).href;
 const OFFICIAL_PAU=new URL('./assets/microfilms/pau-explosion-cinema-4k.mp4',import.meta.url).href;
 const OFFICIAL_CARLA_INTRO=new URL('./assets/microfilms/carla-intro-cinema-4k.mp4',import.meta.url).href;
 function playLiveSalaryIntro(shot){
@@ -2328,6 +2329,28 @@ function beginOfficialPau(shot){
   }});
   return true;
  }catch(err){console.warn('Official Pau film fallback',err);return false;}
+}
+function playLiveSmallButton(shot){
+ if(cinematic!==shot)return;
+ shot.start=performance.now()-PAU_BLAST.carlaReturn*1000;
+ playCarlaVoice('apology');toast('Carla: «Ops… scusate ragazze, ho sbagliato tasto!»');
+}
+function beginOfficialSmallButton(shot){
+ if(shot.officialSmallAttempted)return false;
+ shot.officialSmallAttempted=true;
+ stopPauAudio();stopPauVoice();clearSpeech();$('toast').classList.remove('show');
+ try{
+  // Preserve the existing stage and its normal fallback for older devices.
+  shotRender(performance.now());
+  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_CARLA_SMALL,muted:audioMuted,onEnd:()=>{
+   if(cinematic!==shot)return;shot.officialIntro=null;
+   const small=shot.old.userData.salarySmall;
+   if(small){small.visible=true;small.position.set(X(10.24),.954,Z(6.43));if(small.children[1])small.children[1].position.y=.026;}
+   shot.tinyLine=true;shot.tinyClick=true;
+   shot.start=performance.now()-SALARY_CELEBRATION.start*1000;
+  },onFallback:()=>{if(cinematic!==shot)return;shot.officialIntro=null;playLiveSmallButton(shot)}});
+  return true;
+ }catch(err){console.warn('Official Carla small-button film fallback',err);playLiveSmallButton(shot);return false;}
 }
 function beginSalaryCelebration(shot){
  clearSpeech();stopPauVoice();$('toast').classList.remove('show');shot.phase='celebration';
@@ -2520,9 +2543,10 @@ function renderPauScene(now){
  if(shot.phase==='pau'){
   stopPauVoice();restorePauReaction(shot.state.group.userData.managerNpc,shot);
   shot.phase='small';shot.stage.show(shot.old);lightRoom('carla');stageSalaryCrowd(shot,false);
-  $('zone').textContent='UFFICIO CARLA';playCarlaVoice('apology');toast('Carla: «Ops… scusate ragazze, ho sbagliato tasto!»');
+  $('zone').textContent='UFFICIO CARLA';
  }
  if(t>=SALARY_CELEBRATION.start||shot.phase==='celebration'){renderSalaryCelebration(shot,now,t);return;}
+ if(!shot.officialSmallAttempted&&beginOfficialSmallButton(shot))return;
  const manager=shot.manager,small=shot.old.userData.salarySmall,u=t-PAU_BLAST.carlaReturn;
  if(manager&&small){
   // Carla retrieves the little switch, barely larger than her fingertip.
