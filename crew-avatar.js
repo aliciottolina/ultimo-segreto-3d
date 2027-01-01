@@ -1,7 +1,7 @@
 import {installArmVolume} from './arm-volume.js?v=201';
 import {applyElbowPatch} from './elbow-patches.js?v=184';
 import {npcSurfaceMaterial,refineNPCSurface,tuneNPCSurface} from './npc-appearance.js?v=190';
-import {applyNPCProportions} from './npc-proportions.js?v=209';
+import {applyNPCProportions} from './npc-proportions.js?v=210';
 import {cleanerMaterial} from './cleaner-material.js?v=209';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
@@ -190,6 +190,7 @@ export async function attachCrew(T,actor){
  const castHeadId=body.skeleton.bones.indexOf(stageBone);
  const boxTop=body.geometry.boundingBox.max.y;
  const faceAnchor=new T.Vector3(...(exactNew||exactNPC||exactCleaner?APPROVED_AVATARS[id].face:newCast.has(id)?[0,id==='marta'?1.72:1.71,.13]:[0,boxTop-.19,.13]));
+ if(npcProportion?.headLift)faceAnchor.y+=npcProportion.headLift;
  if(castHeadId>=0)faceAnchor.applyMatrix4(body.bindMatrix).applyMatrix4(body.skeleton.boneInverses[castHeadId]);
  const faceWorld=()=>stageBone.localToWorld(faceAnchor.clone());
  const gaze=stageBone?createRigGaze(T,actor,stageBone,chestBone,rigForward(T,body,stageBone),faceWorld):null;if(id==='mike'&&!exactNPC)addMikeGlasses(T,body,stageBone,meshes);const stageQ=new T.Quaternion(),stageP=new T.Quaternion(),stageA=new T.Quaternion(),stageDelta=new T.Quaternion(),stageAxis=new T.Vector3();
