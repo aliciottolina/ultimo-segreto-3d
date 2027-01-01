@@ -38,7 +38,7 @@ import {loadFurniture,makeFurniture} from './furniture-assets.js?v=221';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=152';
 import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOFIA_LINE,finaleEligible,finaleSnapshot,gossipCue,cleanerMeetingPose,relaxSlots,relaxPose} from './finale.js?v=166';
-import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=234';
+import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=236';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
 let graphicsLost=false,lowGraphics=false,desktopRelief=false,crowdPressure=false,mobileRelief=false,closeDialogueQuality=false;
