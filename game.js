@@ -27,6 +27,7 @@ import {dialogueDock} from './speech-layout.js?v=139';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
 import {dialogueShot,robyDialogueShot,lateralDialogueShot,cinematicDialogueShot,closeDialogueShot,interactionOrbitShot} from './dialogue-camera.js?v=224';
 import {dialogueLens,dialogueObstacles,dialogueBlocking} from './dialogue-lens.js?v=234';
+import {executiveDialogueShot} from './executive-shot.js?v=235';
 import {createRigGaze,seatedStance,isDialogue} from './conversation-gaze.js?v=231';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=159';
 import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=166';
@@ -2152,7 +2153,11 @@ function updateSpeech(now){
  // Ambient conference text vanishes immediately when you leave the group.
  if(now>=speech.until||modal||speech.ambientMeeting&&!nearMeeting()){clearSpeech();return;}
  if(now<speech.next)return;speech.next=now+120;
- const bubble=$('speechBubble');if(document.body.classList.contains('conversation-shot')){bubble.style.left='50%';bubble.style.top='auto';return;}
+ const bubble=$('speechBubble');if(document.body.classList.contains('conversation-shot')){
+  const controls=['conversationClose','quickMute'].map(id=>$(id)).filter(el=>el&&!el.hidden&&el.offsetWidth);
+  const controlBottom=Math.max(50,...controls.map(el=>el.getBoundingClientRect().bottom));
+  bubble.style.left='50%';bubble.style.top=(controlBottom+8)+'px';return;
+ }
  const w=bubble.offsetWidth,h=bubble.offsetHeight,W=innerWidth,H=innerHeight;
  if(!w||!h)return;
  const controls=['hud','toolbar','replayScene'].map(id=>{const el=$(id);if(!el||el.hidden||!el.offsetWidth)return null;const p=el.getBoundingClientRect();return {x:p.left,y:p.top,w:p.width,h:p.height};}).filter(Boolean);
@@ -3241,7 +3246,7 @@ const MIN_ZOOM=.12, MOBILE_WIDE_ZOOM=.30, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAU
 // mode; movement always resumes with the normal rear-follow camera.
 let portraitView=null,dismissedConversation=null;
 const portraitRay=new T.Raycaster();
-function endPortraitView(){lastDetailUpdate=-Infinity;closeDialogueQuality=false;document.body.classList.remove('conversation-shot');
+function endPortraitView(){lastDetailUpdate=-Infinity;closeDialogueQuality=false;document.body.classList.remove('conversation-shot');if(c.near!==.1){c.near=.1;c.updateProjectionMatrix();}
  if(!portraitView)return;
  portraitView=null;$('portraitView').setAttribute('aria-pressed','false');refreshZoomControls();
 }
@@ -3439,6 +3444,29 @@ function automaticObjectShot(p,b,holding=false){
  if(shot)shot.points=[opts.face,opts.work,...(handPoints||[[work.x+.16*Math.cos(p.heading),work.y,work.z-.16*Math.sin(p.heading)],[work.x-.16*Math.cos(p.heading),work.y,work.z+.16*Math.sin(p.heading)]]),...(holding?[]:[opts.object])];
  return shot;
 }
+// Raycast actual triangles for the two executive offices rather than
+// the bounding boxes of merged furniture materials (which span the room).
+function executiveVisibility(){
+ roomGroup.updateMatrixWorld(true);
+ const list=worldPickMeshes(roomGroup,true).filter(mesh=>!mesh.isSkinnedMesh).map(mesh=>{
+  let wall=null,skip=false;
+  for(let o=mesh;o&&o!==roomGroup;o=o.parent){wall=o.userData.wall||wall;if(o.userData.roof||o.userData.city||o.userData.doorPortal||o.userData.corridor)skip=true;}
+  if(skip)return null;
+  if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+  return {mesh,wall};
+ }).filter(Boolean),ray=new T.Raycaster(),dir=new T.Vector3(),hits=[];
+ return (point,shot)=>{
+  dir.copy(point).sub(shot.position);const distance=dir.length();dir.divideScalar(distance);
+  const cos=Math.max(.1,dir.dot(shot.forward));ray.set(shot.position,dir);
+  ray.near=shot.near/cos;ray.far=distance-.085;
+  if(ray.near>=ray.far)return false;
+  for(const {mesh,wall} of list){
+   if(shot.cuts.includes(wall))continue;
+   hits.length=0;ray.intersectObject(mesh,false,hits);if(hits.length)return false;
+  }
+  return true;
+ };
+}
 function portraitCamera(dt){
  const p=portraitView,b=bounds();
  if(!p)return false;
@@ -3455,6 +3483,7 @@ function portraitCamera(dt){
  // multiplayer two-shot. Static scenes do not add a per-frame ray cast.
  const now=performance.now(),interactionLens=interaction?.88*(p.userZoom??1):1;
  if(interaction&&p.manualOrbit){
+  if(c.near!==.1){c.near=.1;c.updateProjectionMatrix();}
   const m=p.manualOrbit,hallLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u.x)>.001&&center.x*u.x<0){const cross=-center.x/u.x,z=center.z+u.z*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
   const shot=interactionOrbitShot(T,{...m,room:b,obstacles:p.orbitFurniture??=cameraOccluders(T,roomGroup),roomLimit:hallLimit});
   p.position=shot.position;p.look=shot.look;c.position.copy(shot.position);c.lookAt(shot.look);
@@ -3472,16 +3501,30 @@ function portraitCamera(dt){
   const changed=old&&key.some((v,i)=>Math.abs(v-old[i])>(i<4?.34:.025));
   if(p.dirty||!p.lateralFrame&&!p.dialogueAttempted||changed&&now-p.lastCheck>700){
    const bubble=$('speechBubble'),narrow=c.aspect<.88;
-   // The subtitle is below the picture, with a compact dismiss and mute
-   // control above it. Use the actual space for the performers.
+   // The card is always at the top. Preserve the approved blocking and
+   // lens of non-executive dialogues; only compensate vertically if a long
+   // line actually overlaps a head.
    const topNdc=narrow?.69:.76,bottomNdc=T.MathUtils.clamp(1-2*(Math.max(62,bubble.offsetHeight)+24)/innerHeight,.48,.78);
+   const bubbleBottom=!bubble.hidden?bubble.getBoundingClientRect().bottom:64;
+   const textSafeTop=T.MathUtils.clamp(1-2*(bubbleBottom+10)/innerHeight,.17,.69);
    const seats=source.map(o=>conversationSeat(o)?conversationSeatHeading(o):null);
    const faces=source.map(o=>{const f=actorFaceWorld(T,o),d=o.position.clone().sub(f).setY(0),len=d.length();if(len>.03)f.addScaledVector(d,Math.min(.10,len*.60)/len);return f;});
    const heads=source.map(o=>{const id=o.userData.npc||o.userData.role;return ['annalisa','cleaner1'].includes(id)?.35:['carla','pau','mirko','cleaner2'].includes(id)?.30:.28;});
    const furniture=p.lensFurniture??=dialogueObstacles(T,roomGroup);
    const bystanders=interactionBystanders(partner).map(o=>new T.Box3(new T.Vector3(...o.min),new T.Vector3(...o.max)));
    const opts={faces,origins:source.map(o=>o.position.clone()),aspect:c.aspect,fov:48,room:b,obstacles:furniture,bystanders,distance:p.distance,topNdc,bottomNdc,seats,headWidths:heads,previous:p.lateralFrame,zone,conferenceOpen};
-   let shot=dialogueLens(T,opts);
+   const executive=['pau','carla'].includes(partner.userData.npc)&&p.managerShot;
+   let shot=executive?executiveDialogueShot(T,{...opts,headings:source.map(o=>o.userData.conversationHeading??o.rotation.y),headWidths:heads,topNdc:textSafeTop,canSee:executiveVisibility()}):null;
+   shot??=dialogueLens(T,opts);
+   // Keep the accepted non-executive viewpoint, with only a tiny vertical
+   // correction when a particularly long upper subtitle needs extra space.
+   if(shot&&!shot.executive&&shot.envelopes?.length&&shot.headNdc?.length){
+    const delta=Math.max(0,Math.max(...shot.envelopes.map(e=>e.maxY))-textSafeTop);
+    if(delta>.015){
+     const depth=Math.max(...shot.headNdc.map(h=>h.depth)),vertical=delta*Math.tan(Math.PI*24/180)*depth/shot.zoom;
+     shot.look=shot.look.clone().add(new T.Vector3(0,vertical,0));
+    }
+   }
    // A conservative in-room fallback only if the actors are in an unusual
    // position for which no optical two-shot can be constructed.
    if(!shot){
@@ -3496,7 +3539,7 @@ function portraitCamera(dt){
    // every dialogue by the walking/gesture camera's zoom multiplier.
    // Stationary two-shot: no swing between speaking characters.
    const zoom=p.renderZoom*(p.userZoom??1);
-   c.position.copy(p.position);c.lookAt(p.look);if(Math.abs(c.zoom-zoom)>.0001||c.aspect!==innerWidth/innerHeight){c.aspect=innerWidth/innerHeight;c.zoom=zoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
+   c.position.copy(p.position);c.lookAt(p.look);const near=p.lateralFrame.executive?p.lateralFrame.near:.1;if(Math.abs(c.zoom-zoom)>.0001||c.aspect!==innerWidth/innerHeight||c.near!==near){c.aspect=innerWidth/innerHeight;c.zoom=zoom;c.near=near;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
    const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
    return true;
   }
