@@ -2321,6 +2321,7 @@ function salaryCrowdShot(returnToCarla=false){
  const shot=salaryCrowdCamera(T,c.aspect,returnToCarla);
  c.position.copy(shot.position);c.zoom=shot.zoom;c.updateProjectionMatrix();c.lookAt(shot.aim);
 }
+const OFFICIAL_RAIN=new URL('./assets/microfilms/salary-celebration-cinema-4k.mp4',import.meta.url).href;
 const OFFICIAL_CARLA_SMALL=new URL('./assets/microfilms/carla-small-button-cinema-4k.mp4',import.meta.url).href;
 const OFFICIAL_PAU=new URL('./assets/microfilms/pau-explosion-cinema-4k.mp4',import.meta.url).href;
 const OFFICIAL_CARLA_INTRO=new URL('./assets/microfilms/carla-intro-cinema-4k.mp4',import.meta.url).href;
@@ -2401,9 +2402,27 @@ function beginSalaryCelebration(shot){
  // Carla stays at her desk as the seven Divas celebrate.
  if(shot.manager){if(shot.manager.userData.managerModel)shot.manager.userData.aliceModel.update(false,1/30,'',0,.59,()=>0);else poseSeated(shot.manager,.59);npcExpression(shot.manager,false,false);}
 }
+function beginOfficialRain(shot){
+ if(shot.officialRainAttempted)return false;
+ shot.officialRainAttempted=true;
+ stopPauAudio();stopPauVoice();clearSpeech();$('toast').classList.remove('show');
+ const fallback=()=>{if(cinematic!==shot)return;shot.officialIntro=null;shot.start=performance.now()-SALARY_CELEBRATION.start*1000;shot.lastCelebrationFrame=null;};
+ try{
+  const camera=celebrationCamera(T,c.aspect,bounds('carla').w,bounds('carla').d);
+  c.position.copy(camera.position);c.lookAt(camera.aim);c.zoom=camera.zoom;c.updateProjectionMatrix();
+  shotRender(performance.now());
+  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_RAIN,muted:audioMuted,onEnd:()=>{
+   if(cinematic!==shot)return;shot.officialIntro=null;
+   // Keep the settled original 3D money and confetti in the actual room.
+   shot.celebration.update(SALARY_CELEBRATION.duration);finishPauScene();
+  },onFallback:fallback});
+  return true;
+ }catch(err){console.warn('Official salary celebration film fallback',err);fallback();return false;}
+}
 function renderSalaryCelebration(shot,now,t){
  const elapsed=Math.max(0,t-SALARY_CELEBRATION.start);
  if(shot.phase!=='celebration')beginSalaryCelebration(shot);
+ if(!shot.officialRainAttempted&&beginOfficialRain(shot))return;
  if(shot.festiveAspect!==c.aspect){shot.festiveAspect=c.aspect;shot.festiveCamera=celebrationCamera(T,c.aspect,bounds('carla').w,bounds('carla').d);}
  const dest=shot.festiveCamera,k=T.MathUtils.smoothstep(elapsed,0,SALARY_CELEBRATION.pullback);
  c.position.lerpVectors(shot.pullFrom.position,dest.position,k);
