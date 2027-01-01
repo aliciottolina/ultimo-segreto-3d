@@ -1,3 +1,4 @@
+import {registeredArm,blendArmPose} from './arm-safety.js?v=229-arm';
 import {DESK_PROPS} from './desk-props-data.js?v=227';
 // In-world interaction timing. The visible object and both arm targets use
 // the same phase, so the object cannot appear before the grasp or stay held
@@ -100,6 +101,7 @@ export function resolveInteractionSides(T,actor,chains){
 // untouched. Shoulders, elbows and wrists keep their original bone lengths.
 export function reachArm(T,actor,chain,localTarget,weight=1,wristRoll=0){
  const {upper,fore,hand}=chain||{};if(!upper||!fore||!hand||!localTarget||weight<.001)return;
+ const safety=registeredArm(chain),basePose=safety?[upper.quaternion.clone(),fore.quaternion.clone(),hand.quaternion.clone()]:null;
  actor.updateWorldMatrix(true,false);
  const A=upper.getWorldPosition(new T.Vector3()),B=fore.getWorldPosition(new T.Vector3()),C=hand.getWorldPosition(new T.Vector3());
  const shoulder=actor.worldToLocal(A.clone()),side=Math.sign(shoulder.x)||chain.side||1;
@@ -108,10 +110,10 @@ export function reachArm(T,actor,chain,localTarget,weight=1,wristRoll=0){
  // to the opposite shoulder. The forearm remains in front of the torso.
  localGoal.x=side*Math.max(.035,side*localGoal.x);
  localGoal.z=Math.max(shoulder.z+.025,localGoal.z);
- const goal=actor.localToWorld(localGoal);goal.lerpVectors(C,goal,clamp(weight,0,1));
+ const goal=actor.localToWorld(localGoal);if(!safety)goal.lerpVectors(C,goal,clamp(weight,0,1));
  const L=A.distanceTo(B),M=B.distanceTo(C);if(L<.01||M<.01)return;
  const rigged=upper.isBone&&fore.isBone,gesture=actor.userData.interaction?.action??'',faceGesture=['cry','groom','phone','coffee','mask','headset','mirror','snack'].includes(gesture);
- const maxFlex=rigged?(faceGesture?2.25:2.12):2.43;
+ const maxFlex=safety?Math.min(1.63,safety.profile.elbow+.34):rigged?(faceGesture?2.05:1.88):2.30;
  const minReach=Math.sqrt(Math.max(.0001,L*L+M*M+2*L*M*Math.cos(maxFlex)));
  const dir=goal.clone().sub(A),d=clamp(dir.length(),Math.max(Math.abs(L-M)+.009,minReach),(L+M)*.95);
  if(dir.lengthSq()<1e-8)return;dir.normalize();goal.copy(A).addScaledVector(dir,d);
@@ -195,10 +197,10 @@ export function reachArm(T,actor,chain,localTarget,weight=1,wristRoll=0){
   const world=bone.getWorldQuaternion(new T.Quaternion()),parent=bone.parent.getWorldQuaternion(new T.Quaternion());
   bone.quaternion.copy(parent.invert().multiply(delta).multiply(world)).normalize();bone.updateWorldMatrix(false,true);
  };
- rotate(upper,B.clone().sub(A),elbow.clone().sub(A),upper.isBone?.10:0);fore.getWorldPosition(B);hand.getWorldPosition(C);rotate(fore,C.clone().sub(B),goal.clone().sub(B),fore.isBone?.08:0);
+ rotate(upper,B.clone().sub(A),elbow.clone().sub(A),safety?0:upper.isBone?.10:0);fore.getWorldPosition(B);hand.getWorldPosition(C);rotate(fore,C.clone().sub(B),goal.clone().sub(B),safety?0:fore.isBone?.08:0);
  if(Math.abs(wristRoll)>.01){
   const axis=goal.clone().sub(B).normalize().applyQuaternion(hand.parent.getWorldQuaternion(new T.Quaternion()).invert());
-  hand.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis,clamp(wristRoll,-.30,.30)*side*weight)).normalize();hand.updateWorldMatrix(false,true);
+  hand.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis,clamp(wristRoll,-.20,.20)*side*(safety?1:weight))).normalize();hand.updateWorldMatrix(false,true);
  }
+ if(safety)blendArmPose(T,chain,basePose,weight,!!(actor.userData.ambient?.seated||actor.userData.networkSeated||actor.userData.previousPoseAction==='sit'));
 }
-

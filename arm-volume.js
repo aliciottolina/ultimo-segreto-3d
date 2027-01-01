@@ -77,7 +77,7 @@ if(divaMix>0.0001){vec3 p=(bindMatrix*vec4(divaRestPosition,1.0)).xyz;vec3 trans
 }
 // These weights depend only on the fitted bind rig, not on animation.
 // Compute once; avoid eleven bone comparisons per vertex in every pass.
-export function prepareArmBlend(T,geometry,indices){
+export function prepareArmBlend(T,geometry,indices,stable=false){
  if(geometry.attributes.divaArmBlend)return geometry.attributes.divaArmBlend;
  const skin=geometry.attributes.skinIndex,w=geometry.attributes.skinWeight;
  if(!skin||!w)return null;
@@ -89,7 +89,7 @@ export function prepareArmBlend(T,geometry,indices){
   const elbow=Math.max(smooth(Math.min(ul,fl),.004,.13),smooth(Math.min(ur,fr),.004,.13));
   const wrist=Math.max(smooth(Math.min(fl,hl),.004,.13),smooth(Math.min(fr,hr),.004,.13));
   const shoulder=Math.max(smooth(Math.min(ul+fl,torso),.004,.16),smooth(Math.min(ur+fr,torso),.004,.16));
-  out[i]=Math.max(elbow,wrist,shoulder*.90)*(1-smooth(head,0,.035));
+  out[i]=(stable?smooth(ul+fl+hl+ur+fr+hr,.025,.24):Math.max(elbow,wrist,shoulder*.90))*(1-smooth(head,0,.035));
  }
  const attr=new T.BufferAttribute(out,1);geometry.setAttribute('divaArmBlend',attr);return attr;
 }
@@ -99,7 +99,7 @@ function rejectRigJobs(error){rigWorkerBroken=true;rigWorker?.terminate();rigWor
 function getRigWorker(){
  if(rigWorkerBroken||typeof Worker==='undefined')return null;
  if(!rigWorker){
-  try{rigWorker=new Worker(new URL('./arm-fit-worker.js?v=214',import.meta.url),{type:'module'});
+  try{rigWorker=new Worker(new URL('./arm-fit-worker.js?v=229-arm',import.meta.url),{type:'module'});
    rigWorker.onmessage=({data})=>{const req=rigRequests.get(data.id);if(!req)return;rigRequests.delete(data.id);clearTimeout(req.timer);data.error?req.reject(Error(data.error)):req.resolve(data);};
    rigWorker.onerror=()=>rejectRigJobs(Error('Rig worker unavailable'));
   }catch(e){rejectRigJobs(e);}
@@ -119,7 +119,7 @@ export async function prepareArmVolumeAsync(T,mesh){
    for(const name of ['position','skinIndex','skinWeight']){const a=attrs[name];attributes[name]={array:a.array.slice(),itemSize:a.itemSize,normalized:a.normalized};}
    const index=original.index.array.slice();
    const data=await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>rejectRigJobs(Error('Rig worker timeout')),16000);rigRequests.set(id,{resolve,reject,timer});
+    const timer=setTimeout(()=>rejectRigJobs(Error('Rig worker timeout')),22000);rigRequests.set(id,{resolve,reject,timer});
     try{rigWorker.postMessage({id,attributes,index,indices,bindMatrix:mesh.bindMatrix.toArray(),boneInverses:mesh.skeleton.boneInverses.map(m=>m.toArray())},[index.buffer,...Object.values(attributes).map(a=>a.array.buffer)]);}
     catch(e){clearTimeout(timer);rigRequests.delete(id);reject(e);}
    });
@@ -141,7 +141,7 @@ export function installArmVolume(T,mesh,options={}){
  const names=mesh.skeleton.bones.map(nameOf),indices=['upperarml','forearml','handl','upperarmr','forearmr','handr','chest','spine','pelvis','neck','head'].map(n=>names.indexOf(n));
  if(indices.slice(0,6).some(i=>i<0))return false;
  if(!options.preserveWeights)fitArmWeights(T,mesh,indices);
- if(!prepareArmBlend(T,mesh.geometry,indices))return false;
+ if(!prepareArmBlend(T,mesh.geometry,indices,!!options.stableBlend))return false;
  const enabled={value:1};mesh.userData.armVolumeEnabled=enabled;
  function wrap(material){if(!material)return;const previous=material.onBeforeCompile,priorKey=material.customProgramCacheKey?.();material.onBeforeCompile=function(shader,renderer){previous?.call(this,shader,renderer);shaderFor(shader,indices,enabled);};material.customProgramCacheKey=()=> (priorKey||'')+'|diva-arm-volume-v3:'+indices.join(',');material.needsUpdate=true;}
  for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])wrap(material);

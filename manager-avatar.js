@@ -1,4 +1,6 @@
-import {installArmVolume,prepareArmVolumeAsync} from './arm-volume.js?v=218';
+import {applyArmStrainPatch} from './arm-strain-patch.js?v=229-arm';
+import {createArmSafety} from './arm-safety.js?v=229-arm';
+import {installArmVolume,prepareArmVolumeAsync} from './arm-volume.js?v=229-arm';
 import {registerAvatarLOD} from './avatar-lod.js?v=214';
 import {applyNPCProportions} from './npc-proportions.js?v=218';
 import {npcSurfaceMaterial} from './npc-appearance.js?v=190';
@@ -75,18 +77,23 @@ export async function attachManager(T,actor){
  const bones=new Map(body.skeleton.bones.map(b=>[boneName(b),b])),head=bones.get('head');
  if(!head)throw Error('Missing manager head');
  const proportions=applyNPCProportions(T,model,id,body);
- for(const mesh of meshes)if(mesh.isSkinnedMesh){await prepareArmVolumeAsync(T,mesh);installArmVolume(T,mesh);registerAvatarLOD(T,mesh);}
+ for(const mesh of meshes)if(mesh.isSkinnedMesh){
+  let calibrated=false;try{calibrated=await applyArmStrainPatch(T,mesh,id);}catch(e){console.warn('Manager arm skin calibration unavailable',e);}
+  if(!calibrated)await prepareArmVolumeAsync(T,mesh);
+  installArmVolume(T,mesh,{preserveWeights:calibrated,stableBlend:calibrated});registerAvatarLOD(T,mesh);
+ }
  if(!actor.parent||actor.userData.aliceModel)return;
  const idle=data.gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Missing manager idle');
  const mixer=new T.AnimationMixer(model);mixer.clipAction(idle).play();
  const priorY=actor.position.y;actor.position.y=0;actor.add(model);actor.updateMatrixWorld(true);
  const faceAnchor=new T.Vector3(...(data.locked?APPROVED_AVATARS[id].face:[0,1.71,.135])).applyMatrix4(body.bindMatrix).applyMatrix4(body.skeleton.boneInverses[body.skeleton.bones.indexOf(head)]);
  mixer.update(0);actor.updateMatrixWorld(true);
+ const armSafety=createArmSafety(T,actor,body,id);
  const sitting=createSeatedController(T,actor,model,body,cfg.base),basePose=createPoseCache(body);
  const arms=['l','r'].map(side=>({upper:bones.get('upperarm'+side),fore:bones.get('forearm'+side),hand:bones.get('hand'+side)}));
  for(const arm of arms)arm.side=Math.sign(actor.worldToLocal(arm.upper.getWorldPosition(new T.Vector3())).x);
  const neutral=head.quaternion.clone(),chest=bones.get('chest')??bones.get('spine'),chestNeutral=chest?.quaternion.clone();
- const faceWorld=()=>head.localToWorld(faceAnchor.clone());const gaze=createRigGaze(T,actor,head,id==='carla'?null:chest,rigForward(T,body,head),faceWorld);
+ const faceWorld=()=>head.localToWorld(faceAnchor.clone());const gaze=createRigGaze(T,actor,head,null,rigForward(T,body,head),faceWorld);
  let clock=0;
  const parentQ=new T.Quaternion(),headQ=new T.Quaternion(),actorQ=new T.Quaternion(),deltaQ=new T.Quaternion(),axis=new T.Vector3(),worldUp=new T.Vector3(0,1,0),worldRight=new T.Vector3(1,0,0),worldFront=new T.Vector3(0,0,1);
  const expression=(angry=false,talking=false,t=clock,pose=null)=>{
@@ -96,7 +103,7 @@ export async function attachManager(T,actor){
   const desired=T.MathUtils.clamp(pose?.yaw??actor.userData.managerLook??0,data.locked&&!pose?-1.50:data.locked?-.68:-.55,data.locked&&!pose?1.50:data.locked?.68:.55);
   // A seated manager can naturally turn her shoulders as well as her neck.
   // Restore the seated neutral before every expression, so turns never accumulate.
-  const bodyYaw=id!=='carla'&&data.locked&&!pose?T.MathUtils.clamp(desired*.38,-.52,.52):0;
+  const bodyYaw=id!=='carla'&&data.locked&&!pose?T.MathUtils.clamp(desired*.14,-.18,.18):0;
   if(data.locked&&!pose&&chest&&chestNeutral){
    chest.quaternion.copy(chestNeutral);chest.updateWorldMatrix(true,false);
    chest.parent.getWorldQuaternion(parentQ);chest.getWorldQuaternion(headQ);actor.getWorldQuaternion(actorQ);
@@ -121,7 +128,7 @@ export async function attachManager(T,actor){
    }
    chest.quaternion.copy(parentQ.invert().multiply(headQ)).normalize();chest.updateWorldMatrix(false,true);
   }
-  expression(pose.angry,pose.talking,t,pose);
+  expression(pose.angry,pose.talking,t,pose);armSafety.apply(true);
  };
  // Give seated managers the same real shoe contact shadows as the Dive rigs.
  const positions=body.geometry.attributes.position, sole=[[],[]], minY=body.geometry.boundingBox.min.y;
@@ -146,6 +153,7 @@ export async function attachManager(T,actor){
   clock+=dt;basePose.restore();mixer.update(dt);basePose.capture();
   // Manager avatars stay in the chair even when gesturing or reaching for the tiny button.
   sitting.advance(dt,sceneSeat>.5);sitting.apply(sceneSeat,ground,.59,surfaceAt,{height:.59,front:.26,sofa:false,clearance:cfg.clearance/cfg.scale*model.scale.y},true);
+  armSafety.apply(sceneSeat>.5);
   if(sceneSeat<.00001){actor.position.y=ground;model.position.z=0;actor.updateMatrixWorld(true);}
   neutral.copy(head.quaternion);if(chest)chestNeutral.copy(chest.quaternion);expression(false,false,clock);updateContacts(surfaceAt,ground);
  };

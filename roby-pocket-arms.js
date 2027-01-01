@@ -11,7 +11,8 @@ export function createPocketArms(T,actor,mesh){
  const chains=['l','r'].map(side=>{
   const upper=find('upperarm'+side),fore=find('forearm'+side),hand=find('hand'+side);
   if(!upper||!fore||!hand)throw Error('Missing Roby pocket arm');
-  return {upper,fore,hand,wrist:bindPoint(hand),elbow:bindPoint(fore)};
+  const rest=[upper,fore,hand].map(b=>{const i=bones.indexOf(b),p=bones.indexOf(b.parent),m=inv[i].clone().invert();if(p>=0)m.premultiply(inv[p]);const q=new T.Quaternion();m.decompose(new T.Vector3(),q,new T.Vector3());return q;});
+  return {upper,fore,hand,wrist:bindPoint(hand),elbow:bindPoint(fore),rest};
  });
  const A=new T.Vector3(),B=new T.Vector3(),C=new T.Vector3(),D=new T.Vector3(),K=new T.Vector3(),dir=new T.Vector3(),pole=new T.Vector3(),goal=new T.Vector3(),elbow=new T.Vector3();
  const from=new T.Vector3(),to=new T.Vector3(),pq=new T.Quaternion(),wq=new T.Quaternion(),dq=new T.Quaternion(),pelvisQ=new T.Quaternion();
@@ -24,7 +25,8 @@ export function createPocketArms(T,actor,mesh){
  }
  function apply(){
   actor.updateMatrixWorld(true);pelvis.getWorldQuaternion(pelvisQ);
-  for(const {upper,fore,hand,wrist,elbow:restElbow} of chains){
+  for(const {upper,fore,hand,wrist,elbow:restElbow,rest} of chains){
+   upper.quaternion.copy(rest[0]);fore.quaternion.copy(rest[1]);hand.quaternion.copy(rest[2]);upper.updateWorldMatrix(true,true);
    pelvis.localToWorld(goal.copy(wrist));pelvis.localToWorld(elbow.copy(restElbow));
    upper.getWorldPosition(A);fore.getWorldPosition(B);hand.getWorldPosition(C);
    const l1=A.distanceTo(B),l2=B.distanceTo(C);

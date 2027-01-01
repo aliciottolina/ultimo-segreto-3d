@@ -9,12 +9,12 @@ import {socialInteractionShot,shotBlockers} from './social-camera.js?v=186';
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
 import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=221';
 import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=221';
-import {loadCrewPreview} from './crew-avatar.js?v=221';
+import {loadCrewPreview} from './crew-avatar.js?v=229-arm';
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=221';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
-import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=227';
+import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=229-arm';
 import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=227';
 import {makePersonalDesks,personalModel} from './desk-personal.js?v=227';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=227';
@@ -1290,7 +1290,7 @@ function ensureActorRig(actor){
  if(actor.userData.aliceModel||!rigActors.has(actor))return Promise.resolve();
  if(rigJobs.has(actor))return rigJobs.get(actor);
  const kind=pendingRigs.get(actor)|| (actor.userData.manager?'manager':'crew');pendingRigs.delete(actor);loadingRigs++;
- const job=(kind==='manager'?import('./manager-avatar.js?v=221').then(m=>m.attachManager(T,actor)):import('./crew-avatar.js?v=221').then(m=>m.attachCrew(T,actor))).then(()=>{
+ const job=(kind==='manager'?import('./manager-avatar.js?v=229-arm').then(m=>m.attachManager(T,actor)):import('./crew-avatar.js?v=229-arm').then(m=>m.attachCrew(T,actor))).then(()=>{
   if(!actor.userData.aliceModel&&rigActors.has(actor))throw Error('Modello non disponibile');
   shadowDirty=true;lastDetailUpdate=-Infinity;
  }).catch(error=>{
@@ -1878,12 +1878,12 @@ function animatePersonalInteraction(actor,state,t,h,anchor,width,left,right){
  else pos.lerpVectors(from,pos,Math.max(.05,lift));
  g.rotation.set(rx*lift,yaw*lift,rz*lift);const scale=mode==='snack'||mode==='bracelet'||loose?1:state.source?.scale.x??1;g.scale.setScalar(scale);
  if(mode==='headset'&&t>.36&&t<.83){
-  const wear=smooth(.36,.45)*(1-smooth(.75,.83));const fit=new T.Vector3(face.x,face.y+.055,face.z-.105);pos.lerp(fit,wear);g.scale.setScalar(T.MathUtils.lerp(scale,1.10,wear));g.rotation.set(0,0,.026*Math.sin(t*15)*wear);
+  const fit=new T.Vector3(face.x,face.y+.055,face.z-.105),handReach=L.clone().add(R).multiplyScalar(.5).distanceTo(fit);const wear=smooth(.36,.45)*(1-smooth(.75,.83))*(1-T.MathUtils.smoothstep(handReach,.23,.47));pos.lerp(fit,wear);g.scale.setScalar(T.MathUtils.lerp(scale,1.10,wear));g.rotation.set(0,0,.026*Math.sin(t*15)*wear);
  }
  if(mode==='bracelet'&&hold>.03){
   const wrist=L.clone();if(left?.fore){const elbow=actor.worldToLocal(left.fore.getWorldPosition(new T.Vector3()));const axis=wrist.clone().sub(elbow).normalize();wrist.addScaledVector(axis,-.026);g.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis);}pos.lerp(wrist,hold);g.scale.setScalar(1.02);
  }
- if(mode==='mask'&&hold>.04){pos.lerp(new T.Vector3(face.x,face.y-.022,face.z+.068),hold*.82);g.scale.setScalar(T.MathUtils.lerp(scale,1.05,hold));g.rotation.y=0;}
+ if(mode==='mask'&&hold>.04){const fit=new T.Vector3(face.x,face.y-.022,face.z+.068),handReach=L.clone().add(R).multiplyScalar(.5).distanceTo(fit),wear=hold*(1-T.MathUtils.smoothstep(handReach,.20,.43));pos.lerp(fit,wear*.82);g.scale.setScalar(T.MathUtils.lerp(scale,1.05,wear));g.rotation.y=0;}
  if(mode==='camera'||mode==='binoculars'){g.rotation.y=0;}
  if(mode==='polish'){
   const nail=L.clone().add(new T.Vector3(.012,.012,.035+Math.sin(t*82)*.018));
