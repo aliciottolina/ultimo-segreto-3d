@@ -3,7 +3,7 @@
 // Keep the taller, readable head proportions requested for the three seated NPCs.
 export const NPC_PROPORTIONS=Object.freeze({
  carla:{height:2.08,head:1.34},pau:{height:2.12,head:1.22},
- roby:{height:2.10,head:1.00,referenceHead:1.27},marta:{height:2.10,head:1.18},
+ roby:{height:2.10,head:1.00,referenceHead:1.27},marta:{height:2.10,head:1.00},
  mike:{height:2.06,head:.90},fra:{height:2.50,baseHeight:2.15,head:.96,armLength:.89},
  mirko:{height:2.50,baseHeight:2.10,head:1.23,armLength:.94},andre:{height:2.50,baseHeight:2.10,head:1.29,armLength:1.18},
  cleaner1:{height:2.12,head:1.10},cleaner2:{height:2.00,head:1.21}

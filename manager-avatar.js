@@ -1,6 +1,6 @@
-import {installArmVolume,prepareArmVolumeAsync} from './arm-volume.js?v=214';
+import {installArmVolume,prepareArmVolumeAsync} from './arm-volume.js?v=218';
 import {registerAvatarLOD} from './avatar-lod.js?v=214';
-import {applyNPCProportions} from './npc-proportions.js?v=208';
+import {applyNPCProportions} from './npc-proportions.js?v=218';
 import {npcSurfaceMaterial} from './npc-appearance.js?v=190';
 import {cleanerMaterial} from './cleaner-material.js?v=190';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
@@ -8,7 +8,7 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=160';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=217';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=218';
 
 // Both managers use their own approved one-piece original GLB and native rig.
 const variants={carla:{base:'carla',file:'carla',scale:1.22,clearance:APPROVED_AVATARS.carla.clearance*1.22},pau:{base:'lou',file:'lou',scale:1.13,clearance:APPROVED_AVATARS.pau.clearance*1.13}};

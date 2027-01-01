@@ -1,13 +1,13 @@
-import {installArmVolume,prepareArmVolumeAsync} from './arm-volume.js?v=214';
+import {installArmVolume,prepareArmVolumeAsync} from './arm-volume.js?v=218';
 import {registerAvatarLOD} from './avatar-lod.js?v=214';
 import {applyElbowPatch} from './elbow-patches.js?v=184';
 import {npcSurfaceMaterial,refineNPCSurface,tuneNPCSurface} from './npc-appearance.js?v=190';
-import {applyNPCProportions} from './npc-proportions.js?v=215';
+import {applyNPCProportions} from './npc-proportions.js?v=218';
 import {cleanerMaterial} from './cleaner-material.js?v=209';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=217';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=218';
 import {createPocketArms} from './roby-pocket-arms.js?v=213';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
@@ -16,14 +16,14 @@ import {createSeatedController,createPoseCache} from './avatar-seat.js?v=213';
 import {repairAnnalisaArms} from './annalisa-arm-rig.js?v=147';
 import {createMirkoCurls} from './mirko-curly.js?v=139';
 // Native original rig for all approved playable avatars; retain the earlier NPC assets.
-const approvedNPCs=new Set(['fra','mike','mirko','roby']);
+const approvedNPCs=new Set(['fra','mike','mirko','roby','marta']);
 const approvedDives=new Set(['alice','sofia','elisabetta','lou','michela','annalisa']);
 // Both approved source meshes use the same locked shaded material and native rig pipeline as Annalisa.
 const exactCleaners=new Set(['cleaner1','cleaner2']);
 const stableCast=id=>newCast.has(id)||exactCleaners.has(id);
 const newCast=new Set(['marta','mike','fra','mirko','andre','roby']);const males=new Set(['mike','fra','mirko','andre','roby']);
 
-const models={alice:'alice',roby:'roby',marta:'eli',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'bionda',cleaner2:'castana',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
+const models={alice:'alice',roby:'roby',marta:'marta',mike:'lou',fra:'lou',mirko:'lou',andre:'lou',cleaner1:'bionda',cleaner2:'castana',sofia:'sofia',annalisa:'annalisa',michela:'michi',elisabetta:'eli',federica:'federica',lou:'lou'};
 // All seven approved source rigs are about 1.90 units tall. Match the
 // smaller playable characters to Annalisa's approved in-office size.
 // Keep Federica's existing height and every NPC's individual proportions.
@@ -96,7 +96,7 @@ export async function attachCrew(T,actor){
  const id=actor.userData.role;if(!models[id]||actor.userData.aliceModel||actor.userData.crewLoading)return;
  actor.userData.crewLoading=true;
  const originals=actor.children.filter(o=>!o.isSprite&&!o.userData.footContact&&!o.userData.interactionProp);
- let gltf,skinPatch,martaTexture;try{[gltf,skinPatch,martaTexture]=await Promise.all([load(id),(approvedDives.has(id)||males.has(id)||exactCleaners.has(id)||id==='federica')?null:loadArmSkinPatch(id==='marta'?'elisabetta':id),id==='marta'?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-v137.jpg',import.meta.url).href):null])}finally{actor.userData.crewLoading=false}
+ let gltf,skinPatch,martaTexture;try{[gltf,skinPatch,martaTexture]=await Promise.all([load(id),(approvedDives.has(id)||approvedNPCs.has(id)||males.has(id)||exactCleaners.has(id)||id==='federica')?null:loadArmSkinPatch(id==='marta'?'elisabetta':id),id==='marta'&&!approvedNPCs.has(id)?new T.TextureLoader().loadAsync(new URL('./assets/npcs/marta-v137.jpg',import.meta.url).href):null])}finally{actor.userData.crewLoading=false}
  if(!actor.parent||actor.userData.aliceModel)return;
  const exactAnnalisa=id==='annalisa'&&gltf.parser?.json?.asset?.generator?.includes('locked original Annalisa');
  const exactCleaner=exactCleaners.has(id)&&gltf.parser?.json?.asset?.generator?.includes('locked original '+id+' face');
@@ -124,7 +124,7 @@ export async function attachCrew(T,actor){
  if(id==='mirko'&&!exactNPC){const curls=createMirkoCurls(T,body);if(curls){curls.receiveShadow=true;curls.material.toneMapped=false;meshes.push(curls);}}
  // The five NPCs have fully modeled surfaces and native UVs. No face
  // projection, cut-off head, separate sleeves, or photo-stretched cheek.
- if(id==='marta'){
+ if(id==='marta'&&!exactNPC){
   // One continuous authored skinned mesh: no detached head or face projection.
   // Change the real facial proportions, straighten the tilt and retain the original UVs.
   const g=body.geometry.clone(),p=g.attributes.position,n=g.attributes.normal,ss=T.MathUtils.smoothstep;
@@ -174,7 +174,7 @@ export async function attachCrew(T,actor){
   actor.userData.kickTarget={height:hip*model.scale.y,depth:Math.max(.14,depth*model.scale.z)};
  }
  if(id==='annalisa'&&exactNew)for(const mesh of meshes)preserveAnnalisaEyeDetail(T,mesh.material);
- for(const mesh of meshes)if(mesh.isSkinnedMesh){if(!(exactRoby&&exactNPC)){await prepareArmVolumeAsync(T,mesh);installArmVolume(T,mesh);}registerAvatarLOD(T,mesh);}
+ for(const mesh of meshes)if(mesh.isSkinnedMesh){if(id==='marta'&&exactNPC){installArmVolume(T,mesh,{preserveWeights:true});}else if(!(exactRoby&&exactNPC)){await prepareArmVolumeAsync(T,mesh);installArmVolume(T,mesh);}registerAvatarLOD(T,mesh);}
  if(!actor.parent||actor.userData.aliceModel)return;
  const clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
  if(!clips.Idle||!clips.Walk||!clips.Sit)throw Error('Incomplete crew animations: '+id);
@@ -258,7 +258,7 @@ export async function attachCrew(T,actor){
  if(DIVA_WORLD_SCALE[id])for(const child of actor.children)if(child.isSprite&&child.userData.labelAspect)child.position.y=height+.23;
  actor.userData.aliceModel={update,stageHead,gaze,view:()=>{},height,meshes,contacts,...(stageBone?{faceWorld}:{}),hand:gait.hand,arms:pocketSafe?[]:gait.arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
-  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh){skeletons.add(mesh.skeleton);mesh.customDepthMaterial?.dispose();mesh.customDistanceMaterial?.dispose();}if(id==='marta'&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}if(mesh===martaTrousers||mesh.userData.ownedCurlyHair||mesh.userData.ownedStraightHair||mesh.userData.ownedCleanerGarment||mesh.userData.ownedMikeGlasses)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
+  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh){skeletons.add(mesh.skeleton);mesh.customDepthMaterial?.dispose();mesh.customDistanceMaterial?.dispose();}if(id==='marta'&&!exactNPC&&mesh===body){mesh.geometry.dispose();mesh.material.map?.dispose();}if(mesh===martaTrousers||mesh.userData.ownedCurlyHair||mesh.userData.ownedStraightHair||mesh.userData.ownedCleanerGarment||mesh.userData.ownedMikeGlasses)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}
   for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();
  }};
  actor.userData.crewRigged=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;

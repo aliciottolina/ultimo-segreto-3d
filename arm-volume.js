@@ -136,11 +136,11 @@ export async function prepareArmVolumeAsync(T,mesh){
  }
  const result=await job;if(result)mesh.geometry=result;
 }
-export function installArmVolume(T,mesh){
+export function installArmVolume(T,mesh,options={}){
  if(!mesh?.isSkinnedMesh||installed.has(mesh))return false;
  const names=mesh.skeleton.bones.map(nameOf),indices=['upperarml','forearml','handl','upperarmr','forearmr','handr','chest','spine','pelvis','neck','head'].map(n=>names.indexOf(n));
  if(indices.slice(0,6).some(i=>i<0))return false;
- fitArmWeights(T,mesh,indices);
+ if(!options.preserveWeights)fitArmWeights(T,mesh,indices);
  if(!prepareArmBlend(T,mesh.geometry,indices))return false;
  const enabled={value:1};mesh.userData.armVolumeEnabled=enabled;
  function wrap(material){if(!material)return;const previous=material.onBeforeCompile,priorKey=material.customProgramCacheKey?.();material.onBeforeCompile=function(shader,renderer){previous?.call(this,shader,renderer);shaderFor(shader,indices,enabled);};material.customProgramCacheKey=()=> (priorKey||'')+'|diva-arm-volume-v3:'+indices.join(',');material.needsUpdate=true;}
