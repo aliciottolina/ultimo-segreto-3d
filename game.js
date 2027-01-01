@@ -5,7 +5,7 @@ import {createPeerPoseBudget,selectDetailedPeerShadows,crowdPolicy} from './crow
 import {socialInteractionShot,shotBlockers} from './social-camera.js?v=186';
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
 import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=166';
-import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=206';
+import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=207';
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=188';
@@ -1267,7 +1267,7 @@ function makeDivaActor(id){
 a.position.y=-.021;return a;
 }
 
-function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){import('./crew-avatar.js?v=206').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){import('./crew-avatar.js?v=207').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
@@ -1310,7 +1310,7 @@ function addStageNpc(id){
  const {head,mouth}=npc.userData.faceRig;npc.userData.npc=id;npc.userData.stage={clock:0,hold:0,lastCue:null};npc.userData.ambient={id,activity:'stage',seated:!!d.seated,phase:0,head,mouth,heading:d.yaw,home:npc.position.clone()};
  if(id==='mike'){const pack=new T.Group(),chip=new T.Group();for(const g of [pack,chip]){g.userData.interactionProp=true;npc.add(g);}box(.16,.22,.07,0xd78e33,0,.06,0,pack);box(.163,.035,.075,0x9b443a,0,.165,0,pack);box(.16,.027,.073,0x9b443a,0,-.045,0,pack);ball(0,.067,.041,.046,0xffddb0,pack,[1.15,.85,.18]);box(.064,.037,.018,0xf5c071,0,.012,.035,chip);npc.userData.stage.pack=pack;npc.userData.stage.chip=chip;}
  ambientPeople.push(npc);if(id==='mike')obs.push({x:X(d.x),z:Z(d.z),w:.46,d:.45});
- if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=206').then(m=>m.attachCrew(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Stage NPC '+id+' fallback:',e));
+ if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=207').then(m=>m.attachCrew(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Stage NPC '+id+' fallback:',e));
  return npc;
 }
 function holdStage(actor,ms=8000){if(actor?.userData.stage)actor.userData.stage.hold=performance.now()+ms;}
@@ -1438,7 +1438,7 @@ function ensureRoamingCleaners(){
   actor.userData.cleaner=entry;roamingCleaners.push(entry);
   props.mop.userData.interactionProp=true;
   for(const g of [props.pack,props.chip,...props.poms]){g.userData.interactionProp=true;actor.add(g);}
-  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=206').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
+  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=207').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
  }
 }
 function holdCleaner(actor,ms=8000,replace=false){

@@ -1,0 +1,20 @@
+{
+  "role": "annalisa",
+  "triangles": 390000,
+  "vertices": 222485,
+  "headProtected": 101148,
+  "rigidFace": 156734,
+  "textureSha256": "04bd444d4b7e9fcd125eca1443c5d094aca90b8cdd2882937c4d528671dc7631",
+  "rigSha256": "80b66d40b744851edecef61c9c61e610159694939ef79025d86f334ece900e37",
+  "parts": 13,
+  "gzipBytes": 11508027,
+  "face": [
+    0.0,
+    1.415,
+    0.195
+  ],
+  "clearance": 0.114,
+  "eyeTexturePixelsChanged": 6320,
+  "meshAndAnimationsByteIdentical": true,
+  "eyeCorrection": "local reference projection, native UV atlas; preserve eye surroundings and frame"
+}
