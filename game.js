@@ -25,7 +25,7 @@ import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {dialogueDock} from './speech-layout.js?v=139';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
-import {dialogueShot,robyDialogueShot,lateralDialogueShot,cinematicDialogueShot,interactionOrbitShot} from './dialogue-camera.js?v=212';
+import {dialogueShot,robyDialogueShot,lateralDialogueShot,cinematicDialogueShot,closeDialogueShot,interactionOrbitShot} from './dialogue-camera.js?v=224';
 import {createRigGaze,seatedStance,isDialogue} from './conversation-gaze.js?v=166';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=159';
 import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=166';
@@ -39,12 +39,12 @@ import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOF
 import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=86';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
-let graphicsLost=false,lowGraphics=false,desktopRelief=false,crowdPressure=false,mobileRelief=false;
+let graphicsLost=false,lowGraphics=false,desktopRelief=false,crowdPressure=false,mobileRelief=false,closeDialogueQuality=false;
 const mobileRender=(matchMedia('(pointer:coarse)').matches||(globalThis.navigator?.maxTouchPoints||0)>0)&&Math.min(innerWidth,innerHeight)<900;
 // A sharp, anti-aliased image is the default; only the lighter graphics fallback may render below CSS resolution.
-const pixelCap=()=>Math.min(lowGraphics?.95:mobileRender?(crowdPressure?1.5:2):crowdPressure?1.75:Math.max(2,Math.min(2.5,devicePixelRatio||1)),Math.max(.85,Math.sqrt((mobileRender?3200000:8294400)/Math.max(1,innerWidth*innerHeight))));
-const pixelFloor=()=>Math.min(pixelCap(),lowGraphics?.72:mobileRender?(mobileRelief?.82:crowdPressure?.92:1):desktopRelief?.80:.95);
-const preferredPixelRatio=()=>Math.max(pixelFloor(),Math.min(pixelCap(),lowGraphics?.85:mobileRender?1.45:1.65));
+const pixelCap=()=>Math.min(lowGraphics?.95:mobileRender?(crowdPressure?(closeDialogueQuality&&!mobileRelief?1.75:1.5):2):crowdPressure?1.75:Math.max(2,Math.min(2.5,devicePixelRatio||1)),Math.max(.85,Math.sqrt((mobileRender?3200000:8294400)/Math.max(1,innerWidth*innerHeight))));
+const pixelFloor=()=>Math.min(pixelCap(),lowGraphics?.72:mobileRender?(mobileRelief?.82:closeDialogueQuality?1.22:crowdPressure?.92:1):desktopRelief?.80:closeDialogueQuality?1.20:.95);
+const preferredPixelRatio=()=>Math.max(pixelFloor(),Math.min(pixelCap(),lowGraphics?.85:mobileRender?(closeDialogueQuality&&!mobileRelief?1.75:1.45):closeDialogueQuality?2:1.65));
 
 function graphicsMessage(message){
  const panel=$('graphicsError');if(!panel)return;
@@ -1631,7 +1631,7 @@ function updateAvatarDetail(now,force=false){
   for(const mesh of model.meshes){
    if(!mesh.isSkinnedMesh)continue;
    const previous=currentAvatarLOD(mesh);
-   const level=avatarLODLevel(selectActorLOD({pixelHeight:actorInView(actor)?height:0,local:actor===a,companion:protectedActor,social:actor===socialState?.partner,cinematic:!!cinematic,mobile:mobileRender,pressure:crowdPressure,relief:mobileRelief||desktopRelief||performanceTier===0,previous}));
+   const level=closeDialogueQuality&&(actor===a||partner)&&!lowGraphics?0:avatarLODLevel(selectActorLOD({pixelHeight:actorInView(actor)?height:0,local:actor===a,companion:protectedActor,social:actor===socialState?.partner,cinematic:!!cinematic,mobile:mobileRender,pressure:crowdPressure,relief:mobileRelief||desktopRelief||performanceTier===0,previous}));
    if(setAvatarLOD(mesh,level)>0)perfLOD++;else perfFull++;
   }
  }
@@ -3137,7 +3137,7 @@ const MIN_ZOOM=.12, MOBILE_WIDE_ZOOM=.30, DEFAULT_ZOOM=.44, OVERVIEW_START=DEFAU
 // mode; movement always resumes with the normal rear-follow camera.
 let portraitView=null;
 const portraitRay=new T.Raycaster();
-function endPortraitView(){lastDetailUpdate=-Infinity;
+function endPortraitView(){lastDetailUpdate=-Infinity;closeDialogueQuality=false;
  if(!portraitView)return;
  portraitView=null;$('portraitView').setAttribute('aria-pressed','false');refreshZoomControls();
 }
@@ -3189,6 +3189,8 @@ function beginInteractionView(q=null,sitting=false,expiresAt=performance.now()+(
  const cameraSide=side;
  const distance=companion?(mobileRender?5.1:4.5):(mobileRender?4.55:4.30);
  portraitView={kind:'interaction',yaw:managerShot?managerHeading+cameraSide*.94:heading+side*(sitting?.92:.70),heading:managerShot?managerHeading:heading,side:cameraSide,preferredSide:cameraSide,pitch:managerShot?.10:.29,distance,companion,managerShot,robyShot,twoShot,dialogue,hit:sitting||managerShot||twoShot||robyShot?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
+ closeDialogueQuality=dialogue;
+ if(dialogue&&!lowGraphics&&!mobileRelief&&!desktopRelief&&frameAverage<.042){const preferred=preferredPixelRatio();if(renderRatio<preferred-.05){renderRatio=preferred;r.setPixelRatio(renderRatio);shadowDirty=true;lastQualityChange=performance.now();}}
  $('portraitView').setAttribute('aria-pressed','true');if(!dialogue)followCamera(0);
 }
 function portraitZoom(factor){
@@ -3237,8 +3239,9 @@ function updateConversationGazes(now=performance.now()){
   // blouse and stretching the shoulders. Her head only follows the remainder.
   const pv=portraitView,openShot=pv?.dialogue&&pv.lateralFrame?.cinematic&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion));
   const cameraBearing=openShot?Math.atan2((pv.poseCamera??pv.position).x-actor.position.x,(pv.poseCamera??pv.position).z-actor.position.z):heading;
-  const openBody=openShot?T.MathUtils.clamp(wrapAngle(cameraBearing-heading)*.27,-.36,.36):0;
-  actor.rotation.y=fixed?(actor.userData.npc==='carla'?seatHeading+T.MathUtils.clamp(wrapAngle(heading-seatHeading)*.60,-.95,.95):seatHeading):heading+openBody;
+  const tight=!!pv?.lateralFrame?.close,bodyLimit=tight?.48:.36;
+  const openBody=openShot?T.MathUtils.clamp(wrapAngle(cameraBearing-heading)*(tight?.38:.27),-bodyLimit,bodyLimit):0;
+  actor.rotation.y=fixed?(actor.userData.npc==='carla'?seatHeading+T.MathUtils.clamp(wrapAngle(heading-seatHeading)*.60+(tight?openBody*.45:0),-.95,.95):seatHeading):heading+openBody;
   actor.updateWorldMatrix(true,false);gazeRig(actor)?.reset();
  }
  for(let pass=0;pass<2;pass++)for(const [actor,partner] of links){
@@ -3251,7 +3254,7 @@ function updateConversationGazes(now=performance.now()){
    const pv=portraitView;
    if(pv?.dialogue&&pv.lateralFrame&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion))){
     const own=actorFaceWorld(T,actor),dx=goal.x-own.x,dz=goal.z-own.z,d=Math.hypot(dx,dz);
-    if(d>.15){const heading=Math.atan2(dx,dz),cameraHeading=Math.atan2((pv.poseCamera??pv.position).x-own.x,(pv.poseCamera??pv.position).z-own.z),turn=wrapAngle(cameraHeading-heading),cinematic=pv.lateralFrame.cinematic,open=heading+(cinematic?T.MathUtils.clamp(turn*.52,-.72,.72):T.MathUtils.clamp(turn,-.31,.31));goal.x=own.x+Math.sin(open)*d;goal.z=own.z+Math.cos(open)*d;if(cinematic)goal.y=own.y+(goal.y-own.y)*.83;}
+    if(d>.15){const heading=Math.atan2(dx,dz),cameraHeading=Math.atan2((pv.poseCamera??pv.position).x-own.x,(pv.poseCamera??pv.position).z-own.z),turn=wrapAngle(cameraHeading-heading),cinematic=pv.lateralFrame.cinematic,tight=pv.lateralFrame.close,open=heading+(cinematic?(tight?T.MathUtils.clamp(turn*.67,-1,1):T.MathUtils.clamp(turn*.52,-.72,.72)):T.MathUtils.clamp(turn,-.31,.31));goal.x=own.x+Math.sin(open)*d;goal.z=own.z+Math.cos(open)*d;if(cinematic)goal.y=own.y+(goal.y-own.y)*.83;}
    }
    if(!pass||rig.direction().angleTo(goal.clone().sub(actorFaceWorld(T,actor)))>.075)rig.aim(goal,conversationSeat(actor));const dir=rig.direction();actor.userData.conversationHeading=Math.atan2(dir.x,dir.z);}
   else actor.userData.conversationHeading=actor.rotation.y;
@@ -3334,7 +3337,7 @@ function automaticObjectShot(p,b,holding=false){
 function portraitCamera(dt){
  const p=portraitView,b=bounds();
  if(!p)return false;
- if(p.companion&&(!ambientPeople.includes(p.companion)&&!Array.from(remote.values()).includes(p.companion)||Math.hypot(p.companion.position.x-a.position.x,p.companion.position.z-a.position.z)>4.1)){p.companion=null;p.kind='free';p.dirty=true}
+ if(p.companion&&(!ambientPeople.includes(p.companion)&&!Array.from(remote.values()).includes(p.companion)||Math.hypot(p.companion.position.x-a.position.x,p.companion.position.z-a.position.z)>4.1)){p.companion=null;p.kind='free';p.dirty=true;closeDialogueQuality=false}
  const partner=p.companion,interaction=p.kind==='interaction',focus=new T.Vector3(a.position.x,action==='sit'?a.position.y+(interaction?1.06:1.24):interaction?1.05:1.26,a.position.z);
  // Include the object in the shot without centering away from the avatar.
  // A small offset is particularly important on narrow mobile screens.
@@ -3368,23 +3371,25 @@ function portraitCamera(dt){
    const furniture=p.dialogueObstacles??=cameraOccluders(T,roomGroup);
    const bystanders=interactionBystanders(partner).map(o=>new T.Box3(new T.Vector3(...o.min),new T.Vector3(...o.max)));
    const opts={faces,origins:source.map(o=>o.position.clone()),aspect:c.aspect,fov:c.fov,room:b,obstacles:furniture,bystanders,distance:p.distance,topNdc,roomLimit:hallLimit,headWidths:heads,previous:p.lateralFrame};
-   let shot=cinematicDialogueShot(T,opts);
+   let shot=closeDialogueShot(T,opts);
    // Box bounds may overestimate merged furniture. If no clear shot is
    // found, check the actual mesh surfaces before using a lateral fallback.
    if(!shot?.visible&&!crowdPressure&&performanceTier>0&&(!p.lastExactRayAt||now-p.lastExactRayAt>1200)){
     p.lastExactRayAt=now;const meshes=worldPickMeshes(roomGroup,true).map(mesh=>{if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();return {mesh,box:mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld)};}),ray=new T.Raycaster(),direction=new T.Vector3(),hits=[],v=new T.Vector3();
-    const exactDeadline=performance.now()+12,lightBoxes=interactionGeometry();let exactChecks=0;
-    const canSee=(point,pos)=>{if(++exactChecks>32||performance.now()>exactDeadline)return clearDeskRay(point.toArray(),pos.toArray(),lightBoxes);direction.copy(point).sub(pos);const len=direction.length();if(len<.38)return false;ray.set(pos,direction.multiplyScalar(1/len));ray.near=.08;ray.far=len-.07;for(const {mesh,box} of meshes){if(!ray.ray.intersectBox(box,v)||!box.containsPoint(pos)&&v.distanceTo(pos)>ray.far)continue;hits.length=0;ray.intersectObject(mesh,false,hits);if(hits.length)return false;}return true;};
-    const exact=cinematicDialogueShot(T,{...opts,obstacles:[],canSee});if(exact?.visible||!shot)shot=exact;if(!shot?.visible){const safe=lateralDialogueShot(T,opts);if(safe?.visible||!shot)shot=safe;}
+    const lightBoxes=interactionGeometry();let exactDeadline=0,exactChecks=0;
+    const canSee=(point,pos)=>{if(!exactDeadline)exactDeadline=performance.now()+12;if(++exactChecks>32||performance.now()>exactDeadline)return clearDeskRay(point.toArray(),pos.toArray(),lightBoxes);direction.copy(point).sub(pos);const len=direction.length();if(len<.38)return false;ray.set(pos,direction.multiplyScalar(1/len));ray.near=.08;ray.far=len-.07;for(const {mesh,box} of meshes){if(!ray.ray.intersectBox(box,v)||!box.containsPoint(pos)&&v.distanceTo(pos)>ray.far)continue;hits.length=0;ray.intersectObject(mesh,false,hits);if(hits.length)return false;}return true;};
+    const exact=closeDialogueShot(T,{...opts,obstacles:[],canSee});if(exact?.visible||!shot)shot=exact;
    }
+   if(!shot?.visible){const broad=cinematicDialogueShot(T,opts);if(broad?.visible||!shot)shot=broad;}
    if(!shot?.visible){const safe=lateralDialogueShot(T,opts);if(safe?.visible||!shot)shot=safe;}
    if(shot){const first=!p.lateralFrame;p.lateralFrame=shot;p.position=shot.position;p.poseCamera=shot.position.clone();p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;if(first){p.dialogueStart=now;updateConversationGazes(now);}}
    p.lateralKey=key;p.dirty=false;p.lastCheck=now;
   }
   if(p.lateralFrame&&p.position){
-   // A very slow 4% optical push-in leaves the full safe composition
-   // intact. Never chase the speaking head or swing between speakers.
-   const t=T.MathUtils.smoothstep((now-(p.dialogueStart??now))/1000,0,2.7),zoom=p.renderZoom*interactionLens*(p.lateralFrame.cinematic?(.96+.04*t):1);
+   // Use the fitted optical zoom directly, rather than reducing
+   // every dialogue by the walking/gesture camera's zoom multiplier.
+   // Stationary two-shot: no swing between speaking characters.
+   const zoom=p.renderZoom*(p.userZoom??1);
    c.position.copy(p.position);c.lookAt(p.look);if(Math.abs(c.zoom-zoom)>.0001||c.aspect!==innerWidth/innerHeight){c.aspect=innerWidth/innerHeight;c.zoom=zoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
    const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
    return true;

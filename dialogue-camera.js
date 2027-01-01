@@ -338,3 +338,101 @@ export function interactionOrbitShot(T,{target,yaw,pitch,radius,zoom,room,obstac
  position.x=clamp(position.x,-room.x+.22,room.x-.22);position.z=clamp(position.z,-room.z+.22,room.z-.22);position.y=clamp(position.y,.42,room.h-.30);
  return {position,look:target.clone(),zoom:clamp(zoom*distance/Math.max(.31,radius),.08,3.2),distance};
 }
+
+// Portrait dialogue close-up: use a longer lens from a clear diagonal, fit
+// the two actual faces and shoulders in projection, and aim at their screen
+// bounds rather than the midpoint of the desk. A single real camera keeps
+// the office, both participants, and their positions unchanged.
+export function closeDialogueShot(T,{faces,origins,aspect,fov=48,room,obstacles=[],bystanders=[],distance=4.8,topNdc=.56,roomLimit=null,previous=null,headWidths=[.30,.30],canSee=null}){
+ const ratio=Math.max(.30,aspect),portrait=ratio<.88,vert=Math.tan(fov*Math.PI/360),clamp=T.MathUtils.clamp;
+ const top=clamp(topNdc,.13,.69),bottom=.78,edge=portrait?.94:.92;
+ const center=faces[0].clone().add(faces[1]).multiplyScalar(.5),line=Math.atan2(origins[1].x-origins[0].x,origins[1].z-origins[0].z);
+ const sep=Math.hypot(origins[1].x-origins[0].x,origins[1].z-origins[0].z),maxRange=clamp(Math.max(distance,sep*1.35+1.35),3.4,7.0);
+ const points=faces.map((f,i)=>{
+  const o=origins[i],torso=o.clone().lerp(f,.48),w=headWidths[i];
+  // The head is a true volume. The lower edge is a chest-level crop,
+  // not a waist/feet constraint disguised as a portrait.
+  return [[f,f.y+(w>=.34?.34:.29),w],[f,f.y-.12,w],[torso,f.y-.29,Math.max(w,.29)],[torso,f.y-.52,Math.max(w*.83,.25)]];
+ });
+ const u=new T.Vector3(),forward=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),axis=new T.Vector3(0,1,0),delta=new T.Vector3(),ray=new T.Vector3();
+ const clear=(pt,pos,boxes)=>{ray.copy(pos).sub(pt);const d=ray.length();return d>.38&&!Number.isFinite(closestCameraObstacle(T,boxes,pt,ray.multiplyScalar(1/d),d-.10,.075));};
+ // Recenter horizontal angular bounds using a real change of camera aim;
+ // no off-axis projection or view-offset state can leak into gameplay.
+ function measure(pos,look){
+  forward.copy(look).sub(pos).normalize();right.crossVectors(forward,axis).normalize();up.crossVectors(right,forward).normalize();
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;const heads=[],envelopes=[];
+  for(let i=0;i<2;i++){
+   const f=faces[i],w=headWidths[i];delta.copy(f).sub(pos);let z=delta.dot(forward);if(z<.65)return null;
+   heads.push({x:delta.dot(right)/(z*vert*ratio),y:delta.dot(up)/(z*vert),depth:z,r:w/(z*vert*ratio)});
+   const env={minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity};
+   for(const [base,y,width] of points[i])for(const side of [-1,1]){
+    delta.set(base.x,y,base.z).addScaledVector(right,side*width).sub(pos);z=delta.dot(forward)-.07;if(z<.48)return null;
+    const nx=delta.dot(right)/(z*vert*ratio),ny=delta.dot(up)/(z*vert);
+    env.minX=Math.min(env.minX,nx);env.maxX=Math.max(env.maxX,nx);env.minY=Math.min(env.minY,ny);env.maxY=Math.max(env.maxY,ny);
+   }
+   minX=Math.min(minX,env.minX);maxX=Math.max(maxX,env.maxX);minY=Math.min(minY,env.minY);maxY=Math.max(maxY,env.maxY);envelopes.push(env);
+  }
+  return {minX,maxX,minY,maxY,heads,envelopes};
+ }
+ const ranked=[];
+ const angles=portrait?[0,.22,-.22,.42,-.42,.59,-.59,.73,-.73,.86,-.86,1.00,-1.00]:[0,.18,-.18,.36,-.36,.52,-.52,.68,-.68,.82,-.82];
+ for(const sign of [-1,1])for(const offset of angles){
+  const yaw=line+sign*Math.PI/2+offset;u.set(Math.sin(yaw),0,Math.cos(yaw));
+  let limit=maxRange;
+  for(const [key,b] of [['x',room.x],['z',room.z]])if(Math.abs(u[key])>.0001)limit=Math.min(limit,((u[key]>0?b-.29:-b+.29)-center[key])/u[key]);
+  const lensOrigin=new T.Vector3(center.x,clamp(center.y-.16,1.01,room.h-.38),center.z);
+  if(roomLimit)limit=roomLimit(lensOrigin,u,limit);
+  if(limit<1.10)continue;
+  for(const d of [...new Set([limit,Math.min(limit,4.7),Math.min(limit,3.8),Math.min(limit,3.0),Math.min(limit,2.25),Math.min(limit,1.75)])]){
+   if(d<1.1)continue;
+   const pos=lensOrigin.clone().addScaledVector(u,d);if(obstacles.some(o=>o.containsPoint(pos)))continue;
+   const look=center.clone();let result=null;
+   // Fit the near and far heads equally to the visible screen. This removes
+   // the old 12% zoom loss and avoids giant foreground desks caused by an
+   // unnecessarily wide lens.
+   for(let j=0;j<3;j++){
+    result=measure(pos,look);if(!result)break;
+    const {minX,maxX,minY,maxY}=result;
+    const zFit=Math.min(3.2,2*edge/Math.max(.001,maxX-minX),(top+bottom)/Math.max(.001,maxY-minY));
+    const dx=(maxX+minX)*.5*vert*ratio;
+    // Use all room below the speech bubble, and keep the crowns close to
+    // its lower border, even when width (rather than height) is the limit.
+    const dy=(maxY-top/Math.max(.001,zFit))*vert;
+    const len=look.distanceTo(pos);
+    look.copy(pos).addScaledVector(forward,len).addScaledVector(right,clamp(dx,-.38,.38)*len).addScaledVector(up,clamp(dy,-.26,.26)*len);
+   }
+   result=measure(pos,look);if(!result)continue;
+   const {minX,maxX,minY,maxY,heads,envelopes}=result;
+   const zoom=Math.min(3.2,edge/Math.max(.001,maxX,-minX),top/Math.max(.001,maxY),bottom/Math.max(.001,-minY))*.985;
+   if(!Number.isFinite(zoom)||zoom<.12)continue;
+   const gap=Math.abs(heads[0].x-heads[1].x)*zoom,radii=(heads[0].r+heads[1].r)*zoom;
+   if(gap<Math.max(.19,radii*.86))continue;
+   const facing=faces.map((f,i)=>{
+    const target=faces[1-i].clone().sub(f),cam=pos.clone().sub(f),turn=Math.atan2(Math.sin(Math.atan2(cam.x,cam.z)-Math.atan2(target.x,target.z)),Math.cos(Math.atan2(cam.x,cam.z)-Math.atan2(target.x,target.z)));
+    return Math.cos(Math.abs(turn-clamp(turn*.67,-1.0,1.0)));
+   });
+   const minFace=Math.min(...facing),headSizes=heads.map(h=>h.r*zoom*ratio);
+   const minSize=Math.min(...headSizes),maxSize=Math.max(...headSizes),balance=minSize/maxSize;
+   // A diagonal can use portrait width much better than the old strict
+   // lateral frame. Never sacrifice one participant's face for the other.
+   if(minFace<.24||balance<.60)continue;
+   const visible=canSee?[true,true]:faces.map(f=>[f,f.clone().add(new T.Vector3(0,.14,0))].every(pt=>clear(pt,pos,obstacles)));
+   const unblocked=faces.map(f=>clear(f,pos,bystanders));
+   const crown=Math.max(...envelopes.map(e=>e.maxY))*zoom;
+   const chest=Math.min(...envelopes.map(e=>e.minY))*zoom;
+   const score=visible.filter(Boolean).length*300+unblocked.filter(Boolean).length*40+minSize*(portrait?2300:1150)+(minSize+maxSize)*(portrait?330:120)+balance*16+minFace*24
+    +Math.min(zoom,1.05)*38-Math.max(0,.50-zoom)*115-Math.max(0,.40-minFace)*60
+    -Math.abs(top-crown)*18- Math.abs(look.y-pos.y)/d*8+(heads[0].x<heads[1].x?2.5:0)+(previous?Math.cos(yaw-previous.yaw)*4:0);
+   const candidate={position:pos,look,zoom,yaw,pitch:Math.atan2(pos.y-look.y,d),score,visible:visible.every(Boolean),facing,gap,headNdc:heads.map(h=>({x:h.x*zoom,y:h.y*zoom,r:h.r*zoom})),envelopes:envelopes.map(e=>Object.fromEntries(Object.entries(e).map(([k,v])=>[k,v*zoom]))),points:faces.map(f=>f.toArray()),safeTop:top,safeBottom:bottom,safeSide:edge,cinematic:true,close:true,headSizes,balance,chest};
+   ranked.push(candidate);
+  }
+ }
+ ranked.sort((a,b)=>b.score-a.score);
+ if(canSee){
+  for(const candidate of ranked.slice(0,24)){
+   if(faces.every(f=>[f,f.clone().add(new T.Vector3(0,.14,0))].every(pt=>canSee(pt,candidate.position))))return candidate;
+  }
+  return null;
+ }
+ return ranked.find(p=>p.visible)??ranked[0]??null;
+}
