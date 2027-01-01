@@ -1,3 +1,4 @@
+import {mountOfficialFilm} from './official-microfilm.js?v=222';
 import {avatarLODLevel,currentAvatarLOD,setAvatarLOD} from './avatar-lod.js?v=214';
 import {frameInterval,createFramePacer,selectActorLOD} from './frame-performance.js?v=214';
 import {managerVisitorStance,isManagerVisitor,managerViewport,managerSideShot} from './manager-dialogue.js?v=185';
@@ -2147,7 +2148,7 @@ const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,join
 let listen=true,audioMuted=false;
 const quickMute=$('quickMute');
 function applyAudioOutput(){
- setGameAudioMuted(audioMuted);if(audioMuted)stopStoryVoice();if($('finalFilmVideo'))$('finalFilmVideo').muted=audioMuted;
+ setGameAudioMuted(audioMuted);cinematic?.officialIntro?.setMuted(audioMuted);if(audioMuted)stopStoryVoice();if($('finalFilmVideo'))$('finalFilmVideo').muted=audioMuted;
  voice.setListening(listen&&!audioMuted);
  quickMute.hidden=!joined;
  quickMute.setAttribute('aria-pressed',String(audioMuted));
@@ -2286,12 +2287,27 @@ function salaryCrowdShot(returnToCarla=false){
  const shot=salaryCrowdCamera(T,c.aspect,returnToCarla);
  c.position.copy(shot.position);c.zoom=shot.zoom;c.updateProjectionMatrix();c.lookAt(shot.aim);
 }
+const OFFICIAL_CARLA_INTRO=new URL('./assets/microfilms/carla-intro-cinema-4k.mp4',import.meta.url).href;
+function playLiveSalaryIntro(shot){
+ if(cinematic!==shot)return;shot.start=performance.now();playCarlaVoice('intro');toast('Carla: «Finalmente, ora per un mese il mio lavoro è finito.»');
+}
 function beginSalaryIntro(shot){
  if(shot.castLoading){
   $('startup').hidden=true;$('startup').querySelector('b').textContent=shot.castLoading.title;$('startup').querySelector('small').textContent=shot.castLoading.subtitle;shot.castLoading=null;
  }
  if(shot.previewRange?.[0]>0){shot.start=performance.now()-shot.previewRange[0]*1000;return;}
- playCarlaVoice('intro');toast('Carla: «Finalmente, ora per un mese il mio lavoro è finito.»');
+ stopPauVoice();clearSpeech();$('toast').classList.remove('show');
+ try{
+  // Preserve the actual room behind the landscape film, including on mobile.
+  shotRender(performance.now());
+  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_CARLA_INTRO,muted:audioMuted,onEnd:()=>{
+   if(cinematic!==shot)return;shot.officialIntro=null;
+   const lid=shot.old.userData.salaryLid,cap=shot.old.userData.salaryCap;
+   if(lid)lid.rotation.x=-1.52;if(cap)cap.position.y=1.165;shot.clicked=true;
+   // The video includes the entire button sequence. Resume at Pau's next scene.
+   shot.start=performance.now()-PAU_BLAST.buttonEnd*1000;
+  },onFallback:()=>{if(cinematic!==shot)return;shot.officialIntro=null;playLiveSalaryIntro(shot)}});
+ }catch(err){console.warn('Official Carla film fallback',err);playLiveSalaryIntro(shot);}
 }
 function beginSalaryCelebration(shot){
  clearSpeech();stopPauVoice();$('toast').classList.remove('show');shot.phase='celebration';
@@ -2435,6 +2451,7 @@ function restorePauReaction(pau,shot){
 function renderPauScene(now){
  const shot=cinematic;if(!shot)return;
  if(shot.castLoading){if(now<shot.castLoading.until&&shot.lineup.some(e=>!approvedActorReady(e.actor)))return;shot.start=now;beginSalaryIntro(shot);}
+ if(shot.officialIntro)return;
  const t=Math.max(shot.previewRange?.[0]??0,(now-shot.start)/1000),boom=t-PAU_BLAST.impact,stand=shot.old.userData.salaryStand,cap=shot.old.userData.salaryCap,lid=shot.old.userData.salaryLid;
  if(shot.previewRange&&t>=shot.previewRange[1]){finishPauScene();return;}
  if(t<PAU_BLAST.buttonEnd){
@@ -2505,7 +2522,7 @@ function renderPauScene(now){
  shotRender(now);
 }
 function finishPauScene(){
- const shot=cinematic;if(!shot)return;if(shot.castLoading){$('startup').hidden=true;$('startup').querySelector('b').textContent=shot.castLoading.title;$('startup').querySelector('small').textContent=shot.castLoading.subtitle;shot.castLoading=null;}stopPauAudio();stopPauVoice();clearSpeech();$('toast').classList.remove('show');
+ const shot=cinematic;if(!shot)return;shot.officialIntro?.dispose();shot.officialIntro=null;if(shot.castLoading){$('startup').hidden=true;$('startup').querySelector('b').textContent=shot.castLoading.title;$('startup').querySelector('small').textContent=shot.castLoading.subtitle;shot.castLoading=null;}stopPauAudio();stopPauVoice();clearSpeech();$('toast').classList.remove('show');
  const keepDamage=!shot.preview||shot.hadDamage||pressed;
  try{animatePauDamage(shot.damage,keepDamage?PAU_BLAST.settled:-1)}catch(e){console.warn('PAU effect cleanup:',e)}
  for(const [o,v] of shot.cut)o.visible=v;
