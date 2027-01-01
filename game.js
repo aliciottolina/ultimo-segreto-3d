@@ -5,7 +5,7 @@ import {createPeerPoseBudget,selectDetailedPeerShadows,crowdPolicy} from './crow
 import {socialInteractionShot,shotBlockers} from './social-camera.js?v=186';
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
 import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=166';
-import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=207';
+import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=208';
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=188';
@@ -21,7 +21,7 @@ import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {dialogueDock} from './speech-layout.js?v=139';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
-import {dialogueShot,robyDialogueShot} from './dialogue-camera.js?v=166';
+import {dialogueShot,robyDialogueShot,lateralDialogueShot} from './dialogue-camera.js?v=208';
 import {createRigGaze,seatedStance,isDialogue} from './conversation-gaze.js?v=166';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=159';
 import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=166';
@@ -1267,7 +1267,7 @@ function makeDivaActor(id){
 a.position.y=-.021;return a;
 }
 
-function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){import('./crew-avatar.js?v=207').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
+function makeActor(id){if(divaProfiles[id]){const actor=makeDivaActor(id);if(!NPC_NAMES[id]&&globalThis.location?.protocol?.startsWith('http')){import('./crew-avatar.js?v=208').then(m=>m.attachCrew(T,actor)).catch(e=>console.warn('Crew avatar '+id+': fallback',e));}return actor;}let a=new T.Group();s.add(a);let {hair,skin,shirt,pants,long,bob,bangs,curly,glasses,skirt}=looks[id];ball(0,1.58,0,.24,skin,a,[.86,1.1,.85]);ball(0,1.65,-.08,.25,hair,a,[1,1.15,.85]);ball(0,1.78,0,.22,hair,a,[1,.55,1]);if(long||bob||curly)for(let q of [-1,1])ball(q*.19,long?1.43:1.55,-.075,.145,hair,a,[.55,long?2.45:1.65,1.2]);if(bangs)ball(0,1.73,.14,.18,hair,a,[1,.4,.5]);if(curly)for(let i=0;i<8;i++){let t=i*Math.PI/4;ball(Math.sin(t)*.23,1.65+Math.cos(t)*.16,-.04,.105,hair,a)}for(let x of [-.085,.085]){ball(x,1.61,.192,.025,0x352a26,a);if(glasses){let m=new T.Mesh(new T.TorusGeometry(.064,.009,8,22),material(id==='annalisa'?0x345f89:0x26262d));m.position.set(x,1.61,.203);a.add(m)}}if(glasses)box(.045,.018,.018,0x26262d,0,1.61,.21,a);ball(0,1.55,.205,.035,skin,a);ball(0,1.12,0,.28,shirt,a,[.85,1.25,.56]);ball(0,.84,0,.24,pants,a,[1,.7,.7]);if(skirt)ball(0,.77,0,.25,pants,a,[1.15,.8,.75]);const limbs=[];for(let side of [-1,1]){let arm=new T.Group();arm.position.set(side*.25,1.3,0);a.add(arm);ball(0,-.17,0,.095,shirt,arm,[.85,2.1,.85]);ball(0,-.38,0,.075,skin,arm,[.8,1.8,.8]);let leg=new T.Group();leg.position.set(side*.12,.8,0);a.add(leg);ball(0,-.175,0,.104,pants,leg,[.87,2.0,.90]);const shin=new T.Group();shin.position.y=-.36;leg.add(shin);ball(0,-.175,0,.086,pants,shin,[.88,2.28,.92]);const foot=new T.Group();foot.position.y=-.35;shin.add(foot);const shoe=makeShoe(foot);limbs.push({arm,leg,shin,foot,shoe,side})}a.userData={limbs,phase:0,role:id,stride:0};a.position.y=-.021;return a}
 // Ambient colleagues are purely local scenery; they do not consume player slots.
 function ambientPerson(id,x,z,heading,activity,seated=false,phase=0){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),seated?-.24:0,Z(z));npc.rotation.y=heading;const style=looks[id];
@@ -1310,7 +1310,7 @@ function addStageNpc(id){
  const {head,mouth}=npc.userData.faceRig;npc.userData.npc=id;npc.userData.stage={clock:0,hold:0,lastCue:null};npc.userData.ambient={id,activity:'stage',seated:!!d.seated,phase:0,head,mouth,heading:d.yaw,home:npc.position.clone()};
  if(id==='mike'){const pack=new T.Group(),chip=new T.Group();for(const g of [pack,chip]){g.userData.interactionProp=true;npc.add(g);}box(.16,.22,.07,0xd78e33,0,.06,0,pack);box(.163,.035,.075,0x9b443a,0,.165,0,pack);box(.16,.027,.073,0x9b443a,0,-.045,0,pack);ball(0,.067,.041,.046,0xffddb0,pack,[1.15,.85,.18]);box(.064,.037,.018,0xf5c071,0,.012,.035,chip);npc.userData.stage.pack=pack;npc.userData.stage.chip=chip;}
  ambientPeople.push(npc);if(id==='mike')obs.push({x:X(d.x),z:Z(d.z),w:.46,d:.45});
- if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=207').then(m=>m.attachCrew(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Stage NPC '+id+' fallback:',e));
+ if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=208').then(m=>m.attachCrew(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Stage NPC '+id+' fallback:',e));
  return npc;
 }
 function holdStage(actor,ms=8000){if(actor?.userData.stage)actor.userData.stage.hold=performance.now()+ms;}
@@ -1419,7 +1419,7 @@ function addManager(id,x,z){
  const npc=makeActor(id);s.remove(npc);roomGroup.add(npc);npc.position.set(X(x),0,Z(z));npc.rotation.y=0;npc.userData.manager=id;npc.userData.npc=id;
  const {head,mouth}=npc.userData.faceRig;npc.userData.ambient={id,activity:'manager',seated:true,seatHeight:.59,heading:0,phase:0,head,mouth,home:npc.position.clone()};
  ambientPeople.push(npc);obs.push({x:X(x),z:Z(z),w:.43,d:.43});updateAmbientPerson(npc,0);
- if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=202').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
+ if(globalThis.location?.protocol?.startsWith('http'))import('./manager-avatar.js?v=208').then(m=>m.attachManager(T,npc)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Manager avatar '+id+': fallback',e));return npc;
 }
 // The cleaners are a unique roaming cast, not extra multiplayer slots.
 // Their route time is shared by clients online; brief social holds are local
@@ -1438,7 +1438,7 @@ function ensureRoamingCleaners(){
   actor.userData.cleaner=entry;roamingCleaners.push(entry);
   props.mop.userData.interactionProp=true;
   for(const g of [props.pack,props.chip,...props.poms]){g.userData.interactionProp=true;actor.add(g);}
-  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=207').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
+  if(globalThis.location?.protocol?.startsWith('http'))import('./crew-avatar.js?v=208').then(m=>m.attachCrew(T,actor)).then(()=>{shadowDirty=true;}).catch(e=>console.warn('Cleaner rig '+id+': fallback',e));
  }
 }
 function holdCleaner(actor,ms=8000,replace=false){
@@ -2924,9 +2924,9 @@ function performSocial(q){
  if(isDialogue(gesture)){movingNow=false;updateConversationGazes();}
  if(portraitView){portraitView.companion=partner;portraitView.distance=mobileRender?5.1:4.5;portraitView.dirty=true;
   if(portraitView.twoShot){
-   // The NPC turns only after the interaction starts; rebuild the frontal
+   // The NPC turns only after the interaction starts; rebuild the lateral
    // shot immediately and hold it for the complete spoken reply.
-   portraitView.dialogueShot=null;portraitView.socialFrame=null;portraitView.socialAttempted=false;portraitView.position=null;
+   portraitView.dialogueShot=null;portraitView.lateralFrame=null;portraitView.socialFrame=null;portraitView.socialAttempted=false;portraitView.position=null;
    if(speech?.actor===partner){const until=Math.max(actionUntil,speech.until);portraitView.expiresAt=until;actionUntil=until;partner.userData.socialUntil=until;holdStage(partner,Math.max(0,until-performance.now())+300);}
    followCamera(0);
   }
@@ -3069,12 +3069,12 @@ function beginInteractionView(q=null,sitting=false,expiresAt=performance.now()+(
  endPortraitView();manualLook=false;mobileOrbit=false;lookYaw=lookPitch=panX=panZ=panY=0;$('cameraReset').hidden=true;
  // An open side-on (or forward three-quarter) view of the gesture, with
  // framing independent from the persistent walking-camera zoom.
- const companion=q?.type==='social'&&q.actor!==a?q.actor:null,managerShot=!!companion?.userData.manager,robyShot=companion?.userData.npc==='roby'&&q?.gesture!=='socialhug',twoShot=!!companion&&(managerShot||['talk','insult'].includes(q?.gesture));
+ const companion=q?.type==='social'&&q.actor!==a?q.actor:null,managerShot=!!companion?.userData.manager,robyShot=companion?.userData.npc==='roby'&&q?.gesture!=='socialhug',dialogue=!!companion&&isDialogue(q?.gesture),twoShot=!!companion&&(managerShot||dialogue);
  const managerHeading=managerShot?(companion.userData.ambient?.heading??companion.rotation.y):heading;
  const cameraSide=side;
  const distance=companion?(mobileRender?5.1:4.5):(mobileRender?4.55:4.30);
- portraitView={kind:'interaction',yaw:managerShot?managerHeading+cameraSide*.94:heading+side*(sitting?.92:.70),heading:managerShot?managerHeading:heading,side:cameraSide,preferredSide:cameraSide,pitch:managerShot?.10:.29,distance,companion,managerShot,robyShot,twoShot,hit:sitting||managerShot||twoShot||robyShot?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
- $('portraitView').setAttribute('aria-pressed','true');followCamera(0);
+ portraitView={kind:'interaction',yaw:managerShot?managerHeading+cameraSide*.94:heading+side*(sitting?.92:.70),heading:managerShot?managerHeading:heading,side:cameraSide,preferredSide:cameraSide,pitch:managerShot?.10:.29,distance,companion,managerShot,robyShot,twoShot,dialogue,hit:sitting||managerShot||twoShot||robyShot?null:hit,sitting,expiresAt,target:q,manual:false,dirty:true,lastCheck:0,position:null,look:null,renderZoom:1};
+ $('portraitView').setAttribute('aria-pressed','true');if(!dialogue)followCamera(0);
 }
 function portraitZoom(factor){if(!portraitView)return;portraitView.distance=T.MathUtils.clamp(portraitView.distance*factor,1.05,5.8);portraitView.dirty=true;followCamera(0)}
 // Gaze belongs to the participants and persists for the entire dialogue, not
@@ -3115,7 +3115,17 @@ function updateConversationGazes(now=performance.now()){
  }
  for(let pass=0;pass<2;pass++)for(const [actor,partner] of links){
   const rig=gazeRig(actor);
-  if(rig){const goal=actorFaceWorld(T,partner);if(!pass||rig.direction().angleTo(goal.clone().sub(actorFaceWorld(T,actor)))>.075)rig.aim(goal,conversationSeat(actor));const dir=rig.direction();actor.userData.conversationHeading=Math.atan2(dir.x,dir.z);}
+  if(rig){
+   const goal=actorFaceWorld(T,partner);
+   // A natural open three-quarter pose: retain the partner as the point
+   // of attention, but turn each head at most 18 degrees toward the
+   // lateral lens. Feet and chair directions are unchanged.
+   const pv=portraitView;
+   if(pv?.dialogue&&pv.lateralFrame&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion))){
+    const own=actorFaceWorld(T,actor),dx=goal.x-own.x,dz=goal.z-own.z,d=Math.hypot(dx,dz);
+    if(d>.15){const heading=Math.atan2(dx,dz),cameraHeading=Math.atan2(pv.position.x-own.x,pv.position.z-own.z),open=heading+T.MathUtils.clamp(wrapAngle(cameraHeading-heading),-.31,.31);goal.x=own.x+Math.sin(open)*d;goal.z=own.z+Math.cos(open)*d;}
+   }
+   if(!pass||rig.direction().angleTo(goal.clone().sub(actorFaceWorld(T,actor)))>.075)rig.aim(goal,conversationSeat(actor));const dir=rig.direction();actor.userData.conversationHeading=Math.atan2(dir.x,dir.z);}
   else actor.userData.conversationHeading=actor.rotation.y;
   gazingActors.add(actor);
  }
@@ -3208,6 +3218,37 @@ function portraitCamera(dt){
  // Only recalculate collision rays on changes or at a modest rate in a
  // multiplayer two-shot. Static scenes do not add a per-frame ray cast.
  const now=performance.now();
+ // Every dialogue, including seated managers, stage NPCs, cleaners,
+ // Roby and multiplayer peers, uses the same side-on composition.
+ if(partner&&interaction&&p.dialogue){
+  const key=[a.position.x,a.position.z,partner.position.x,partner.position.z,a.userData.aliceModel?.height??0,partner.userData.aliceModel?.height??0,c.aspect];
+  const bubble=$('speechBubble'),rect=!bubble.hidden?bubble.getBoundingClientRect():null;
+  const narrow=c.aspect<.88,topNdc=T.MathUtils.clamp(Math.min(narrow?.40:.66,rect?.height?1-2*rect.bottom/innerHeight-.055:narrow?.40:.66),.13,.68);
+  const old=p.lateralKey;
+  if(p.dirty||now-p.lastCheck>500&&(!p.lateralFrame||key.some((v,i)=>Math.abs(v-(old?.[i]??v))>(i<4?.17:.025))||topNdc<p.lateralFrame.safeTop-.075)){
+   const hallLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u.x)>.001&&center.x*u.x<0){const cross=-center.x/u.x,z=center.z+u.z*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
+   const source=[a,partner],faces=source.map(o=>actorFaceWorld(T,o));
+   const heads=source.map(o=>{const id=o.userData.npc||o.userData.role;return id==='annalisa'?.37:['carla','pau','mirko'].includes(id)?.32:.30;});
+   const furniture=p.dialogueObstacles??=cameraOccluders(T,roomGroup);
+   const bystanders=interactionBystanders(partner).map(o=>new T.Box3(new T.Vector3(...o.min),new T.Vector3(...o.max)));
+   const opts={faces,origins:source.map(o=>o.position.clone()),aspect:c.aspect,fov:c.fov,room:b,obstacles:furniture,bystanders,distance:p.distance,topNdc,roomLimit:hallLimit,headWidths:heads,previous:p.lateralFrame};
+   let shot=lateralDialogueShot(T,opts);
+   // Box bounds may overestimate merged furniture. If no clear shot is
+   // found, check the actual mesh surfaces before using a lateral fallback.
+   if(!shot?.visible){
+    const meshes=worldPickMeshes(roomGroup,true).map(mesh=>{if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();return {mesh,box:mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld)};}),ray=new T.Raycaster(),direction=new T.Vector3(),hits=[],v=new T.Vector3();
+    const canSee=(point,pos)=>{direction.copy(point).sub(pos);const len=direction.length();if(len<.38)return false;ray.set(pos,direction.multiplyScalar(1/len));ray.near=.08;ray.far=len-.07;for(const {mesh,box} of meshes){if(!ray.ray.intersectBox(box,v)||!box.containsPoint(pos)&&v.distanceTo(pos)>ray.far)continue;hits.length=0;ray.intersectObject(mesh,false,hits);if(hits.length)return false;}return true;};
+    const exact=lateralDialogueShot(T,{...opts,obstacles:[],canSee});if(exact?.visible||!shot)shot=exact;
+   }
+   if(shot){p.lateralFrame=shot;p.position=shot.position;p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;}
+   p.lateralKey=key;p.dirty=false;p.lastCheck=now;
+  }
+  if(p.lateralFrame&&p.position){
+   c.position.copy(p.position);c.lookAt(p.look);if(c.zoom!==p.renderZoom||c.aspect!==innerWidth/innerHeight){c.aspect=innerWidth/innerHeight;c.zoom=p.renderZoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
+   const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
+   return true;
+  }
+ }
  // Carla and Pau have a dedicated lateral visitor-side conversation shot.
  // Neither character nor the desk is relocated to get this framing.
  if(partner&&interaction&&p.managerShot){
@@ -3375,7 +3416,7 @@ r.domElement.onpointermove=e=>{
   setZoom(pinch.zoom*pinchDistance()/pinch.distance);
   const mxDelta=mx-pinch.midX,myDelta=my-pinch.midY,mag=Math.hypot(mxDelta,myDelta),threshold=Math.max(2,change*.56);
   if(!mobileRender&&cameraZoom>DEFAULT_ZOOM&&(mag>threshold||pinch.panning)){if(mag>threshold){startLook();pinch.panning=true}const k=.009*Math.max(0,1-threshold/Math.max(1,mag));panX=T.MathUtils.clamp(pinch.panX+Math.cos(lookYaw)*mxDelta*k,-4,4);panZ=T.MathUtils.clamp(pinch.panZ-Math.sin(lookYaw)*mxDelta*k,-4,4);panY=T.MathUtils.clamp(pinch.panY+myDelta*k,-1.7,1.7);followCamera(0)}
- }else if(skipTap&&portraitView&&worldPointers.size===1){if(portraitView.managerShot)return;portraitView.yaw-=dx*.009;portraitView.pitch=T.MathUtils.clamp(portraitView.pitch+dy*.006,-.22,.67);portraitView.manual=true;portraitView.dirty=true;followCamera(0);
+ }else if(skipTap&&portraitView&&worldPointers.size===1){if(portraitView.managerShot||portraitView.dialogue)return;portraitView.yaw-=dx*.009;portraitView.pitch=T.MathUtils.clamp(portraitView.pitch+dy*.006,-.22,.67);portraitView.manual=true;portraitView.dirty=true;followCamera(0);
  }else if(skipTap&&mobileRender&&worldPointers.size===1&&cameraZoom>MIN_ZOOM){if(joyId===null&&!path.length){if(manualLook)resetView();if(!mobileOrbit){mobileOrbit=true;mobileYawTarget=mobileCameraYaw;}mobileYawTarget-=dx*.0045;$('cameraReset').hidden=false;}}else if(skipTap&&cameraZoom>DEFAULT_ZOOM&&worldPointers.size===1){startLook();lookYaw+=dx*.0045;lookPitch=T.MathUtils.clamp(lookPitch+dy*.0045,-1.08,.50);followCamera(0)}
 };
 $('cameraReset').onclick=()=>{if(cinematic||modal)return;if(mobileRender)mobileYawTarget=mobileCameraYaw=a.rotation.y;resetView();followCamera(0)};
@@ -3634,7 +3675,7 @@ function renderWorldFrame(){
  const p=portraitView;
  if(p?.kind!=='interaction'){r.render(s,c);return;}
  const hidden=[];
- const points=p.socialFrame?.points||p.objectShot?.points;
+ const points=p.lateralFrame?(p.companion?[actorFaceWorld(T,a).toArray(),actorFaceWorld(T,p.companion).toArray()]:p.lateralFrame.points):p.socialFrame?.points||p.objectShot?.points;
  if(points&&p.position){
   for(const actor of shotBlockers(c.position.toArray(),points,interactionBystanders(p.companion)))if(actor.visible){actor.visible=false;hidden.push(actor);}
  }

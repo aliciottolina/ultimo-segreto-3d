@@ -158,3 +158,83 @@ export function robyDialogueShot(T,{face,heading,playerFace,playerHeading=0,play
  }
  return best;
 }
+
+// Shared dialogue camera for every NPC and player: a strict lateral axis,
+// with two separately fitted head/shoulder envelopes and clear sight rays.
+// Only the view changes; the actors, chairs and desks keep their positions.
+export function lateralDialogueShot(T,{faces,origins,aspect,fov=48,room,obstacles=[],bystanders=[],distance=4.8,topNdc=.56,roomLimit=null,previous=null,headWidths=[.30,.30],canSee=null}){
+ const ratio=Math.max(.30,aspect),vert=Math.tan(fov*Math.PI/360),clamp=T.MathUtils.clamp;
+ const top=clamp(topNdc,.13,.68),bottom=.87,sideMargin=ratio<.88?.83:.88;
+ const line=Math.atan2(origins[1].x-origins[0].x,origins[1].z-origins[0].z);
+ const center=origins[0].clone().add(origins[1]).multiplyScalar(.5);
+ const highest=Math.max(...faces.map(f=>f.y+.31)),lowest=Math.min(...faces.map(f=>f.y-.57));
+ // The bubble occupies the upper screen. Offset the target so both crowns
+ // are below it, while including shoulders and chest of the lower speaker.
+ center.y=(highest+lowest)/2+(highest-lowest)*(.5-top/(top+bottom));
+ const maxD=clamp(Math.max(distance,origins[0].distanceTo(origins[1])*1.1+1.4),2.6,6.6);
+ const forward=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),worldUp=new T.Vector3(0,1,0),delta=new T.Vector3(),ray=new T.Vector3();
+ const clear=(pt,pos,boxes)=>{ray.copy(pos).sub(pt);const d=ray.length();return d>.38&&!Number.isFinite(closestCameraObstacle(T,boxes,pt,ray.multiplyScalar(1/d),d-.10,.09));};
+ let best=null;const ranked=[];
+ for(const sign of [-1,1])for(const offset of [0,.12,-.12,.24,-.24,.36,-.36])for(const pitch of [.04,.13,.22,.31]){
+  const yaw=line+sign*Math.PI/2+offset,u=new T.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
+  let limit=maxD;
+  if(u.x>.0001)limit=Math.min(limit,(room.x-.20-center.x)/u.x);else if(u.x<-.0001)limit=Math.min(limit,(-room.x+.20-center.x)/u.x);
+  if(u.z>.0001)limit=Math.min(limit,(room.z-.20-center.z)/u.z);else if(u.z<-.0001)limit=Math.min(limit,(-room.z+.20-center.z)/u.z);
+  if(u.y>.0001)limit=Math.min(limit,(room.h-.30-center.y)/u.y);
+  if(roomLimit)limit=roomLimit(center,u,limit);
+  if(limit<.85)continue;
+  for(const d of [...new Set([limit,Math.min(limit,3.8),Math.min(limit,2.7),Math.min(limit,1.8)])]){
+   const pos=center.clone().addScaledVector(u,d);if(pos.y<.85||obstacles.some(b=>b.containsPoint(pos)))continue;
+   forward.copy(center).sub(pos).normalize();right.crossVectors(forward,worldUp).normalize();up.crossVectors(right,forward).normalize();
+   let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity,invalid=false;
+   const heads=[],envelopes=[];
+   for(let i=0;i<2;i++){
+    const f=faces[i],o=origins[i],w=headWidths[i];
+    delta.copy(f).sub(pos);let z=delta.dot(forward);if(z<.50){invalid=true;break;}
+    heads.push({x:delta.dot(right)/(z*vert*ratio),y:delta.dot(up)/(z*vert),depth:z,r:w/(z*vert*ratio)});
+    const envelope={minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity};
+    // A conservative head volume (including hair) plus chest; use
+    // actor origin for the shoulders and actual rig face for the head.
+    for(const [base,y,width] of [[f,f.y+.31,w],[f,f.y-.12,w],[o,f.y-.30,.34],[o,f.y-.57,.35]]){
+     for(const side of [-1,1]){
+      delta.set(base.x,y,base.z).addScaledVector(right,side*width).sub(pos);z=delta.dot(forward)-.14;if(z<.23){invalid=true;break;}
+      const x=delta.dot(right)/(z*vert*ratio),yNdc=delta.dot(up)/(z*vert);
+      minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,yNdc);maxY=Math.max(maxY,yNdc);
+      envelope.minX=Math.min(envelope.minX,x);envelope.maxX=Math.max(envelope.maxX,x);envelope.minY=Math.min(envelope.minY,yNdc);envelope.maxY=Math.max(envelope.maxY,yNdc);
+     }
+    }
+    if(invalid)break;envelopes.push(envelope);
+   }
+   if(invalid||heads.length!==2)continue;
+   const zoom=Math.min(2.6,sideMargin/Math.max(.001,maxX,-minX),top/Math.max(.001,maxY),bottom/Math.max(.001,-minY));
+   if(!Number.isFinite(zoom)||zoom<.10)continue;
+   const gap=Math.abs(heads[0].x-heads[1].x)*zoom;
+   // For very close faces, require a visible gap at least between eyes.
+   if(gap<Math.max(.15,(heads[0].r+heads[1].r)*zoom*.53))continue;
+   const visible=canSee?[true,true]:faces.map(f=>[f,f.clone().add(new T.Vector3(0,.14,0))].every(pt=>clear(pt,pos,obstacles)));
+   const unblocked=faces.map(f=>clear(f,pos,bystanders));
+   const facing=faces.map((f,i)=>{
+    const target=origins[1-i].clone().sub(origins[i]),cam=pos.clone().sub(f);
+    const diff=Math.atan2(Math.sin(Math.atan2(cam.x,cam.z)-Math.atan2(target.x,target.z)),Math.cos(Math.atan2(cam.x,cam.z)-Math.atan2(target.x,target.z)));
+    // A small 18-degree open head pose (not a root/seat turn) is permitted.
+    return Math.cos(Math.max(0,Math.abs(diff)-.31));
+   });
+   const minFace=Math.min(...facing),headSize=Math.min(...heads.map(h=>h.r*zoom*ratio));
+   const score=visible.filter(Boolean).length*100+unblocked.filter(Boolean).length*16+minFace*90+Math.min(.3,headSize)*180+Math.min(1.3,gap)*14-Math.abs(offset)*45+(heads[0].x<heads[1].x?2:0)+(previous?Math.cos(yaw-previous.yaw)*3:0);
+   const candidate={position:pos,look:center.clone(),zoom,yaw,pitch,score,visible:visible.every(Boolean),facing,gap,headNdc:heads.map(h=>({x:h.x*zoom,y:h.y*zoom,r:h.r*zoom})),envelopes:envelopes.map(e=>Object.fromEntries(Object.entries(e).map(([k,v])=>[k,v*zoom]))),points:faces.map(f=>f.toArray()),safeTop:top,safeBottom:bottom,safeSide:sideMargin};
+   if(canSee)ranked.push(candidate);else if(!best||score>best.score)best=candidate;
+  }
+ }
+ if(canSee){
+  // Test exact surfaces only on the strongest geometric candidates.
+  // Avoid hundreds of expensive mesh raycasts on the mobile main thread.
+  ranked.sort((a,b)=>b.score-a.score);
+  for(const candidate of ranked.slice(0,32)){
+   const vis=faces.map(f=>[f,f.clone().add(new T.Vector3(0,.14,0))].every(pt=>canSee(pt,candidate.position)));
+   candidate.visible=vis.every(Boolean);candidate.score-=100*vis.filter(v=>!v).length;
+   if(!best||candidate.score>best.score)best=candidate;
+   if(candidate.visible)return candidate;
+  }
+ }
+ return best;
+}

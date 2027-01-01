@@ -1,5 +1,5 @@
 import {installArmVolume} from './arm-volume.js?v=201';
-import {applyNPCProportions} from './npc-proportions.js?v=202';
+import {applyNPCProportions} from './npc-proportions.js?v=208';
 import {npcSurfaceMaterial} from './npc-appearance.js?v=190';
 import {cleanerMaterial} from './cleaner-material.js?v=190';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
