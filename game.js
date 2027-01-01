@@ -1,4 +1,4 @@
-import {mountOfficialFilm} from './official-microfilm.js?v=222';
+import {mountOfficialFilm} from './official-microfilm.js?v=239';
 import {avatarLODLevel,currentAvatarLOD,setAvatarLOD} from './avatar-lod.js?v=214';
 import {frameInterval,createFramePacer,selectActorLOD} from './frame-performance.js?v=214';
 import {managerVisitorStance,isManagerVisitor,managerViewport,managerSideShot} from './manager-dialogue.js?v=185';
@@ -2199,7 +2199,7 @@ const voice=makeOfficeVoice({identity:()=>({room,player:playerId,token,role,join
 let listen=true,audioMuted=false;
 const quickMute=$('quickMute');
 function applyAudioOutput(){
- setGameAudioMuted(audioMuted);cinematic?.officialIntro?.setMuted(audioMuted);if(audioMuted)stopStoryVoice();if($('finalFilmVideo'))$('finalFilmVideo').muted=audioMuted;
+ setGameAudioMuted(audioMuted);cinematic?.officialIntro?.setMuted(audioMuted);if(cinematic?.sofiaFallbackAudio)cinematic.sofiaFallbackAudio.muted=audioMuted;if(audioMuted)stopStoryVoice();if($('finalFilmVideo'))$('finalFilmVideo').muted=audioMuted;
  voice.setListening(listen&&!audioMuted);
  quickMute.hidden=!joined;
  quickMute.setAttribute('aria-pressed',String(audioMuted));
@@ -2339,6 +2339,8 @@ function salaryCrowdShot(returnToCarla=false){
  c.position.copy(shot.position);c.zoom=shot.zoom;c.updateProjectionMatrix();c.lookAt(shot.aim);
 }
 const OFFICIAL_RAIN=new URL('./assets/microfilms/salary-celebration-cinema-4k.mp4',import.meta.url).href;
+const OFFICIAL_SOFIA=new URL('./assets/microfilms/sofia-relax-cinema-4k.mp4',import.meta.url).href;
+const OFFICIAL_SOFIA_VOICE=new URL('./assets/microfilms/sofia-relax-voice.mp3',import.meta.url).href;
 const OFFICIAL_CARLA_SMALL=new URL('./assets/microfilms/carla-small-button-cinema-4k.mp4',import.meta.url).href;
 const OFFICIAL_PAU=new URL('./assets/microfilms/pau-explosion-cinema-4k.mp4',import.meta.url).href;
 const OFFICIAL_CARLA_INTRO=new URL('./assets/microfilms/carla-intro-cinema-4k.mp4',import.meta.url).href;
@@ -2723,6 +2725,30 @@ function relaxCamera(t){
  const view=t<6.2?{pos:[10.35,2.35,7.35],aim:[BAR.x-.25,1.37,BAR.z+.38],zoom:1.0}:t<12?{pos:[11.20,2.6,11.65],aim:[8.40,1.15,8.0],zoom:.88}:{pos:[10.45,2.40,12.65],aim:[6.8,1.20,8.8],zoom:.94};
  c.position.set(X(view.pos[0]),view.pos[1],Z(view.pos[2]));c.lookAt(X(view.aim[0]),view.aim[1],Z(view.aim[2]));c.zoom=t>=12?Math.min(view.zoom,.88*c.aspect):mobileRender?view.zoom*.73:view.zoom;c.updateProjectionMatrix();
 }
+// The approved sofa invitation occupies the original six-second bar beat.
+// The synchronized server clock, seating choreography and final film timing
+// stay unchanged. A late-loading player seeks to the shared playhead.
+function beginOfficialSofia(shot){
+ if(shot.officialSofiaAttempted)return;
+ shot.officialSofiaAttempted=true;stopStoryVoice();clearSpeech();
+ const fallback=()=>{if(cinematic!==shot)return;shot.officialIntro=null;shot.officialSofiaFailed=true;};
+ try{
+  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_SOFIA,muted:audioMuted,
+   startAtSeconds:()=>Math.max(0,(storyNow()-shot.startAt)/1000),
+   onEnd:()=>{if(cinematic===shot)shot.officialIntro=null;},onFallback:fallback});
+ }catch(err){console.warn('Official Sofia film fallback',err);fallback();}
+}
+function playSofiaFallback(shot,sofia,t){
+ if(shot.sofiaFallbackStarted)return;shot.sofiaFallbackStarted=true;
+ speak(sofia,'Sofia',SOFIA_LINE);
+ const audio=new Audio(OFFICIAL_SOFIA_VOICE);shot.sofiaFallbackAudio=audio;audio.muted=audioMuted;
+ audio.addEventListener('loadedmetadata',()=>{if(cinematic===shot){audio.currentTime=Math.min(Math.max(0,(storyNow()-shot.startAt)/1000),Math.max(0,audio.duration-.05));}},{once:true});
+ if(t<4800)audio.play().catch(()=>{});
+}
+function disposeSofiaMedia(shot){
+ shot.officialIntro?.dispose();shot.officialIntro=null;
+ if(shot.sofiaFallbackAudio){shot.sofiaFallbackAudio.pause();shot.sofiaFallbackAudio.removeAttribute('src');shot.sofiaFallbackAudio=null;}
+}
 function renderRelaxFinale(now){
  const shot=cinematic,clockNow=storyNow(),elapsed=Math.max(0,clockNow-shot.startAt),t=Math.min(RELAX_INTRO_MS,elapsed);
  if(mode==='solo')finaleState=finaleSnapshot(soloFinaleRow,clockNow);
@@ -2734,7 +2760,7 @@ function renderRelaxFinale(now){
    actor.position.x=X(p.x);actor.position.z=Z(p.z);actor.rotation.y=p.heading;animateActor(actor,p.action==='walk',dt,p.action==='sit'?'sit':'');
    if(id==='sofia'){sofia=actor;sofiaPose=p;}
   }
-  if(t>600&&t<4800)storySpeak('sofia-offer','sofia',SOFIA_LINE,sofia);
+  if(t>600&&t<4800&&shot.officialSofiaFailed)playSofiaFallback(shot,sofia,t);
   if(sofia){
    const bar=roomGroup.userData.robyBar,carry=sofiaPose.tray==='hand',onTable=sofiaPose.tray==='table';
    if(bar)bar.tray.visible=!carry&&!onTable;shot.tray.visible=carry||onTable;
@@ -2743,6 +2769,8 @@ function renderRelaxFinale(now){
    else if(t>4800){const reach=new T.Vector3(X(BAR.x-.19),1.16,Z(BAR.z+.10));cinematicReach(sofia,reach,.85);}
   }
   relaxCamera(t/1000);shotRender(now);
+  if(t<4800&&!shot.officialSofiaAttempted)beginOfficialSofia(shot);
+  if(t>=6400&&(shot.officialIntro||shot.sofiaFallbackAudio)){disposeSofiaMedia(shot);clearSpeech();}
   if(t>=RELAX_INTRO_MS)shot.finalPose=true;
  }
  if(elapsed>=RELAX_INTRO_MS){
@@ -2753,7 +2781,7 @@ function renderRelaxFinale(now){
 }
 function finishRelaxFinale(){
  const shot=cinematic;if(shot?.kind!=='finale')return;
- stopStoryVoice();clearSpeech();const video=$('finalFilmVideo');video.pause();$('finalFilm').hidden=true;
+ disposeSofiaMedia(shot);stopStoryVoice();clearSpeech();const video=$('finalFilmVideo');video.pause();$('finalFilm').hidden=true;
  for(const entry of shot.lineup||[]){
   const slot=shot.slots.find(q=>q.role===entry.actor.userData.role);
   if(entry.temporary){releaseActor(entry.actor);continue;}

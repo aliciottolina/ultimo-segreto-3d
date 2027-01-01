@@ -1,5 +1,5 @@
 // Official pre-rendered intro. No autoplay audio overlap; live scene is the fallback.
-export function mountOfficialFilm({url,muted=false,onEnd,onFallback}){
+export function mountOfficialFilm({url,muted=false,startAtSeconds=0,onEnd,onFallback}){
  const overlay=document.createElement('div');overlay.id='officialMicrofilm';overlay.setAttribute('aria-label','Filmato ufficiale');
  const video=document.createElement('video');video.id='officialMicrofilmVideo';video.playsInline=true;video.preload='auto';video.muted=muted;video.disablePictureInPicture=true;video.setAttribute('playsinline','');
  const prompt=document.createElement('div');prompt.className='official-film-prompt';prompt.setAttribute('role','status');prompt.textContent='Caricamento filmato…';
@@ -16,5 +16,8 @@ export function mountOfficialFilm({url,muted=false,onEnd,onFallback}){
  video.onwaiting=()=>{if(!waitingForTap){prompt.hidden=false;prompt.firstChild.textContent='Caricamento filmato…';play.hidden=true}};
  video.onended=()=>finish(true);video.onerror=()=>finish(false);
  timer=setInterval(()=>{if(done||document.hidden){lastProgress=performance.now();return}if(performance.now()-lastProgress>(waitingForTap?18000:12000))finish(false)},1000);
+ if(startAtSeconds){
+  video.addEventListener('loadedmetadata',()=>{if(done)return;const offset=typeof startAtSeconds==='function'?startAtSeconds():startAtSeconds;if(Number.isFinite(offset)&&Number.isFinite(video.duration)){video.currentTime=Math.min(Math.max(0,offset),Math.max(0,video.duration-.05));}},{once:true});
+ }
  video.src=url;begin();return {dispose,setMuted(value){video.muted=!!value}};
 }
