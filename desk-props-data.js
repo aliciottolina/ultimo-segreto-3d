@@ -6,7 +6,7 @@ export const DESK_PROPS=[
  row('alice','puzzle','Puzzle','puzzle','Manca sempre l’ultimo pezzo!',1,4700),
  row('alice','agenda','Agenda organizzativa','agenda','Excel, turni, stipendi… Aiuto!',2,4900),
  row('sofia','mug','Tazzona di caffè','sip','Carburante della TL!',0),
- row('sofia','dino','Dinosauro','dino','Raaawr! Il caos è sotto controllo.',1,4400),
+ row('sofia','polish','Smalto','polish','Un ritocchino alle unghie!',1,6200),
  row('sofia','chaos','Manuale anti-caos','read','Protocollo anti-caos… non pervenuto.',2,4800),
  row('annalisa','crystal','Sfera di cristallo','crystal','Vedo… un complotto!',0,4700),
  row('annalisa','dossier','Dossier dei complotti','read','Informazioni strettamente riservate.',1,4800),

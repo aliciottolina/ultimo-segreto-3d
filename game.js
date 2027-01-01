@@ -14,10 +14,10 @@ import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.modul
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=221';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
-import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=221';
-import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=187';
-import {makePersonalDesks,personalModel} from './desk-personal.js?v=221';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=221';
+import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=226';
+import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=226';
+import {makePersonalDesks,personalModel} from './desk-personal.js?v=226';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=226';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=221';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
@@ -1739,7 +1739,7 @@ function interactionArms(actor){
 }
 function clearInteraction(actor){
  const d=actor?.userData,state=d?.interaction;if(!state)return;
- if(state.source&&state.sourceHeld){const source=state.source;source.userData.heldCount=Math.max(0,(source.userData.heldCount||1)-1);if(!source.userData.heldCount)source.visible=true;}
+ if(state.source&&state.sourceHeld){const source=state.source;source.userData.heldCount=Math.max(0,(source.userData.heldCount||1)-1);if(!source.userData.heldCount){source.visible=true;source.userData.polishOpen?.removeFromParent();delete source.userData.polishOpen;}}
  if(state.puzzlePart){state.puzzlePart.visible=true;if(!state.puzzlePlaced&&state.puzzleStart)state.puzzlePart.position.copy(state.puzzleStart);}
  if(state.source&&state.originalPose){state.source.position.copy(state.originalPose.position);state.source.quaternion.copy(state.originalPose.quaternion);}
  if(state.visual){state.visual.removeFromParent();state.visual.traverse(o=>{if(o.isMesh&&!o.userData.sharedInteractionGeometry&&!Array.from(geometries.values()).includes(o.geometry)&&o.geometry!==sphere)o.geometry.dispose();});}
@@ -1788,7 +1788,7 @@ function remoteInteractionTarget(actor,action){
 function initPersonalInteraction(actor,state,d){
  const parent=new T.Group();parent.userData.interactionProp=true;actor.add(parent);
  const heldKind=d.mode==='puzzle'?'piece':d.mode==='snack'?'sweet':d.kind;
- const heldVariant=['bracelet','mic'].includes(d.mode)?'held':'desk';
+ const heldVariant=d.mode==='polish'?'brush':['bracelet','mic'].includes(d.mode)?'held':'desk';
  const closed=personalModel(T,heldKind,heldVariant);parent.add(closed);state.personalClosed=closed;
  if(['read','agenda','jewels'].includes(d.mode)){const open=personalModel(T,d.kind,'open');open.visible=false;parent.add(open);state.personalOpen=open;}
  if(d.mode==='puzzle'&&state.source){
@@ -1813,7 +1813,7 @@ function animatePersonalInteraction(actor,state,t,h,anchor,width,left,right){
  else if(mode==='crystal'){center=[0,h-.16+.043*Math.sin(t*14)*hold,.36];span=.09;offset=[0,.062,.025];roll=.14;}
  else if(mode==='sip'){center=[.11,T.MathUtils.lerp(h-.16,mouthY,hold),.32-.065*hold];offset=[-.065,.035,.015];rx=-.43*hold;rz=.06*hold;}
  else if(mode==='snack'){center=[.08,T.MathUtils.lerp(h-.20,mouthY,hold),.35-.075*hold];offset=[0,.015,.025];}
- else if(mode==='dino'){center=[.18,h-.09+.06*wave*hold,.37];offset=[0,.068,.015];yaw=.34+wave*.24*hold;rz=.12*wave*hold;}
+ else if(mode==='polish'){center=[.095,h-.26,.37];offset=[0,0,0];roll=.08;}
  else if(mode==='mask'){center=[0,headY-.018,.32];span=.098;offset=[0,.04,.014];}
  else if(mode==='headset'){center=[0,headY+.095,.23];span=.13;offset=[0,.075,0];}
  else if(mode==='mic'||mode==='radio'){center=[.10,T.MathUtils.lerp(h-.20,mouthY-.035,hold),.30];offset=[0,.080,.012];rx=-.12;}
@@ -1833,11 +1833,17 @@ function animatePersonalInteraction(actor,state,t,h,anchor,width,left,right){
  }
  if(mode==='headset'&&t>.43&&t<.77){const dance=smooth(.44,.49)*(1-smooth(.70,.77));LGoal=mix(LGoal,[-width-.10,h-.05+.055*wave,.26],dance);RGoal=mix(RGoal,[width+.10,h-.05-.055*wave,.27],dance);}
  if(mode==='bracelet'){LGoal=mix([-width-.05,h-.31,.14],[-.045,h-.22,.38],hold);RGoal=mix(RGoal,[.049,h-.22,.37],hold);}
- if(mode==='dino')LGoal=[-width-.06,h-.22+.06*wave*hold,.27];
+ if(mode==='polish')LGoal=mix([-width-.05,h-.34,.13],[-.075,h-.29,.36],hold);
  if(mode==='mic'||mode==='radio')LGoal=[-width-.10,h-.23+.045*Math.sin(t*17)*hold,.24];
  if(mode==='mirror')LGoal=mix([-width-.05,h-.33,.12],[-.075,mouthY-.06,.24],hold);
  if(mode==='agenda'&&t>.53&&t<.76){const despair=smooth(.52,.61)*(1-smooth(.69,.77));RGoal=mix(RGoal,[width+.025,headY+.04,.17],despair);}
  if(LGoal)reachArm(T,actor,left,LGoal,reach,roll);
+ if(mode==='polish'&&left?.hand){
+  // Keep the forearms low and bring the brush toward the real opposite hand.
+  const nail=actor.worldToLocal(left.hand.getWorldPosition(new T.Vector3()));
+  const stroke=Math.sin(t*82)*.018;
+  RGoal=mix(RGoal,[Math.max(.055,nail.x+.15),nail.y+.055+.010*Math.cos(t*82),nail.z+.025+stroke],hold);
+ }
  if(RGoal)reachArm(T,actor,right,RGoal,reach,-roll);
  const hand=(chain,fallback)=>chain?.hand?actor.worldToLocal(chain.hand.getWorldPosition(new T.Vector3())):new T.Vector3(...fallback);
  const L=hand(left,[-.14,h-.23,.31]),R=hand(right,[.14,h-.23,.31]);
@@ -1847,8 +1853,15 @@ function animatePersonalInteraction(actor,state,t,h,anchor,width,left,right){
  // Hide only the item being handled. A jar or puzzle itself stays put
  // while one real candy / loose puzzle piece is taken from it.
  const take=state.source&&!['snack','puzzle'].includes(mode)&&show;
- if(take&&!state.sourceHeld){state.sourceHeld=true;state.source.userData.heldCount=(state.source.userData.heldCount||0)+1;state.source.visible=false;}
- if(!take&&state.sourceHeld){state.sourceHeld=false;state.source.userData.heldCount=Math.max(0,(state.source.userData.heldCount||1)-1);if(!state.source.userData.heldCount)state.source.visible=true;}
+ if(take&&!state.sourceHeld){
+  const source=state.source;state.sourceHeld=true;source.userData.heldCount=(source.userData.heldCount||0)+1;source.visible=false;
+  if(mode==='polish'&&source.parent&&!source.userData.polishOpen){
+   const open=personalModel(T,'polish','open');open.scale.copy(source.scale);open.rotation.copy(source.rotation);open.position.copy(source.position);
+   open.position.y+=(open.userData.modelHeight-source.userData.modelHeight)*source.scale.y/2;
+   source.parent.add(open);source.userData.polishOpen=open;
+  }
+ }
+ if(!take&&state.sourceHeld){state.sourceHeld=false;const source=state.source;source.userData.heldCount=Math.max(0,(source.userData.heldCount||1)-1);if(!source.userData.heldCount){source.visible=true;source.userData.polishOpen?.removeFromParent();delete source.userData.polishOpen;}}
  const pos=(two?L.clone().add(R).multiplyScalar(.5):R.clone()).add(new T.Vector3(...offset));const from=new T.Vector3(...anchor);
  if(loose){pos.copy(R).add(new T.Vector3(0,.012,0));}
  else pos.lerpVectors(from,pos,Math.max(.05,lift));
@@ -1861,6 +1874,14 @@ function animatePersonalInteraction(actor,state,t,h,anchor,width,left,right){
  }
  if(mode==='mask'&&hold>.04){pos.lerp(new T.Vector3(face.x,face.y-.022,face.z+.068),hold*.82);g.scale.setScalar(T.MathUtils.lerp(scale,1.05,hold));g.rotation.y=0;}
  if(mode==='camera'||mode==='binoculars'){g.rotation.y=0;}
+ if(mode==='polish'){
+  const nail=L.clone().add(new T.Vector3(.012,.012,.035+Math.sin(t*82)*.018));
+  const toward=nail.sub(R);if(toward.lengthSq()<1e-6)toward.set(-1,-.3,.1);toward.normalize();
+  const tipDirection=new T.Vector3(0,-1,0).lerp(toward,hold).normalize();
+  g.quaternion.setFromUnitVectors(new T.Vector3(0,-1,0),tipDirection);
+  pos.copy(R).addScaledVector(tipDirection,.043*scale);
+  pos.lerpVectors(from,pos,Math.max(.05,lift));
+ }
  if(state.personalOpen){const opened=t>.39&&t<.75;state.personalOpen.visible=opened;state.personalClosed.visible=!opened;}
  if(state.personalFlash)state.personalFlash.visible=t>.51&&t<.55;
  g.position.copy(pos);g.visible=show;shadowDirty=true;
@@ -3339,7 +3360,7 @@ function automaticObjectShot(p,b,holding=false){
  let handPoints=null;
  if(holding&&visual?.visible){
   visual.getWorldPosition(work);
-  const two=['hug','read','agenda','crystal','mask','headset','camera','binoculars','jewels','bracelet'].includes(personal?.mode)||['read','jacket','search','pickup','deliver'].includes(action);
+  const two=['hug','read','agenda','crystal','mask','headset','camera','binoculars','jewels','bracelet','polish'].includes(personal?.mode)||['read','jacket','search','pickup','deliver'].includes(action);
   handPoints=interactionArms(a).filter(chain=>chain.hand&&(two||chain.side===1)).map(chain=>chain.hand.getWorldPosition(new T.Vector3()).toArray());
  }
 

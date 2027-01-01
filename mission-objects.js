@@ -1,4 +1,4 @@
-import {DESK_ACTIONS} from './desk-props-data.js';
+import {DESK_ACTIONS} from './desk-props-data.js?v=226';
 import {RELAX_LAYOUT} from './relax-layout.js?v=221';
 // Provisional collection targets for the first gameplay test.
 // Replace these records when the personal objects have been agreed, leaving

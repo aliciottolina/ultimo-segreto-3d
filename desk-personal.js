@@ -1,5 +1,5 @@
 import {mergeGeometries} from './vendor/utils/BufferGeometryUtils.js';
-import {DESK_PROPS,DESK_SLOTS} from './desk-props-data.js?v=187';
+import {DESK_PROPS,DESK_SLOTS} from './desk-props-data.js?v=226';
 
 // Lightweight, original, reusable models; all solid pieces of a prop are
 // batched into one vertex-colour mesh. No external files or extra textures.
@@ -72,14 +72,26 @@ function build(T,kind,variant){
   b([0,.007,0],.062,.014,.052,0xf0ca87);e([.029,.007,0],.015,.007,.015,0xf0ca87);e([0,.007,.024],.015,.007,.014,0xf0ca87);
  }else if(kind==='mug'){
   cy([0,.092,0],.081,.067,.166,0xb86546);cy([0,.179,0],.071,.071,.005,0x5c3626);tor([0,.179,0],.076,.007,0xf1c5a5,[Math.PI/2,0,0]);tor([.087,.10,0],.045,.013,0xb86546,[0,0,0]);b([0,.084,.074],.075,.050,.003,0xe8c5a2);for(let i=0;i<3;i++)b([0,.077+i*.014,.077],.048-i*.007,.005,.003,0x6d4636);
- }else if(kind==='dino'){
-  const green=0x6a9857,belly=0xd9c280,dark=0x456741;
-  e([-.015,.126,0],.119,.092,.057,green,[0,0,.33]);e([.066,.235,0],.086,.072,.054,green,[0,0,.48]);e([.132,.248,.007],.095,.050,.063,green);e([.133,.203,.007],.093,.022,.054,belly);b([.145,.224,.007],.132,.012,.095,0x584b44);
-  for(const side of [-1,1]){
-   e([.095,.265,side*.050],.012,.014,.006,ivory);e([.10,.264,side*.056],.007,.010,.003,ink);
-   for(let i=0;i<4;i++)poly([[-.009,0],[.009,0],[0,-.015]],.003,[.102+i*.032,.230,side*.046],ivory);
-   rod([-.038,.12,side*.038],[-.062,.05,side*.065],.029,dark);e([-.035,.025,side*.065],.052,.025,.033,green);rod([.04,.159,side*.046],[.091,.145,side*.071],.013,green);
-  }rod([-.095,.111,0],[-.183,.105,0],.034,green);rod([-.183,.105,0],[-.23,.14,0],.018,green);ball([-.23,.14,0],.018,green);
+ }else if(kind==='polish'){
+  // Rounded-square lacquer bottle with glass-coloured base, label and cap.
+  const pink=0xd34b8a,cap=0x29272e;
+  if(variant==='brush'){
+   cy([0,.126,0],.022,.025,.070,cap);
+   cy([0,.061,0],.0035,.004,.064,0x35323a);
+   e([0,.018,0],.008,.016,.005,pink);
+  }else{
+   b([0,.010,0],.082,.020,.069,0xe7bdcf);
+   b([0,.056,0],.082,.082,.069,pink);
+   for(const side of [-1,1])e([side*.032,.056,0],.011,.041,.035,pink);
+   b([0,.062,.036],.055,.041,.003,0xf6e6e9);
+   b([0,.067,.039],.036,.005,.002,0xb85d85);
+   b([0,.053,.039],.022,.004,.002,0xb85d85);
+   b([-.030,.060,.036],.006,.055,.002,0xf1a9c8);
+   cy([0,.098,0],.021,.028,.018,pink);
+   cy([0,.108,0],.018,.018,.008,0xe8a6c5);
+   if(variant==='open')cy([0,.113,0],.011,.011,.003,0x932b58);
+   else{cy([0,.138,0],.022,.025,.062,cap);cy([0,.171,0],.022,.022,.005,0x44404a);}
+  }
  }else if(kind==='crystal'){
   cy([0,.021,0],.095,.115,.042,0x8e643c);cy([0,.057,0],.073,.089,.030,metal);ball([0,.153,0],.103,0xa890d9);e([-.039,.198,.066],.037,.028,.012,0xded0f9);e([.040,.117,.077],.022,.031,.009,0x6657b2);
  }else if(kind==='mask'){
@@ -140,9 +152,9 @@ export function makePersonalDesks(T,roles,toX,toZ,group,station){
  for(const d of DESK_PROPS){
   const [x,z]=roles.find(r=>r.id===d.owner).desk,[dx,dz]=DESK_SLOTS[d.slot];
   const model=personalModel(T,d.kind),base=.91476;
-  const scale=d.kind==='dino'?.75:d.kind==='bunny'?.84:d.kind==='mic'?.90:1;
+  const scale=d.kind==='bunny'?.84:d.kind==='mic'?.90:1;
   model.scale.setScalar(scale);model.position.set(toX(x+dx),0,toZ(z+dz));
-  model.rotation.y=d.kind==='dino'?-.42:d.kind==='cat'||d.kind==='bunny'?-.10:d.kind==='camera'?.12:0;
+  model.rotation.y=d.kind==='polish'?-.16:d.kind==='cat'||d.kind==='bunny'?-.10:d.kind==='camera'?.12:0;
   // Use the rotated mesh's real bounds, including handles and decorations.
   model.updateMatrixWorld(true);const bounds=new T.Box3().setFromObject(model);
   const left=toX(x)-1.20,right=toX(x)+1.20,back=toZ(z)-.492,front=toZ(z)+.492;
