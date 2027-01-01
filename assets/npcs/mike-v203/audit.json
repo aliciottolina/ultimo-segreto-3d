@@ -1,0 +1,24 @@
+{
+  "role": "mike",
+  "triangles": 290000,
+  "vertices": 152765,
+  "headProtected": 87432,
+  "rigidFace": 81332,
+  "textureSha256": "f0a529ed7d76478d0dc2be6d16f02efd760ee322f4041ba98517830c5e523c7a",
+  "rigSha256": "7c1c2cf19211caec67446f5bc6a6b52bf800d5af53cb42a50bb5c2e1877ff202",
+  "parts": 12,
+  "gzipBytes": 10139220,
+  "face": [
+    0.0,
+    1.475,
+    0.203
+  ],
+  "clearance": 0.135,
+  "animationTracksExact": true,
+  "sourceShadedSha256": "8fe67638c87f6684a3938e3a13ac25b44f3badf736a8ac50edd281158d607e3b",
+  "worldHeight": 2.06,
+  "headHeightMeasured": 0.4413,
+  "sourceGlassesPreserved": true,
+  "sourceHeadCoordinatesPreserved": true,
+  "gestureFit": "snack: corrected reach endpoint to match original mouth; same clock/cycle"
+}

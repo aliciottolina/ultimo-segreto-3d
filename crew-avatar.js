@@ -1,12 +1,12 @@
 import {installArmVolume} from './arm-volume.js?v=201';
 import {applyElbowPatch} from './elbow-patches.js?v=184';
 import {npcSurfaceMaterial,refineNPCSurface,tuneNPCSurface} from './npc-appearance.js?v=190';
-import {applyNPCProportions} from './npc-proportions.js?v=202';
+import {applyNPCProportions} from './npc-proportions.js?v=203';
 import {cleanerMaterial} from './cleaner-material.js?v=190';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=202';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=203';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
@@ -15,7 +15,7 @@ import {resizeCastana} from './castana-proportions.js?v=150';
 import {repairAnnalisaArms} from './annalisa-arm-rig.js?v=147';
 import {createMirkoCurls} from './mirko-curly.js?v=139';
 // Native original rig for all approved playable avatars; retain the earlier NPC assets.
-const approvedNPCs=new Set(['fra']);
+const approvedNPCs=new Set(['fra','mike']);
 const approvedDives=new Set(['alice','sofia','elisabetta','lou','michela']);
 // Both approved source meshes use the same locked shaded material and native rig pipeline as Annalisa.
 const exactCleaners=new Set(['cleaner1','cleaner2']);
@@ -177,7 +177,7 @@ export async function attachCrew(T,actor){
  const faceAnchor=new T.Vector3(...(exactNew||exactNPC?APPROVED_AVATARS[id].face:newCast.has(id)?[0,id==='marta'?1.72:1.71,.13]:[0,boxTop-.19,.13]));
  if(castHeadId>=0)faceAnchor.applyMatrix4(body.bindMatrix).applyMatrix4(body.skeleton.boneInverses[castHeadId]);
  const faceWorld=()=>stageBone.localToWorld(faceAnchor.clone());
- const gaze=stageBone?createRigGaze(T,actor,stageBone,chestBone,rigForward(T,body,stageBone),faceWorld):null;if(id==='mike')addMikeGlasses(T,body,stageBone,meshes);const stageQ=new T.Quaternion(),stageP=new T.Quaternion(),stageA=new T.Quaternion(),stageDelta=new T.Quaternion(),stageAxis=new T.Vector3();
+ const gaze=stageBone?createRigGaze(T,actor,stageBone,chestBone,rigForward(T,body,stageBone),faceWorld):null;if(id==='mike'&&!exactNPC)addMikeGlasses(T,body,stageBone,meshes);const stageQ=new T.Quaternion(),stageP=new T.Quaternion(),stageA=new T.Quaternion(),stageDelta=new T.Quaternion(),stageAxis=new T.Vector3();
  function stageHead(yaw=0,pitch=0,roll=0){if(!stageBone)return;gaze?.reset();stageBone.quaternion.copy(stageBase);stageBone.updateWorldMatrix(true,false);stageBone.parent.getWorldQuaternion(stageP);stageBone.getWorldQuaternion(stageQ);actor.getWorldQuaternion(stageA);for(const [axis,a] of [[[0,1,0],yaw],[[1,0,0],pitch],[[0,0,1],roll]]){stageAxis.set(...axis).applyQuaternion(stageA);stageQ.premultiply(stageDelta.setFromAxisAngle(stageAxis,a));}stageBone.quaternion.copy(stageP.invert().multiply(stageQ)).normalize();stageBone.updateWorldMatrix(false,true);}
 
  const v=new T.Vector3(),relative=new T.Matrix4(),inverse=new T.Matrix4(),worldAxis=new T.Vector3(),boneAxis=new T.Vector3(),orientation=new T.Quaternion(),actorOrientation=new T.Quaternion(),coffeeRot=new T.Quaternion();
