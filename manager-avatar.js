@@ -8,7 +8,7 @@ import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
 import {createSeatedController,createPoseCache} from './avatar-seat.js?v=160';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=214';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=216';
 
 // Both managers use their own approved one-piece original GLB and native rig.
 const variants={carla:{base:'carla',file:'carla',scale:1.22,clearance:APPROVED_AVATARS.carla.clearance*1.22},pau:{base:'lou',file:'lou',scale:1.13,clearance:APPROVED_AVATARS.pau.clearance*1.13}};
