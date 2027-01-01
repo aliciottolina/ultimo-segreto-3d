@@ -39,6 +39,7 @@ import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=152';
 import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOFIA_LINE,finaleEligible,finaleSnapshot,gossipCue,cleanerMeetingPose,relaxSlots,relaxPose} from './finale.js?v=166';
 import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=236';
+import {createTouchWalkSync,createPlayerShadowSync} from './walking-sync.js?v=237';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
 const s=new T.Scene();s.background=new T.Color(0xc9d1cf);
 let graphicsLost=false,lowGraphics=false,desktopRelief=false,crowdPressure=false,mobileRelief=false,closeDialogueQuality=false;
@@ -85,6 +86,7 @@ let performanceTier=lowGraphics?0:1,renderRatio=preferredPixelRatio(),frameAvera
 let movingNow=false,lastFrameDraw=-Infinity,shadowDirty=true,renderFailures=0;
 let perfP90=0,perfSlowShare=0,perfSamples=[],perfDrawCalls=0,perfTriangles=0,perfLOD=0,perfFull=0;
 const drawPacer=createFramePacer();let lastDetailUpdate=-Infinity;
+const touchWalkSync=createTouchWalkSync(),playerShadowSync=createPlayerShadowSync();
 const pendingRigs=new Map(),rigActors=new Set(),rigJobs=new Map();let loadingRigs=0,nextRigAt=0;
 let groupPolicy=crowdPolicy(0,mobileRender,false);
 const peerPoseBudget=createPeerPoseBudget(3);let peerSpawns=0,perfPeerPoses=0,perfShadowPeers=0;
@@ -4014,9 +4016,11 @@ function loop(){
  try{updateCleaners(now,dt);}catch(err){console.warn('Cleaner animation recovery:',err);}updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
 
  $('portraitView').disabled=!!(x||z)||modal;
+ if(mobileSpeed===null)touchWalkSync.reset();
  let moving=false;
  if(x||z){hideSocialMenu();finishInteractionView();if(portraitView||manualLook||(mobileRender&&mobileOrbit))resetView();let len=Math.hypot(x,z);x/=len;z/=len;if(!path.length)({x,z}=assistDoorDirection(x,z));let angle=Math.atan2(x,z);const turnError=Math.atan2(Math.sin(angle-a.rotation.y),Math.cos(angle-a.rotation.y));a.rotation.y+=Math.sign(turnError)*Math.min(Math.abs(turnError)*(1-Math.exp(-dt*(mobileRender?12:8))),(mobileRender?8.5:4.8)*dt);
-  const speed=mobileSpeed??(keys.shift?4.0:mobileRender?MOBILE_TOP_SPEED:2.75)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12)));
+  let speed=mobileSpeed??(keys.shift?4.0:mobileRender?MOBILE_TOP_SPEED:2.75)*Math.max(.15,(power-(j>JOY_DEADZONE?JOY_DEADZONE:.12))/(1-(j>JOY_DEADZONE?JOY_DEADZONE:.12)));
+  if(mobileSpeed!==null){const step=touchWalkSync.step(speed,angle,a.rotation.y,dt);x=step.x;z=step.z;speed=step.speed;}
   const steps=movementSubsteps(dt),step=dt/steps;
   for(let i=0;i<steps;i++){
    const travel=path.length?Math.min(step*speed,Math.hypot(path[0].x-a.position.x,path[0].z-a.position.z)):step*speed;const nx=a.position.x+x*travel,nz=a.position.z+z*travel;
@@ -4076,7 +4080,8 @@ function loop(){
  if(movingNow||action&&action!=='sit'||ambientPeople.length||[...doorMotions.values()].some(m=>m.progress>0&&m.progress<1)||conferenceMotion.progress>0&&conferenceMotion.progress<1)shadowDirty=true;
  perfPeerPoses=peerPoseBudget.used;
  const shadowInterval=crowdPressure?(mobileRender?(movingNow?500:700):(movingNow?350:520)):performanceTier===0?450:mobileRender?330:180;
- if(shadowDirty&&now-lastShadow>=shadowInterval){r.shadowMap.needsUpdate=true;lastShadow=now;shadowDirty=false}
+ const playerShadowNow=playerShadowSync.step(now,{actor:a.id,zone,x:a.position.x,z:a.position.z,yaw:a.rotation.y,moving:moving||!!seatTransfer});
+ if(playerShadowNow||shadowDirty&&now-lastShadow>=shadowInterval){r.shadowMap.needsUpdate=true;lastShadow=now;shadowDirty=false}
  // Restore the detailed desktop lighting whenever a fast PC is stationary.
  // Movement uses the existing physically lit materials, sky and contacts.
  renderWorldFrame(); // one render per frame; avoid desktop full-screen extra depth pass
