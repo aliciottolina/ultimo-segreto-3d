@@ -2,7 +2,7 @@ import {applyDivaProportions} from './diva-proportions.js?v=172';
 // Character selector: the original, in-game GLBs with their native Idle clips.
 // One renderer is borrowed from the paused office, with a viewport per card.
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {loadCrewPreview} from './crew-avatar.js?v=212';
+import {loadCrewPreview} from './crew-avatar.js?v=214';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 export function crewLobbyMarkup(roles,selected,joined,room){
  return '<section class="crew-select" aria-label="Selezione personaggio"><header class="crew-header"><div class="crew-brand">DIVA<span>CREW</span></div><h2>Scegli il tuo personaggio</h2></header>'+
@@ -80,14 +80,16 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
     // The high-resolution baked atlas has tight UV islands. At card size,
     // mip levels can sample adjacent unpainted texels, producing dark seams.
     // Use the original texture at full resolution for the selector only.
-    if(mat.emissiveMap){const atlas=mat.emissiveMap.clone();atlas.minFilter=T.LinearFilter;atlas.magFilter=T.LinearFilter;atlas.generateMipmaps=false;atlas.needsUpdate=true;mat.emissiveMap=atlas;mat.userData={...mat.userData,crewPreviewTexture:atlas};}
+    // Reuse the original atlas; duplicating it creates a second large GPU texture.
     return mat;};o.material=Array.isArray(o.material)?o.material.map(prepare):prepare(o.material);
    if(o.isSkinnedMesh){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius*=1.35;}
   }});
   const mixer=new T.AnimationMixer(model),idle=gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Original idle unavailable: '+id);
   const action=mixer.clipAction(idle);action.play();action.time=roles.findIndex(q=>q.id===id)*.21;
   mixer.update(0);scene.updateMatrixWorld(true);
-  const box=new T.Box3().setFromObject(model),center=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3());
+  // Rest bounds are exact source bounds; avoid CPU skinning 300k vertices just to frame a card.
+  const box=new T.Box3();model.traverse(o=>{if(o.isMesh){if(!o.geometry.boundingBox)o.geometry.computeBoundingBox();box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));}});box.max.y+=Math.max(0,(box.max.y-box.min.y)*.035);
+  const center=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3());
   if(!Number.isFinite(size.y)||size.y<.1)throw Error('Empty original avatar '+id);
   // Corrected native proportions retain the original atlas. The orthographic framing
   // is computed per actual model, so head, fingers and shoes all fit.
@@ -99,11 +101,11 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
   if(!rendererAttached||disposed||disabled)return;
   // Mobile downloads only the current character. Desktop loads the original
   // seven in small batches; the instant full-body renders remain available.
-  const order=mobile()?[selected]:[selected,...roles.map(q=>q.id).filter(r=>r!==selected)];
+  const order=[selected]; // exact full-body thumbnails remain for all other cards
   for(const id of order){
-   if(loading.size>=2)break;if(entries.has(id)||loading.has(id)||failed.has(id))continue;
+   if(loading.size>=1)break;if(entries.has(id)||loading.has(id)||failed.has(id))continue;
    loading.add(id);loadCrewPreview(id).then(gltf=>{
-    if(disposed)return;entries.set(id,makeEntry(id,gltf));
+    if(disposed||id!==selected)return;for(const [key,e] of entries)if(key!==id){e.stage.classList.remove('is-live');releaseEntry(e);entries.delete(key);}entries.set(id,makeEntry(id,gltf));
    }).catch(e=>{if(!disposed){failed.add(id);console.warn('Preview '+id+': original full-body still retained.',e);}})
    .finally(()=>{loading.delete(id);if(!disposed)scheduleLoads();});
   }
@@ -118,7 +120,7 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
    renderer.setScissorTest(false);renderer.setViewport(0,0,w,h);renderer.clear(true,true,true);renderer.setScissorTest(true);
    for(const [id,e] of entries){
     const sr=e.stage.getBoundingClientRect(),clip=clippedViewport(sr,vr);
-    const visible=!!clip&&(!mobile()||id===selected);
+    const visible=!!clip&&id===selected;
     e.stage.classList.toggle('is-live',visible);if(!visible)continue;
     e.mixer.update(dt);
     const fit=frameForAvatar(e.size.x,e.size.y,sr.width/sr.height);Object.assign(e.camera,fit);e.camera.updateProjectionMatrix();

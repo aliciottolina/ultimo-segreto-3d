@@ -1,4 +1,5 @@
-import {installArmVolume} from './arm-volume.js?v=212';
+import {installArmVolume,prepareArmVolumeAsync} from './arm-volume.js?v=214';
+import {registerAvatarLOD} from './avatar-lod.js?v=214';
 import {applyElbowPatch} from './elbow-patches.js?v=184';
 import {npcSurfaceMaterial,refineNPCSurface,tuneNPCSurface} from './npc-appearance.js?v=190';
 import {applyNPCProportions} from './npc-proportions.js?v=210';
@@ -6,7 +7,7 @@ import {cleanerMaterial} from './cleaner-material.js?v=209';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=213';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=214';
 import {createPocketArms} from './roby-pocket-arms.js?v=213';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
@@ -40,7 +41,7 @@ function load(id){
   const loadOriginal=async()=>{
    const root=exactRoby?'./assets/npcs/roby-v160/':id==='federica'?'./assets/crew/federica-v151/':exactOriginal?'./assets/crew/annalisa-v145/':`./assets/npcs/${models[id]}-v148/`;
    const urls=Array.from({length:exactRoby?13:id==='federica'?14:exactOriginal?13:id==='cleaner1'?12:11},(_,i)=>new URL(root+'part-'+String(i).padStart(2,'0'),import.meta.url));
-   const parts=await Promise.all(urls.map(async path=>{const r=await fetch(path);if(!r.ok)throw Error('Original avatar model download');return r.arrayBuffer();}));
+   const parts=[];let next=0;await Promise.all(Array.from({length:3},async()=>{while(next<urls.length){const i=next++,r=await fetch(urls[i],{signal:AbortSignal.timeout?.(16000)});if(!r.ok)throw Error('Original avatar model download');parts[i]=await r.arrayBuffer();}}));
    const source=new Blob(parts).stream().pipeThrough(new DecompressionStream('gzip'));
    const glb=await new Response(source).arrayBuffer();
    return loader.parseAsync(glb,new URL('./assets/npcs/',import.meta.url).href);
@@ -173,8 +174,8 @@ export async function attachCrew(T,actor){
   actor.userData.kickTarget={height:hip*model.scale.y,depth:Math.max(.14,depth*model.scale.z)};
  }
  if(id==='annalisa'&&exactNew)for(const mesh of meshes)preserveAnnalisaEyeDetail(T,mesh.material);
- // Roby's pocket seam has validated native weights; do not run the generic arm reweighting pass.
- for(const mesh of meshes)if(mesh.isSkinnedMesh&&!(exactRoby&&exactNPC))installArmVolume(T,mesh);
+ for(const mesh of meshes)if(mesh.isSkinnedMesh){if(!(exactRoby&&exactNPC)){await prepareArmVolumeAsync(T,mesh);installArmVolume(T,mesh);}registerAvatarLOD(T,mesh);}
+ if(!actor.parent||actor.userData.aliceModel)return;
  const clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
  if(!clips.Idle||!clips.Walk||!clips.Sit)throw Error('Incomplete crew animations: '+id);
  const mixer=new T.AnimationMixer(model),idle=mixer.clipAction(clips.Idle),walk=mixer.clipAction(softenWalkArms(T,clips.Walk,clips.Idle)),sit=mixer.clipAction(clips.Sit);

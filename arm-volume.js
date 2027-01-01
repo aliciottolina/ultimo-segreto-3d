@@ -7,6 +7,7 @@ const number = n => `${n}.0`;
 const helpers = `
 #ifdef USE_SKINNING
 uniform float divaArmVolumeEnabled;
+attribute float divaArmBlend;
 vec4 divaQMul(vec4 a, vec4 b) { return vec4(a.w*b.xyz+b.w*a.xyz+cross(a.xyz,b.xyz), a.w*b.w-dot(a.xyz,b.xyz)); }
 vec3 divaQRotate(vec4 q, vec3 p) { return p+2.0*cross(q.xyz,cross(q.xyz,p)+q.w*p); }
 vec4 divaRotation(mat4 m) {
@@ -33,15 +34,7 @@ function shaderFor(shader, indices, enabled){
  shader.vertexShader=source.replace('#include <skinning_pars_vertex>','#include <skinning_pars_vertex>\n'+helpers)
  .replace('#include <skinbase_vertex>',`#include <skinbase_vertex>
 #ifdef USE_SKINNING
-float divaUL=divaJointWeight(${ul}),divaFL=divaJointWeight(${fl}),divaHL=divaJointWeight(${hl});
-float divaUR=divaJointWeight(${ur}),divaFR=divaJointWeight(${fr}),divaHR=divaJointWeight(${hr});
-float divaTorso=divaJointWeight(${ch})+divaJointWeight(${sp})+divaJointWeight(${pe})+divaJointWeight(${neck});
-float divaHead=divaJointWeight(${head});
-float divaElbow=max(smoothstep(0.004,0.13,min(divaUL,divaFL)),smoothstep(0.004,0.13,min(divaUR,divaFR)));
-float divaWrist=max(smoothstep(0.004,0.13,min(divaFL,divaHL)),smoothstep(0.004,0.13,min(divaFR,divaHR)));
-float divaShoulder=max(smoothstep(0.004,0.16,min(divaUL+divaFL,divaTorso)),smoothstep(0.004,0.16,min(divaUR+divaFR,divaTorso)));
-float divaMix=max(divaElbow,max(divaWrist,divaShoulder*.90))*(1.0-smoothstep(0.0,0.035,divaHead));
-divaMix*=divaArmVolumeEnabled;
+float divaMix=divaArmBlend*divaArmVolumeEnabled;
 vec4 divaReal=vec4(0.0,0.0,0.0,1.0),divaDual=vec4(0.0);float divaScale=1.0;
 if(divaMix>0.0001){
  vec4 ref=divaRotation(skinWeight.x>=max(max(skinWeight.y,skinWeight.z),skinWeight.w)?boneMatX:(skinWeight.y>=max(skinWeight.z,skinWeight.w)?boneMatY:(skinWeight.z>=skinWeight.w?boneMatZ:boneMatW)));
@@ -82,13 +75,75 @@ if(divaMix>0.0001){vec3 p=(bindMatrix*vec4(divaRestPosition,1.0)).xyz;vec3 trans
 #endif
 `);
 }
+// These weights depend only on the fitted bind rig, not on animation.
+// Compute once; avoid eleven bone comparisons per vertex in every pass.
+export function prepareArmBlend(T,geometry,indices){
+ if(geometry.attributes.divaArmBlend)return geometry.attributes.divaArmBlend;
+ const skin=geometry.attributes.skinIndex,w=geometry.attributes.skinWeight;
+ if(!skin||!w)return null;
+ const n=skin.count,out=new Float32Array(n),sums=new Float32Array(11),smooth=T.MathUtils.smoothstep;
+ const jointMap=new Map(indices.map((id,j)=>[id,j]).filter(([id])=>id>=0));
+ for(let i=0;i<n;i++){
+  sums.fill(0);for(let k=0;k<4;k++){const j=jointMap.get(skin.getComponent(i,k));if(j!==undefined)sums[j]+=w.getComponent(i,k);}
+  const [ul,fl,hl,ur,fr,hr,ch,sp,pe,neck,head]=sums,torso=ch+sp+pe+neck;
+  const elbow=Math.max(smooth(Math.min(ul,fl),.004,.13),smooth(Math.min(ur,fr),.004,.13));
+  const wrist=Math.max(smooth(Math.min(fl,hl),.004,.13),smooth(Math.min(fr,hr),.004,.13));
+  const shoulder=Math.max(smooth(Math.min(ul+fl,torso),.004,.16),smooth(Math.min(ur+fr,torso),.004,.16));
+  out[i]=Math.max(elbow,wrist,shoulder*.90)*(1-smooth(head,0,.035));
+ }
+ const attr=new T.BufferAttribute(out,1);geometry.setAttribute('divaArmBlend',attr);return attr;
+}
+const fittingJobs=new WeakMap();let rigWorker=null,rigWorkerBroken=false,rigSerial=0;
+const rigRequests=new Map();
+function rejectRigJobs(error){rigWorkerBroken=true;rigWorker?.terminate();rigWorker=null;for(const req of rigRequests.values()){clearTimeout(req.timer);req.reject(error);}rigRequests.clear();}
+function getRigWorker(){
+ if(rigWorkerBroken||typeof Worker==='undefined')return null;
+ if(!rigWorker){
+  try{rigWorker=new Worker(new URL('./arm-fit-worker.js?v=214',import.meta.url),{type:'module'});
+   rigWorker.onmessage=({data})=>{const req=rigRequests.get(data.id);if(!req)return;rigRequests.delete(data.id);clearTimeout(req.timer);data.error?req.reject(Error(data.error)):req.resolve(data);};
+   rigWorker.onerror=()=>rejectRigJobs(Error('Rig worker unavailable'));
+  }catch(e){rejectRigJobs(e);}
+ }
+ return rigWorker;
+}
+export async function prepareArmVolumeAsync(T,mesh){
+ if(!mesh?.isSkinnedMesh)return;
+ const original=mesh.geometry,indices=['upperarml','forearml','handl','upperarmr','forearmr','handr','chest','spine','pelvis','neck','head'].map(n=>mesh.skeleton.bones.findIndex(b=>nameOf(b)===n));
+ if(indices.slice(0,6).some(i=>i<0)||fitted.has(original)||!getRigWorker())return;
+ const attrs=original.attributes;
+ if(!original.index||!attrs.position||!attrs.skinIndex||!attrs.skinWeight||[attrs.position,attrs.skinIndex,attrs.skinWeight].some(a=>a.isInterleavedBufferAttribute))return;
+ let job=fittingJobs.get(original);
+ if(!job){
+  job=(async()=>{
+   const id=++rigSerial,attributes={};
+   for(const name of ['position','skinIndex','skinWeight']){const a=attrs[name];attributes[name]={array:a.array.slice(),itemSize:a.itemSize,normalized:a.normalized};}
+   const index=original.index.array.slice();
+   const data=await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>rejectRigJobs(Error('Rig worker timeout')),16000);rigRequests.set(id,{resolve,reject,timer});
+    try{rigWorker.postMessage({id,attributes,index,indices,bindMatrix:mesh.bindMatrix.toArray(),boneInverses:mesh.skeleton.boneInverses.map(m=>m.toArray())},[index.buffer,...Object.values(attributes).map(a=>a.array.buffer)]);}
+    catch(e){clearTimeout(timer);rigRequests.delete(id);reject(e);}
+   });
+   // Source positions, texture coordinates, normals and indices stay shared.
+   const g=new T.BufferGeometry();g.name=original.name;
+   for(const [name,attr] of Object.entries(attrs))g.setAttribute(name,attr);
+   g.setIndex(original.index);g.groups=original.groups.map(x=>({...x}));g.drawRange={...original.drawRange};g.morphAttributes=original.morphAttributes;g.morphTargetsRelative=original.morphTargetsRelative;
+   g.boundingBox=original.boundingBox?.clone()??null;g.boundingSphere=original.boundingSphere?.clone()??null;
+   g.setAttribute('skinIndex',new T.BufferAttribute(data.skinIndex,4,data.indexNormalized));g.setAttribute('skinWeight',new T.BufferAttribute(data.skinWeight,4,data.weightNormalized));g.setAttribute('divaArmBlend',new T.BufferAttribute(data.blend,1));
+   fitted.set(original,g);fitted.set(g,g);
+   return g;
+  })().catch(e=>{console.warn('Background arm fit: using local rig',e);return null;});
+  fittingJobs.set(original,job);
+ }
+ const result=await job;if(result)mesh.geometry=result;
+}
 export function installArmVolume(T,mesh){
  if(!mesh?.isSkinnedMesh||installed.has(mesh))return false;
  const names=mesh.skeleton.bones.map(nameOf),indices=['upperarml','forearml','handl','upperarmr','forearmr','handr','chest','spine','pelvis','neck','head'].map(n=>names.indexOf(n));
  if(indices.slice(0,6).some(i=>i<0))return false;
  fitArmWeights(T,mesh,indices);
+ if(!prepareArmBlend(T,mesh.geometry,indices))return false;
  const enabled={value:1};mesh.userData.armVolumeEnabled=enabled;
- function wrap(material){if(!material)return;const previous=material.onBeforeCompile,priorKey=material.customProgramCacheKey?.();material.onBeforeCompile=function(shader,renderer){previous?.call(this,shader,renderer);shaderFor(shader,indices,enabled);};material.customProgramCacheKey=()=> (priorKey||'')+'|diva-arm-volume-v2:'+indices.join(',');material.needsUpdate=true;}
+ function wrap(material){if(!material)return;const previous=material.onBeforeCompile,priorKey=material.customProgramCacheKey?.();material.onBeforeCompile=function(shader,renderer){previous?.call(this,shader,renderer);shaderFor(shader,indices,enabled);};material.customProgramCacheKey=()=> (priorKey||'')+'|diva-arm-volume-v3:'+indices.join(',');material.needsUpdate=true;}
  for(const material of Array.isArray(mesh.material)?mesh.material:[mesh.material])wrap(material);
  // Depth and distance use identical deformed positions, preventing detached
  // shadows from the preserved-volume skin in both directional and point light.
@@ -103,7 +158,7 @@ export function installArmVolume(T,mesh){
 // unchanged. A fitted geometry is cached once per source model, including
 // clones used by online players. The head and all non-arm areas are locked.
 const fitted=new WeakMap();
-function fitArmWeights(T,mesh,indices){
+export function fitArmWeights(T,mesh,indices){
  const original=mesh.geometry;if(fitted.has(original)){mesh.geometry=fitted.get(original);return;}
  const src=repairArmIslands(T,mesh,indices)??original;
  mesh.geometry=src;const p=src.attributes.position,skin=src.attributes.skinIndex,w=src.attributes.skinWeight,ix=src.index;
