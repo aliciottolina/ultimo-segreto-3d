@@ -12,15 +12,18 @@ export const CARLA_NOTICE={
  signature:'Carla'
 };
 export const DESK_CLUES={
- alice:'Cerca una piccola scatolina lilla. Quando la trovi, portala a Carla.',
- sofia:'Cerca una piccola scatolina arancione. Quando la trovi, portala a Carla.',
+ alice:'Il confine tra i buoni propositi e altri cinque minuti.',
+ sofia:'Non ha mai fatto un contratto, ma continua a crescere.',
  annalisa:'Cerca una piccola scatolina rossa. Quando la trovi, portala a Carla.',
- michela:'Cerca una piccola scatolina rosa. Quando la trovi, portala a Carla.',
- elisabetta:'Cerca una piccola scatolina viola. Quando la trovi, portala a Carla.',
+ michela:'La soluzione non resterà ad aspettarti.',
+ elisabetta:'Il falegname avrebbe qualcosa da ridire.',
  federica:'Cerca una piccola scatolina azzurra. Quando la trovi, portala a Carla.',
  lou:'Cerca una piccola scatolina verde. Quando la trovi, portala a Carla.'
 };
 export const BOARD_LOCATION={x:11.46,y:1.99,z:.287,ax:11.46,az:1.50};
+export const BOARD_READ_TASK='notice:carla';
+export const boardReadInRoom=tasks=>tasks.some(q=>q.task===BOARD_READ_TASK);
+export const nearCarlaNotice=(zone,x,z)=>zone==='dive'&&Math.hypot(x-BOARD_LOCATION.ax,z-BOARD_LOCATION.az)<=1.8;
 export function deskNoteLocation(r){
  const [x,z]=r.desk;
  // Countertops are actually scaled to 88% of their original vertical size.
@@ -40,7 +43,7 @@ export function noteStage({progress,mode,role,roles,picked,done,pressed,second})
 }
 export function noteCanRead(mode,role,owner){return mode==='solo'||role===owner;}
 
-export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,canvasMap,toX,toZ,valid}){
+export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,canvasMap,toX,toZ,valid,boardRead=false}){
  const paperMaterial=cv=>{const map=canvasMap(cv);return new T.MeshStandardMaterial({map,roughness:.92,metalness:0,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.065});};
  const fit=(ctx,text,width,px,weight=800,family='system-ui, sans-serif')=>{
   ctx.font=weight+' '+px+'px '+family;while(ctx.measureText(text).width>width&&px>10){ctx.font=weight+' '+(--px)+'px '+family;}return px;
@@ -125,7 +128,7 @@ export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,ca
   ctx.fillStyle='#343632';fit(ctx,r.name.toUpperCase(),340,48,800);ctx.fillText(r.name.toUpperCase(),192,131);
   ctx.strokeStyle='#b8b2a1';ctx.lineWidth=4;for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(46,189+i*30);ctx.lineTo(338-(i%2)*50,189+i*30);ctx.stroke();}
   ctx.fillStyle=theme?.accent||'#624c60';ctx.font='italic 30px Georgia';ctx.textAlign='right';ctx.fillText('Carla',336,310);
-  const note=paper(.31,.28,cv,0xe8e0cb);note.position.set(toX(p.x),p.y,toZ(p.z));note.rotation.order='YXZ';note.rotation.x=-Math.PI/2;note.rotation.y=-.095;group.add(note);
+  const note=paper(.31,.28,cv,0xe8e0cb);note.position.set(toX(p.x),p.y,toZ(p.z));note.rotation.order='YXZ';note.rotation.x=-Math.PI/2;note.rotation.y=-.095;note.visible=!!boardRead;group.add(note);
   let approach={x:p.ax,z:p.az};
   if(valid&&!valid(toX(approach.x),toZ(approach.z),true)){
    const [x,z]=r.desk;const choices=[[-.95,.96],[-.65,1.08],[-1.28,.83],[-1.45,.68],[1.10,.88]];

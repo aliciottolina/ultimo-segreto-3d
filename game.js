@@ -19,7 +19,7 @@ import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=227';
 import {makePersonalDesks,personalModel} from './desk-personal.js?v=227';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=227';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
-import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=229';
+import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes,boardReadInRoom} from './mission-notes.js?v=240';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
 import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
@@ -159,10 +159,10 @@ let soloDone=saved.done||{},soloPicked=saved.picked||{},soloPressed=!!saved.pres
 let picked={...soloPicked},second=soloSecond,sceneSeen=soloPressed,cinematic=null,missionBusy=false;
 let soloSalaryAt=Number(saved.salaryAt)||0,soloFinaleRow=saved.finaleRow||null,salaryAt=soloSecond?(soloSalaryAt||Date.now()):null,finaleState=null,finaleClock=null,finalePlayed=false,storyVoiceKey='',storyUtterance=null;
 const storyNow=()=>mode==='online'&&finaleClock?finaleClock.server+(performance.now()-finaleClock.received):Date.now();
-let notesRead={};
+let notesRead={},roomBoardRead=false;
 try{const v=JSON.parse(localStorage.getItem('diva3d-notes-v1')||'{}');if(v&&typeof v==='object'&&!Array.isArray(v))notesRead=v;}catch{}
 const noteKey=()=>mode==='online'?'room:'+room+':'+role:'solo';
-function missionNoteProgress(){const p=notesRead[noteKey()];return {board:!!p?.board,clues:p?.clues&&typeof p.clues==='object'?p.clues:{}};}
+function missionNoteProgress(){const p=notesRead[noteKey()];return {board:mode==='online'?roomBoardRead:!!p?.board,clues:p?.clues&&typeof p.clues==='object'?p.clues:{}};}
 function recordNoteRead(owner=null){
  const p=missionNoteProgress();if(owner)p.clues={...p.clues,[owner]:true};else p.board=true;
  notesRead[noteKey()]=p;try{localStorage.setItem('diva3d-notes-v1',JSON.stringify(notesRead));}catch{}
@@ -845,7 +845,7 @@ function constructRoom(){
   for(const q of R){const [x,z]=q.desk;const t=null;const mount=new T.Group();mount.position.set(X(x),1.88*.88,Z(z-.57*.96));roomGroup.add(mount);box(.99,.16,.09,0x666d70,0,-.045,0,mount);plaque(mount,q.name,0,.0,.054,.94,.18,1,t,'metal');plaque(mount,q.name,0,.0,-.054,.94,.18,-1,t,'metal');diveDeskPlaque(q,t);station('chair-'+q.id,'Sedia di '+q.name,x+.74,z+DESK_CHAIR_OFFSET,null,'seat',{sx:X(x),sz:Z(z+DESK_CHAIR_OFFSET),heading:Math.PI})}
   station('coffee','Macchinetta del caffè',3.15,13.8,[1.83,1.42,13.21],'coffee');seats('sofa-left','Divano relax',6.1,14.4);seats('sofa-right','Divano relax',17,13.4);
   station('table','Tavolino relax',DIVE_RELAX_TABLE.x,DIVE_RELAX_TABLE.z+.61,[DIVE_RELAX_TABLE.x,.42,DIVE_RELAX_TABLE.z],'inspect',{message:'Sul tavolino ci sono riviste e appunti della squadra.'});
-  station('shelf-1','Archivio',2.4,3.15,null,'inspect',{message:'Cartelline e documenti dell’ufficio.'});station('shelf-2','Archivio',17.5,3.15,null,'inspect',{message:'L’archivio della DIVE ROOM.'});buildMissionNotes(T,{group:roomGroup,roles:R,themes:DIVE_DESK_THEMES,station,textureCanvas,canvasMap,toX:X,toZ:Z,valid});
+  station('shelf-1','Archivio',2.4,3.15,null,'inspect',{message:'Cartelline e documenti dell’ufficio.'});station('shelf-2','Archivio',17.5,3.15,null,'inspect',{message:'L’archivio della DIVE ROOM.'});buildMissionNotes(T,{group:roomGroup,roles:R,themes:DIVE_DESK_THEMES,station,textureCanvas,canvasMap,toX:X,toZ:Z,valid,boardRead:missionNoteProgress().board});
   greenery([[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]]);
  }else if(zone==='hall'){
   greenery([[2.6,1.05],[18.9,1.1],[18.9,16.0]]);
@@ -1068,6 +1068,7 @@ function addMissionProps(){
  }
 }
 function isActiveTarget(q){
+ if(q.type==='mission-clue'&&!missionNoteProgress().board)return false;
  if(q.afterSalary&&!second||q.beforeSalary&&second)return false;
  if(q.type==='seat'&&ambientPeople.some(n=>n.userData.stage&&n.userData.ambient.seated&&n.position.distanceToSquared(new T.Vector3(q.sx,n.position.y,q.sz))<.32))return false;
  if(q.type==='collect')return !picked[q.item.role]&&!done[q.item.role];
@@ -1095,7 +1096,9 @@ function updateMissionVisuals(){
  if(!pressed&&pauDamage)resetPauDamage();
  if(second&&!cinematic&&roomCache.has('carla')&&!salaryCelebration)settleSalaryCelebration(roomCache.get('carla'));
  if(pressed&&sceneSeen&&!cinematic&&roomCache.has('boss')&&!pauDamage)animatePauDamage(makePauDamage(roomCache.get('boss')),PAU_BLAST.settled);
+ const showPostIts=missionNoteProgress().board;
  for(const state of roomCache.values()){
+  for(const q of state.targets)if(q.type==='mission-clue'&&q.prop&&q.prop.visible!==showPostIts){q.prop.visible=showPostIts;shadowDirty=true;}
   for(const q of state.targets)if(q.visual){
    const visible=q.type==='second'?pressed&&sceneSeen&&!cinematic:!picked[q.item.role]&&!done[q.item.role];
    if(q.visual.visible!==visible){q.visual.visible=visible;shadowDirty=true;}
@@ -2180,10 +2183,17 @@ function stopLobbyPreview(){const previous=lobbyPreview;lobbyPreview=null;previo
 let modal=false;function show(html,wide=false){if(portraitView?.dialogue){updateActionLifecycle(performance.now(),true);finishInteractionView();}stopLobbyPreview();stopMartaMutter();hideSocialMenu();hideObjectChoices();clearSpeech();$('selfActions').hidden=true;modal=true;updateReplayControl();keys={};keyYaw=null;resetJoy();path=[];target=null;autoDoor=null;pendingDoor=null;if(seatTransfer)seatTransfer.after=null;worldPointers.clear();pinch=null;skipTap=true;$('dialog').className='dialog'+(wide?' wide':'');$('dialog').innerHTML=html;$('modal').hidden=false}function close(){stopLobbyPreview();modal=false;$('modal').hidden=true;$('dialog').innerHTML='';updateReplayControl()}function on(id,fn){$(id)?.addEventListener('click',fn)}
 function readMissionNote(q){
  if(q.type==='mission-notice'){
-  recordNoteRead();
   show('<section class="mission-paper board-letter"><div class="paper-kicker">Messaggio sulla lavagna</div><h2>'+htmlText(CARLA_NOTICE.title)+'</h2>'+CARLA_NOTICE.paragraphs.map(p=>'<p>'+htmlText(p)+'</p>').join('')+'<p class="paper-signature">'+htmlText(CARLA_NOTICE.signature)+'</p><div class="buttons"><button id="noteClose">Ho letto</button></div></section>');
-  $('dialog').classList.add('note-dialog');on('noteClose',close);return;
+  $('dialog').classList.add('note-dialog');on('noteClose',async()=>{
+   if(mode==='online'&&!roomBoardRead){
+    const button=$('noteClose');button.disabled=true;
+    try{const data=await sync({readCarlaNotice:true},true);if(!data||!roomBoardRead)throw Error('Lettura non sincronizzata. Riprova.');}
+    catch(e){if($('noteClose')===button){button.disabled=false;toast(e.message);}return;}
+   }else if(mode!=='online')recordNoteRead();
+   close();
+  });return;
  }
+ if(!missionNoteProgress().board)return;
  const owner=q.owner,r=roles[owner];if(!r)return;
  const allowed=noteCanRead(mode,role,owner);
  if(allowed)recordNoteRead(owner);
@@ -2243,7 +2253,8 @@ async function sync(extra={},force=false){
    stopStoryVoice();storyVoiceKey='';finalePlayed=false;
   }
   others=data.players.filter(o=>o.player_id!==playerId).map(o=>{const old=others.find(p=>p.player_id===o.player_id);return {...o,received,travelMs:old&&old.zone===o.zone?Math.max(350,Math.min(1300,received-(old.received??received-800))):0}});
-  picked=Object.fromEntries(data.done.filter(q=>q.task.startsWith('obj:')).map(q=>[q.task.slice(4),true]));done=Object.fromEntries(data.done.filter(q=>q.task.startsWith('delivery:')).map(q=>[q.task.slice(9),true]));
+  roomBoardRead=boardReadInRoom(data.done);
+   picked=Object.fromEntries(data.done.filter(q=>q.task.startsWith('obj:')).map(q=>[q.task.slice(4),true]));done=Object.fromEntries(data.done.filter(q=>q.task.startsWith('delivery:')).map(q=>[q.task.slice(9),true]));
   const was=pressed,wasSecond=second;pressed=data.done.some(q=>q.task==='salary:button');second=data.done.some(q=>q.task==='salary:second');
   renderUI();
   if(pressed&&!was&&joined&&!sceneSeen&&!(testState&&second))startPauScene();
@@ -2257,7 +2268,7 @@ let sessionEpoch=0,roomJoinPending=false;
 async function leave(){
  sessionEpoch++;resetFinaleRuntime();resetSalaryCelebration();voice.stop();const wasOnline=mode==='online'&&joined;joined=false;
  if(wasOnline){while(busy)await new Promise(r=>setTimeout(r,60));try{await api({leave:true})}catch{}}
- others=[];for(const b of parkedRemote.values())releaseActor(b);parkedRemote.clear();connected=false;testState=null;lastRoomLatency=null;lastRoomError='';resetPauDamage();
+ roomBoardRead=false;others=[];for(const b of parkedRemote.values())releaseActor(b);parkedRemote.clear();connected=false;testState=null;lastRoomLatency=null;lastRoomError='';resetPauDamage();
 }
 function lobby(){
  let selected=role;
@@ -2280,7 +2291,7 @@ function lobby(){
    $('lobbyFeedback').textContent='Connessione alla stanza…';
    await sync({join:true},true);sceneSeen=pressed;joined=true;hudSignature='';close();renderUI();toast('Sei entrata in ufficio!');
   }catch(e){
-   joined=false;connected=false;testState=null;done={};picked={};pressed=second=sceneSeen=false;others=[];hudSignature='';renderUI();
+   joined=false;connected=false;testState=null;roomBoardRead=false;done={};picked={};pressed=second=sceneSeen=false;others=[];hudSignature='';renderUI();
    if($('lobbyFeedback'))$('lobbyFeedback').textContent=e.message;if($('join'))$('join').disabled=false;lobbyPreview?.setDisabled(false);
   }finally{roomJoinPending=false;for(const id of ['cancel','leaveRoom'])if($(id))$(id).disabled=false;}
  };
@@ -2289,7 +2300,7 @@ function lobby(){
 function applyRoomTestReset(){
  // A reset generation belongs exclusively to PROVA and reaches every client
  // on its next heartbeat, including clients that are viewing a scene.
- pressed=second=sceneSeen=false;done={};picked={};
+ pressed=second=sceneSeen=false;done={};picked={};roomBoardRead=false;
  if(cinematic?.kind==='finale')finishRelaxFinale();
  else if(cinematic){cinematic.preview=true;cinematic.previewPressed=true;finishPauScene();}
  resetFinaleRuntime();resetPauDamage();resetSalaryCelebration();

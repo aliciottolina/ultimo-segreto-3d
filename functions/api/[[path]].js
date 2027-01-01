@@ -2,6 +2,7 @@ import {MISSION_OBJECTS,OBJECT_BY_ROLE,GESTURES,CARLA_POSITION,SALARY_BUTTON_POS
 import {FINAL_VIDEO,FINAL_ROLES,FINAL_HOSTS,RELAX_INTRO_MS,GOSSIP_END_MS,finaleEligible,finaleSnapshot} from '../../finale.js';
 import {isTestRoom,validRoom,TEST_ACTIONS,TEST_STAGES,simulatedPlayers} from '../../room-modes.js';
 import {decodeSocial} from '../../npc-dialogues.js';
+import {BOARD_READ_TASK,nearCarlaNotice} from '../../mission-notes.js';
 const ANSWERS={alice:'24',sofia:'caffe',annalisa:'bottone',michela:'3',elisabetta:'amicizia',federica:'seleziona',lou:'123'},DESKS={alice:[3,10],sofia:[8,10],annalisa:[13,10],michela:[17,10],elisabetta:[3,5.6],federica:[17,5.6],lou:[8,5.6]},ZONES=['dive','hall','carla','boss','room3','room4'];
 const norm=s=>String(s??'').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -68,6 +69,13 @@ if(test){
   if(batch.length)await db.batch(batch);result='test:'+cmd;
  }
  testState=await st('SELECT simulated,zone,generation FROM diva_test_state WHERE room=?',room).first();
+}
+// The board is a room-wide milestone. All joined players get the same marker
+// from the existing diva_done polling, including late joiners and room resets.
+if(b.readCarlaNotice===true){
+ if(!existing||b.join||!nearCarlaNotice(b.zone,b.x,b.y))return fail('Avvicinati al messaggio di Carla.',403);
+ await st('INSERT OR IGNORE INTO diva_done(room,task,created) VALUES(?,?,?)',room,BOARD_READ_TASK,now).run();
+ result='notice:read';
 }
 // The room controls ownership and proximity; no client-supplied answer or
 // object owner can bypass the shared delivery state.
