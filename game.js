@@ -21,7 +21,7 @@ import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {dialogueDock} from './speech-layout.js?v=139';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
-import {dialogueShot,robyDialogueShot,lateralDialogueShot} from './dialogue-camera.js?v=208';
+import {dialogueShot,robyDialogueShot,lateralDialogueShot,cinematicDialogueShot} from './dialogue-camera.js?v=211';
 import {createRigGaze,seatedStance,isDialogue} from './conversation-gaze.js?v=166';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=159';
 import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=166';
@@ -3110,7 +3110,10 @@ function updateConversationGazes(now=performance.now()){
   const heading=Math.atan2(partner.position.x-actor.position.x,partner.position.z-actor.position.z),fixed=conversationSeat(actor),seatHeading=conversationSeatHeading(actor);
   // Carla's swivel chair permits a rigid root turn instead of twisting the
   // blouse and stretching the shoulders. Her head only follows the remainder.
-  actor.rotation.y=fixed?(actor.userData.npc==='carla'?seatHeading+T.MathUtils.clamp(wrapAngle(heading-seatHeading)*.60,-.95,.95):seatHeading):heading;
+  const pv=portraitView,openShot=pv?.dialogue&&pv.lateralFrame?.cinematic&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion));
+  const cameraBearing=openShot?Math.atan2(pv.position.x-actor.position.x,pv.position.z-actor.position.z):heading;
+  const openBody=openShot?T.MathUtils.clamp(wrapAngle(cameraBearing-heading)*.27,-.36,.36):0;
+  actor.rotation.y=fixed?(actor.userData.npc==='carla'?seatHeading+T.MathUtils.clamp(wrapAngle(heading-seatHeading)*.60,-.95,.95):seatHeading):heading+openBody;
   actor.updateWorldMatrix(true,false);gazeRig(actor)?.reset();
  }
  for(let pass=0;pass<2;pass++)for(const [actor,partner] of links){
@@ -3118,12 +3121,12 @@ function updateConversationGazes(now=performance.now()){
   if(rig){
    const goal=actorFaceWorld(T,partner);
    // A natural open three-quarter pose: retain the partner as the point
-   // of attention, but turn each head at most 18 degrees toward the
-   // lateral lens. Feet and chair directions are unchanged.
+   // of attention; gently open each face toward the lens for the
+   // two-shot. Seats and actor positions stay unchanged.
    const pv=portraitView;
    if(pv?.dialogue&&pv.lateralFrame&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion))){
     const own=actorFaceWorld(T,actor),dx=goal.x-own.x,dz=goal.z-own.z,d=Math.hypot(dx,dz);
-    if(d>.15){const heading=Math.atan2(dx,dz),cameraHeading=Math.atan2(pv.position.x-own.x,pv.position.z-own.z),open=heading+T.MathUtils.clamp(wrapAngle(cameraHeading-heading),-.31,.31);goal.x=own.x+Math.sin(open)*d;goal.z=own.z+Math.cos(open)*d;}
+    if(d>.15){const heading=Math.atan2(dx,dz),cameraHeading=Math.atan2(pv.position.x-own.x,pv.position.z-own.z),turn=wrapAngle(cameraHeading-heading),cinematic=pv.lateralFrame.cinematic,open=heading+(cinematic?T.MathUtils.clamp(turn*.52,-.72,.72):T.MathUtils.clamp(turn,-.31,.31));goal.x=own.x+Math.sin(open)*d;goal.z=own.z+Math.cos(open)*d;if(cinematic)goal.y=own.y+(goal.y-own.y)*.83;}
    }
    if(!pass||rig.direction().angleTo(goal.clone().sub(actorFaceWorld(T,actor)))>.075)rig.aim(goal,conversationSeat(actor));const dir=rig.direction();actor.userData.conversationHeading=Math.atan2(dir.x,dir.z);}
   else actor.userData.conversationHeading=actor.rotation.y;
@@ -3219,32 +3222,35 @@ function portraitCamera(dt){
  // multiplayer two-shot. Static scenes do not add a per-frame ray cast.
  const now=performance.now();
  // Every dialogue, including seated managers, stage NPCs, cleaners,
- // Roby and multiplayer peers, uses the same side-on composition.
+ // Roby and multiplayer peers, uses the same eye-level cinematic two-shot.
  if(partner&&interaction&&p.dialogue){
-  const key=[a.position.x,a.position.z,partner.position.x,partner.position.z,a.userData.aliceModel?.height??0,partner.userData.aliceModel?.height??0,c.aspect];
+  const key=[a.position.x,a.position.z,partner.position.x,partner.position.z,a.userData.aliceModel?.height??0,partner.userData.aliceModel?.height??0,c.aspect,actorFaceWorld(T,a).y,actorFaceWorld(T,partner).y];
   const bubble=$('speechBubble'),rect=!bubble.hidden?bubble.getBoundingClientRect():null;
   const narrow=c.aspect<.88,topNdc=T.MathUtils.clamp(Math.min(narrow?.40:.66,rect?.height?1-2*rect.bottom/innerHeight-.055:narrow?.40:.66),.13,.68);
   const old=p.lateralKey;
-  if(p.dirty||now-p.lastCheck>500&&(!p.lateralFrame||key.some((v,i)=>Math.abs(v-(old?.[i]??v))>(i<4?.17:.025))||topNdc<p.lateralFrame.safeTop-.075)){
+  if(p.dirty||now-p.lastCheck>500&&(!p.lateralFrame||key.some((v,i)=>Math.abs(v-(old?.[i]??v))>(i<4?.17:i>=7?.10:.025))||topNdc<p.lateralFrame.safeTop-.075)){
    const hallLimit=zone==='hall'?(center,u,d)=>{if(Math.abs(u.x)>.001&&center.x*u.x<0){const cross=-center.x/u.x,z=center.z+u.z*cross;if(cross>0&&(!conferenceOpen||Math.abs(z)>1.05))return Math.min(d,Math.max(.35,cross-.24));}return d;}:null;
    const source=[a,partner],faces=source.map(o=>actorFaceWorld(T,o));
-   const heads=source.map(o=>{const id=o.userData.npc||o.userData.role;return ['annalisa','cleaner1'].includes(id)?.37:['carla','pau','mirko','cleaner2'].includes(id)?.32:.30;});
+   const heads=source.map(o=>{const id=o.userData.npc||o.userData.role;return ['annalisa','cleaner1'].includes(id)?.35:['carla','pau','mirko','cleaner2'].includes(id)?.30:.28;});
    const furniture=p.dialogueObstacles??=cameraOccluders(T,roomGroup);
    const bystanders=interactionBystanders(partner).map(o=>new T.Box3(new T.Vector3(...o.min),new T.Vector3(...o.max)));
    const opts={faces,origins:source.map(o=>o.position.clone()),aspect:c.aspect,fov:c.fov,room:b,obstacles:furniture,bystanders,distance:p.distance,topNdc,roomLimit:hallLimit,headWidths:heads,previous:p.lateralFrame};
-   let shot=lateralDialogueShot(T,opts);
+   let shot=cinematicDialogueShot(T,opts);
    // Box bounds may overestimate merged furniture. If no clear shot is
    // found, check the actual mesh surfaces before using a lateral fallback.
    if(!shot?.visible){
     const meshes=worldPickMeshes(roomGroup,true).map(mesh=>{if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();return {mesh,box:mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld)};}),ray=new T.Raycaster(),direction=new T.Vector3(),hits=[],v=new T.Vector3();
     const canSee=(point,pos)=>{direction.copy(point).sub(pos);const len=direction.length();if(len<.38)return false;ray.set(pos,direction.multiplyScalar(1/len));ray.near=.08;ray.far=len-.07;for(const {mesh,box} of meshes){if(!ray.ray.intersectBox(box,v)||!box.containsPoint(pos)&&v.distanceTo(pos)>ray.far)continue;hits.length=0;ray.intersectObject(mesh,false,hits);if(hits.length)return false;}return true;};
-    const exact=lateralDialogueShot(T,{...opts,obstacles:[],canSee});if(exact?.visible||!shot)shot=exact;
+    const exact=cinematicDialogueShot(T,{...opts,obstacles:[],canSee});if(exact?.visible||!shot)shot=exact;if(!shot?.visible){const safe=lateralDialogueShot(T,opts);if(safe?.visible||!shot)shot=safe;}
    }
-   if(shot){p.lateralFrame=shot;p.position=shot.position;p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;}
+   if(shot){const first=!p.lateralFrame;p.lateralFrame=shot;p.position=shot.position;p.look=shot.look;p.renderZoom=shot.zoom;p.yaw=shot.yaw;p.pitch=shot.pitch;if(first){p.dialogueStart=now;updateConversationGazes(now);}}
    p.lateralKey=key;p.dirty=false;p.lastCheck=now;
   }
   if(p.lateralFrame&&p.position){
-   c.position.copy(p.position);c.lookAt(p.look);if(c.zoom!==p.renderZoom||c.aspect!==innerWidth/innerHeight){c.aspect=innerWidth/innerHeight;c.zoom=p.renderZoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
+   // A very slow 4% optical push-in leaves the full safe composition
+   // intact. Never chase the speaking head or swing between speakers.
+   const t=T.MathUtils.smoothstep((now-(p.dialogueStart??now))/1000,0,2.7),zoom=p.renderZoom*(p.lateralFrame.cinematic?(.96+.04*t):1);
+   c.position.copy(p.position);c.lookAt(p.look);if(Math.abs(c.zoom-zoom)>.0001||c.aspect!==innerWidth/innerHeight){c.aspect=innerWidth/innerHeight;c.zoom=zoom;c.updateProjectionMatrix();}c.updateMatrixWorld(true);
    const direction=c.getWorldDirection(new T.Vector3());viewYaw=Math.atan2(direction.x,direction.z);avatarViewOpacity(1);updateWallCutaway(dt,false);
    return true;
   }

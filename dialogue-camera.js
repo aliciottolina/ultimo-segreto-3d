@@ -238,3 +238,85 @@ export function lateralDialogueShot(T,{faces,origins,aspect,fov=48,room,obstacle
  }
  return best;
 }
+
+// A cinematic eye-level two-shot. Match the subjects' eye line instead of
+// orbiting above them; fit their crowns, faces and upper torsos independently.
+// The scene never moves to accommodate the camera.
+export function cinematicDialogueShot(T,{faces,origins,aspect,fov=48,room,obstacles=[],bystanders=[],distance=4.8,topNdc=.56,roomLimit=null,previous=null,headWidths=[.30,.30],canSee=null}){
+ const ratio=Math.max(.30,aspect),vert=Math.tan(fov*Math.PI/360),clamp=T.MathUtils.clamp;
+ const top=clamp(topNdc,.13,.68),bottom=.89,safeSide=ratio<.88?.94:.90;
+ const line=Math.atan2(origins[1].x-origins[0].x,origins[1].z-origins[0].z),sep=Math.hypot(origins[1].x-origins[0].x,origins[1].z-origins[0].z);
+ const faceCenter=faces[0].clone().add(faces[1]).multiplyScalar(.5);
+ const center=origins[0].clone().add(origins[1]).multiplyScalar(.5).lerp(faceCenter,.38);
+ const eye=faceCenter.y,highest=Math.max(...faces.map(f=>f.y+.29)),lowest=Math.min(...faces.map(f=>f.y-.79));
+ const targetY=(highest*bottom+lowest*top)/(top+bottom);
+ const maxD=clamp(Math.max(distance,sep*1.25+1.25),2.6,6.6);
+ const forward=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),worldUp=new T.Vector3(0,1,0),delta=new T.Vector3(),ray=new T.Vector3();
+ const clear=(pt,pos,boxes)=>{ray.copy(pos).sub(pt);const d=ray.length();return d>.38&&!Number.isFinite(closestCameraObstacle(T,boxes,pt,ray.multiplyScalar(1/d),d-.10,.075));};
+ // Three-quarter poses open the shoulders and head toward this lateral
+ // lens; modest offsets offer a natural composition around a desk.
+ const angles=[];for(const sign of [-1,1])for(const offset of [0,.13,-.13,.27,-.27,.45,-.45,.62,-.62])angles.push({yaw:line+sign*Math.PI/2+offset,offset});
+ let best=null,ranked=[];
+ for(const {yaw,offset} of angles){
+  const u=new T.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+  let limit=maxD;
+  if(u.x>.0001)limit=Math.min(limit,(room.x-.23-center.x)/u.x);else if(u.x<-.0001)limit=Math.min(limit,(-room.x+.23-center.x)/u.x);
+  if(u.z>.0001)limit=Math.min(limit,(room.z-.23-center.z)/u.z);else if(u.z<-.0001)limit=Math.min(limit,(-room.z+.23-center.z)/u.z);
+  const lensOrigin=new T.Vector3(center.x,clamp(eye-.055,.98,room.h-.38),center.z);
+  if(roomLimit)limit=roomLimit(lensOrigin,u,limit);
+  if(limit<1.0)continue;
+  for(const d of [...new Set([limit,Math.min(limit,4.0),Math.min(limit,3.05),Math.min(limit,2.25),Math.min(limit,1.60)])]){
+   const pos=lensOrigin.clone().addScaledVector(u,d);if(obstacles.some(b=>b.containsPoint(pos)))continue;
+   for(const aimOffset of [0,-.15,.15,-.38,-.60]){
+    // Optical axis stays near eye level; never select the overhead pitch
+    // of the old camera. The dialogue bubble determines the vertical margin.
+    const look=new T.Vector3(center.x,clamp(targetY+aimOffset,pos.y-.83,pos.y+.29),center.z);
+    forward.copy(look).sub(pos).normalize();right.crossVectors(forward,worldUp).normalize();up.crossVectors(right,forward).normalize();
+    let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity,invalid=false;const heads=[],envelopes=[];
+    for(let i=0;i<2;i++){
+     const f=faces[i],o=origins[i],w=headWidths[i];
+     delta.copy(f).sub(pos);let z=delta.dot(forward);if(z<.65){invalid=true;break;}
+     heads.push({x:delta.dot(right)/(z*vert*ratio),y:delta.dot(up)/(z*vert),depth:z,r:w/(z*vert*ratio)});
+     const torso=o.clone().lerp(f,.35),envelope={minX:Infinity,maxX:-Infinity,minY:Infinity,maxY:-Infinity};
+     for(const [base,y,width] of [[f,f.y+.29,w],[f,f.y-.12,w],[torso,f.y-.31,ratio<.88?.27:.33],[torso,f.y-.79,ratio<.88?.25:.34]]){
+      for(const side of [-1,1]){
+       delta.set(base.x,y,base.z).addScaledVector(right,side*width).sub(pos);z=delta.dot(forward)-.12;if(z<.32){invalid=true;break;}
+       const nx=delta.dot(right)/(z*vert*ratio),ny=delta.dot(up)/(z*vert);
+       minX=Math.min(minX,nx);maxX=Math.max(maxX,nx);minY=Math.min(minY,ny);maxY=Math.max(maxY,ny);
+       envelope.minX=Math.min(envelope.minX,nx);envelope.maxX=Math.max(envelope.maxX,nx);envelope.minY=Math.min(envelope.minY,ny);envelope.maxY=Math.max(envelope.maxY,ny);
+      }
+     }
+     if(invalid)break;envelopes.push(envelope);
+    }
+    if(invalid||heads.length!==2)continue;
+    const zoom=Math.min(2.85,safeSide/Math.max(.001,maxX,-minX),top/Math.max(.001,maxY),bottom/Math.max(.001,-minY));
+    if(!Number.isFinite(zoom)||zoom<.12)continue;
+    const gap=Math.abs(heads[0].x-heads[1].x)*zoom;
+    if(gap<Math.max(.22,(heads[0].r+heads[1].r)*zoom*.72))continue;
+    const visible=canSee?[true,true]:faces.map(f=>[f,f.clone().add(new T.Vector3(0,.14,0))].every(pt=>clear(pt,pos,obstacles)));
+    const unblocked=faces.map(f=>clear(f,pos,bystanders));
+    const facing=faces.map((f,i)=>{
+     const target=faces[1-i].clone().sub(f),cam=pos.clone().sub(f),diff=Math.atan2(Math.sin(Math.atan2(cam.x,cam.z)-Math.atan2(target.x,target.z)),Math.cos(Math.atan2(cam.x,cam.z)-Math.atan2(target.x,target.z)));
+     return Math.cos(Math.abs(diff-clamp(diff*.52,-.72,.72)));
+    });
+    const minFace=Math.min(...facing),headSize=Math.min(...heads.map(h=>h.r*zoom*ratio));const depthRatio=Math.min(...heads.map(h=>h.depth))/Math.max(...heads.map(h=>h.depth));
+    // Prioritize both equally legible faces, not a close shot of one and
+    // the other's back. The two subjects share the lens on the same side.
+    const crown=maxY*zoom*.965,topUse=clamp(crown/top,0,1);
+    const score=visible.filter(Boolean).length*130+unblocked.filter(Boolean).length*22+minFace*115+headSize*330+topUse*(ratio<.88?15:6)+Math.min(1.3,gap)*11+depthRatio*12-Math.abs(offset)*16-(Math.abs(look.y-pos.y)/d)*12+(heads[0].x<heads[1].x?2.5:0)+(previous?Math.cos(yaw-previous.yaw)*12:0);
+    const candidate={position:pos,look,zoom:zoom*.965,yaw,pitch:Math.atan2(pos.y-look.y,d),score,visible:visible.every(Boolean),facing,gap,headNdc:heads.map(h=>({x:h.x*zoom*.965,y:h.y*zoom*.965,r:h.r*zoom*.965})),envelopes:envelopes.map(e=>Object.fromEntries(Object.entries(e).map(([k,v])=>[k,v*zoom*.965]))),points:faces.map(f=>f.toArray()),safeTop:top,safeBottom:bottom,safeSide,cinematic:true};
+    if(canSee)ranked.push(candidate);else if(!best||score>best.score)best=candidate;
+   }
+  }
+ }
+ if(canSee){
+  ranked.sort((a,b)=>b.score-a.score);
+  for(const candidate of ranked.slice(0,32)){
+   const vis=faces.map(f=>[f,f.clone().add(new T.Vector3(0,.14,0))].every(pt=>canSee(pt,candidate.position)));
+   candidate.visible=vis.every(Boolean);candidate.score-=130*vis.filter(v=>!v).length;
+   if(!best||candidate.score>best.score)best=candidate;
+   if(candidate.visible)return candidate;
+  }
+ }
+ return best;
+}
