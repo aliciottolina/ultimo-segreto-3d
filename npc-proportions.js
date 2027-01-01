@@ -1,9 +1,11 @@
 // Calibrated against the approved playable cast (roughly 2.09 scene units).
 // Preserve individual silhouettes, height differences, facial mesh/UVs and rigs.
+// Pau/Fra v202 already have sculpted stylized heads; re-fit the uniform head joint
+// to the earlier world-space head heights instead of applying the former oversized multiplier.
 export const NPC_PROPORTIONS=Object.freeze({
- carla:{height:2.08,head:1.10},pau:{height:2.12,head:1.09},
+ carla:{height:2.08,head:1.10},pau:{height:2.12,head:.97},
  roby:{height:2.10,head:1.27},marta:{height:2.10,head:1.18},
- mike:{height:2.06,head:1.20},fra:{height:2.15,head:1.28},
+ mike:{height:2.06,head:1.20},fra:{height:2.15,head:.96},
  mirko:{height:2.10,head:1.29},andre:{height:2.10,head:1.29},
  cleaner1:{height:2.12,head:1},cleaner2:{height:2.00,head:1}
 });
@@ -23,3 +25,4 @@ export function applyNPCProportions(T,model,id,body){
  model.updateMatrixWorld(true);
  return {height:cfg.height,factor:cfg.head};
 }
+

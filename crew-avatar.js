@@ -1,12 +1,12 @@
 import {installArmVolume} from './arm-volume.js?v=201';
 import {applyElbowPatch} from './elbow-patches.js?v=184';
 import {npcSurfaceMaterial,refineNPCSurface,tuneNPCSurface} from './npc-appearance.js?v=190';
-import {applyNPCProportions} from './npc-proportions.js?v=190';
+import {applyNPCProportions} from './npc-proportions.js?v=202';
 import {cleanerMaterial} from './cleaner-material.js?v=190';
 import {applyDivaProportions} from './diva-proportions.js?v=172';
 import {createRigGaze,rigForward} from './conversation-gaze.js?v=166';
 import {GLTFLoader} from './vendor/loaders/GLTFLoader.js';
-import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=165';
+import {APPROVED_AVATARS,loadApprovedAvatar} from './approved-avatar.js?v=202';
 import {clone} from './vendor/utils/SkeletonUtils.js';
 import {softenWalkArms,refineAvatarMaterial,createNaturalGait} from './avatar-motion.js?v=130';
 import {loadArmSkinPatch,applyArmSkinPatch} from './avatar-arm-skin.js?v=108';
@@ -15,6 +15,7 @@ import {resizeCastana} from './castana-proportions.js?v=150';
 import {repairAnnalisaArms} from './annalisa-arm-rig.js?v=147';
 import {createMirkoCurls} from './mirko-curly.js?v=139';
 // Native original rig for all approved playable avatars; retain the earlier NPC assets.
+const approvedNPCs=new Set(['fra']);
 const approvedDives=new Set(['alice','sofia','elisabetta','lou','michela']);
 // Both approved source meshes use the same locked shaded material and native rig pipeline as Annalisa.
 const exactCleaners=new Set(['cleaner1','cleaner2']);
@@ -29,7 +30,7 @@ export const DIVA_WORLD_SCALE=Object.freeze({alice:1.10,sofia:1.10,annalisa:1.10
 const heights={...DIVA_WORLD_SCALE,roby:1.10,marta:1.14,mike:1.07,fra:1.13,mirko:1.10,andre:1.10,cleaner1:1.25,cleaner2:1.12};
 const cache=new Map();
 function load(id){
- if(approvedDives.has(id))return loadApprovedAvatar(id);
+ if(approvedDives.has(id)||approvedNPCs.has(id))return loadApprovedAvatar(id);
  if(!cache.has(id)){
   const legacy=new URL(`./assets/crew/${models[id]}-rigged.glb?v=90`,import.meta.url);
   const url=males.has(id)?new URL('./assets/npcs/'+id+'-rig-v135.glb',import.meta.url):id==='elisabetta'?new URL('./assets/crew/eli-face-v93.glb',import.meta.url):legacy;
@@ -88,14 +89,16 @@ export async function attachCrew(T,actor){
  if(id==='roby'&&!exactRoby)throw Error('Wrong approved Roby model');
  const exactNew=approvedDives.has(id)&&gltf.parser?.json?.asset?.generator?.includes('locked original '+id+' face');
  if(approvedDives.has(id)&&!exactNew)throw Error('Wrong approved Diva model: '+id);
- const locked=exactAnnalisa||exactCleaner||exactFederica||exactRoby||exactNew;
+ const exactNPC=approvedNPCs.has(id)&&gltf.parser?.json?.asset?.generator?.includes('locked original '+id+' face');
+ if(approvedNPCs.has(id)&&!exactNPC)throw Error('Wrong approved NPC: '+id);
+ const locked=exactAnnalisa||exactCleaner||exactFederica||exactRoby||exactNew||exactNPC;
  // A failed download may retain the prior model and its prior arm patch.
  if(id==='federica'&&!exactFederica){try{skinPatch=await loadArmSkinPatch(id);}catch(e){console.warn('Federica previous arm patch unavailable',e);}if(!actor.parent||actor.userData.aliceModel)return;}
  const model=clone(gltf.scene);model.scale.setScalar(heights[id]);if(!males.has(id)&&!locked)applyArmSkinPatch(T,model,skinPatch);
- const meshes=[];let martaTrousers=null;const npc=stableCast(id),bakedNPC=exactCleaner||exactRoby;
+ const meshes=[];let martaTrousers=null;const npc=stableCast(id),bakedNPC=exactCleaner||exactRoby||exactNPC;
  const rebuiltEli=id==='elisabetta'&&gltf.parser?.json?.asset?.generator?.includes('continuous facial retopology');
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=npc;o.frustumCulled=true;
- if(o.isSkinnedMesh){if(males.has(id)&&!exactRoby)o.geometry=refineNPCSurface(T,o.geometry);if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
+ if(o.isSkinnedMesh){if(males.has(id)&&!exactRoby&&!exactNPC)o.geometry=refineNPCSurface(T,o.geometry);if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
  o.userData.aliceImported=true;o.material=bakedNPC?cleanerMaterial(T,o.material):npc?npcSurfaceMaterial(T,o.material):rebuiltEli||locked?o.material.clone():refineAvatarMaterial(T,o,id);o.material.side=T.DoubleSide;if(locked&&!bakedNPC){o.material.toneMapped=false;if(o.material.emissiveMap)o.material.emissiveMap.anisotropy=4;}meshes.push(o)}});
  const body=meshes.filter(o=>o.isSkinnedMesh).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];if(!body)throw Error('Missing crew skinned mesh: '+id);
  const divaProportion=locked&&DIVA_WORLD_SCALE[id]?applyDivaProportions(T,model,id,body):null;
@@ -171,7 +174,7 @@ export async function attachCrew(T,actor){
  const chestBone=body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='chest')??body.skeleton.bones.find(b=>b.name.toLowerCase().replace(/[^a-z]/g,'')==='spine');
  const castHeadId=body.skeleton.bones.indexOf(stageBone);
  const boxTop=body.geometry.boundingBox.max.y;
- const faceAnchor=new T.Vector3(...(exactNew?APPROVED_AVATARS[id].face:newCast.has(id)?[0,id==='marta'?1.72:1.71,.13]:[0,boxTop-.19,.13]));
+ const faceAnchor=new T.Vector3(...(exactNew||exactNPC?APPROVED_AVATARS[id].face:newCast.has(id)?[0,id==='marta'?1.72:1.71,.13]:[0,boxTop-.19,.13]));
  if(castHeadId>=0)faceAnchor.applyMatrix4(body.bindMatrix).applyMatrix4(body.skeleton.boneInverses[castHeadId]);
  const faceWorld=()=>stageBone.localToWorld(faceAnchor.clone());
  const gaze=stageBone?createRigGaze(T,actor,stageBone,chestBone,rigForward(T,body,stageBone),faceWorld):null;if(id==='mike')addMikeGlasses(T,body,stageBone,meshes);const stageQ=new T.Quaternion(),stageP=new T.Quaternion(),stageA=new T.Quaternion(),stageDelta=new T.Quaternion(),stageAxis=new T.Vector3();
@@ -203,7 +206,7 @@ export async function attachCrew(T,actor){
   basePose.restore();mixer.update(dt);basePose.capture();gait.apply(walkWeight,sitWeight);coffee=T.MathUtils.lerp(coffee,action==='coffee'?1:0,1-Math.exp(-dt*5.5));
   actor.updateMatrixWorld(true);
   gait.sip(coffee,true);gait.interact(action,moving,dt,true);
-  const exactSeat=exactNew&&(seatInfo||seated)?{height:seatHeight,front:seatHeight>.605?.50:.35,sofa:seatHeight>.605,...seatInfo,clearance:APPROVED_AVATARS[id].clearance*model.scale.y}:seatInfo;
+  const exactSeat=(exactNew||exactNPC)&&(seatInfo||seated)?{height:seatHeight,front:seatHeight>.605?.50:.35,sofa:seatHeight>.605,...seatInfo,clearance:APPROVED_AVATARS[id].clearance*model.scale.y}:seatInfo;
   const seatedPose=sitting.apply(sitWeight,ground,seatHeight,surfaceAt,exactSeat,seated);
   relative.multiplyMatrices(inverse.copy(actor.matrixWorld).invert(),body.matrixWorld);
   const sin=Math.sin(actor.rotation.y),cos=Math.cos(actor.rotation.y);let targetY=-Infinity;
@@ -239,6 +242,7 @@ export async function attachCrew(T,actor){
  actor.userData.crewRigged=true;delete actor.userData.cameraMaterials;delete actor.userData.cameraMeshes;delete actor.userData.cameraOpacity;
  update(false,0,'',0,.59,()=>0);
 }
+
 
 
 

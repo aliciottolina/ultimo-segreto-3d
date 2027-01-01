@@ -1,0 +1,20 @@
+{
+  "role": "pau",
+  "triangles": 559999,
+  "vertices": 297557,
+  "headProtected": 205753,
+  "rigidFace": 175523,
+  "textureSha256": "c58c59018ce674a64afefce52cb2176aa6c4e99475ff43f2fefbcc9bdf431cd2",
+  "rigSha256": "a6f3ec8474d66a0022aebe3e66287831160c8e635735d2fd804e692ae74bc6f5",
+  "parts": 16,
+  "gzipBytes": 13682744,
+  "face": [
+    0.0,
+    1.472,
+    0.163
+  ],
+  "clearance": 0.115,
+  "animationTracksExact": true,
+  "sourceShadedSha256": "0078f306d0f15e43969a2b08ad14bb83445ebafb099cd0d994684f02037190d7",
+  "worldHeight": 2.12
+}

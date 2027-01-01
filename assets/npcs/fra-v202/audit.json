@@ -1,0 +1,20 @@
+{
+  "role": "fra",
+  "triangles": 360000,
+  "vertices": 191565,
+  "headProtected": 111056,
+  "rigidFace": 107971,
+  "textureSha256": "d3dbba9937e020cec38a248090a8352a87ed34ae537e37b9a505ed650c3c608b",
+  "rigSha256": "d65388d9a8e986a0cba4961361f9c060de57867bd751c0d763b92f17b13cdfb8",
+  "parts": 12,
+  "gzipBytes": 10111073,
+  "face": [
+    0.0,
+    1.485,
+    0.175
+  ],
+  "clearance": 0.109,
+  "animationTracksExact": true,
+  "sourceShadedSha256": "6a4a1071941996711cd9ec933c4a057405a645f4fd97d33e3ed1ba51544dd2e5",
+  "worldHeight": 2.15
+}
