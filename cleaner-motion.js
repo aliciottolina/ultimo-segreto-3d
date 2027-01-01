@@ -4,6 +4,13 @@ export function cleanerMotionTargets(id,mode,phase,ground=0){
  const blonde=id==='cleaner1',size=blonde?1:1.12/1.25;
  if(mode==='clean'){
   const sway=Math.sin(phase*3.4)*.10;
+  if(blonde){
+   // A wider diagonal sweep for the robust source sculpt. Both wrists
+   // use distinct grip points; neither forearm folds into the chest.
+   const bottom=[1.23+sway,ground+.041,.48],top=[-.25+sway*.12,1.77,.35];
+   const point=t=>bottom.map((v,i)=>v+(top[i]-v)*t);
+   return {bottom,top,left:point(.94),right:point(.70)};
+  }
   // A diagonal shaft with two separated grips. The hand targets stay in
   // front of each cleaner's actual torso rather than overlapping at center.
   const bottom=[(.69+sway)*size,ground+.041,(blonde?.76:.60)*size],top=[(-.09+sway*.12)*size,1.62*size,(blonde?.36:.25)*size];

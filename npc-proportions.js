@@ -6,7 +6,7 @@ export const NPC_PROPORTIONS=Object.freeze({
  roby:{height:2.10,head:1.27},marta:{height:2.10,head:1.18},
  mike:{height:2.06,head:.90},fra:{height:2.15,head:.96},
  mirko:{height:2.10,head:1.23},andre:{height:2.10,head:1.29},
- cleaner1:{height:2.12,head:1},cleaner2:{height:2.00,head:1}
+ cleaner1:{height:2.12,head:1.10},cleaner2:{height:2.00,head:1.21}
 });
 export function applyNPCProportions(T,model,id,body){
  const cfg=NPC_PROPORTIONS[id];if(!cfg)return null;
