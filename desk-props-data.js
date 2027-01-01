@@ -5,7 +5,7 @@ export const DESK_PROPS=[
  row('alice','cat','Gattino di peluche','hug','Una coccola al gattino.',0),
  row('alice','puzzle','Puzzle','puzzle','Manca sempre l’ultimo pezzo!',1,4700),
  row('alice','agenda','Agenda organizzativa','agenda','Excel, turni, stipendi… Aiuto!',2,4900),
- row('sofia','mug','Tazzona di caffè','sip','Carburante della TL!',0),
+ row('sofia','bonsai','Bonsai','bonsai','Un po’ di cura per il mio bonsai.',0,5400),
  row('sofia','polish','Smalto','polish','Un ritocchino alle unghie!',1,6200),
  row('sofia','chaos','Manuale anti-caos','read','Protocollo anti-caos… non pervenuto.',2,4800),
  row('annalisa','crystal','Sfera di cristallo','crystal','Vedo… un complotto!',0,4700),
@@ -17,12 +17,12 @@ export const DESK_PROPS=[
  row('elisabetta','mic','Microfono podcast','mic','Benvenute a una nuova puntata!',0,4700),
  row('elisabetta','camera','Fotocamera','camera','Dive, sorridete!',1,4500),
  row('elisabetta','stars','Libro delle stelle','read','Cosa raccontano le stelle?',2,4800),
- row('federica','jewels','Portagioielli','jewels','Che bei gioielli!',0,4600),
+ row('federica','webcam','Webcam','webcam','Ciao Dive!',0,4500),
  row('federica','bracelet','Braccialetto','bracelet','Un altro braccialetto non guasta.',1,4700),
- row('federica','mirror','Specchietto','mirror','Un bacino alla Diva più bella!',2,4400),
+ row('federica','family','Quadretto Family','family','La famiglia prima di tutto.',2,4800),
  row('lou','binoculars','Binocolo','binoculars','Missione spionaggio in corso.',0,4800),
  row('lou','radio','Walkie-talkie','radio','Centrale, qui Lou. Passo.',1,4400),
- row('lou','training','Manuale di formazione','read','Prima la formazione, poi la missione!',2,4800)
+ row('lou','sanitizer','Igienizzante','sanitize','Mani pulite!',2,5600)
 ];
 export const DESK_PROP_BY_ACTION=Object.fromEntries(DESK_PROPS.map(p=>[p.action,p]));
 export const DESK_ACTIONS=DESK_PROPS.map(p=>p.action);

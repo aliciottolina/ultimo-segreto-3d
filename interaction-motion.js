@@ -1,4 +1,4 @@
-import {DESK_PROPS} from './desk-props-data.js?v=226';
+import {DESK_PROPS} from './desk-props-data.js?v=227';
 // In-world interaction timing. The visible object and both arm targets use
 // the same phase, so the object cannot appear before the grasp or stay held
 // after the animation has finished.

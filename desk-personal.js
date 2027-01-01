@@ -1,5 +1,5 @@
 import {mergeGeometries} from './vendor/utils/BufferGeometryUtils.js';
-import {DESK_PROPS,DESK_SLOTS} from './desk-props-data.js?v=226';
+import {DESK_PROPS,DESK_SLOTS} from './desk-props-data.js?v=227';
 
 // Lightweight, original, reusable models; all solid pieces of a prop are
 // batched into one vertex-colour mesh. No external files or extra textures.
@@ -72,6 +72,44 @@ function build(T,kind,variant){
   b([0,.007,0],.062,.014,.052,0xf0ca87);e([.029,.007,0],.015,.007,.015,0xf0ca87);e([0,.007,.024],.015,.007,.014,0xf0ca87);
  }else if(kind==='mug'){
   cy([0,.092,0],.081,.067,.166,0xb86546);cy([0,.179,0],.071,.071,.005,0x5c3626);tor([0,.179,0],.076,.007,0xf1c5a5,[Math.PI/2,0,0]);tor([.087,.10,0],.045,.013,0xb86546,[0,0,0]);b([0,.084,.074],.075,.050,.003,0xe8c5a2);for(let i=0;i<3;i++)b([0,.077+i*.014,.077],.048-i*.007,.005,.003,0x6d4636);
+ }else if(kind==='bonsai'){
+  // Small ceramic planter, branching trunk and clustered canopy.
+  const ceramic=0x8e7263,soil=0x4b392e,bark=0x76513a;
+  b([0,.034,0],.25,.068,.18,ceramic);b([0,.071,0],.266,.019,.193,0xb9a18b);b([0,.080,0],.23,.005,.158,soil);
+  for(const s of [-1,1])b([s*.086,.008,0],.046,.016,.12,0x6d554b);
+  rod([0,.081,0],[-.016,.185,.012],.025,bark);rod([-.016,.185,.012],[.035,.285,.008],.018,bark);
+  rod([-.012,.15,.008],[-.098,.213,-.014],.014,bark);rod([.004,.225,.01],[.101,.258,-.022],.012,bark);
+  rod([.035,.28,.008],[-.025,.336,-.01],.010,bark);
+  for(const [x,y,z,rx,ry,rz] of [[-.105,.227,-.02,.083,.045,.066],[.091,.267,-.02,.080,.045,.065],[-.025,.344,-.015,.071,.048,.061],[.012,.300,.043,.065,.037,.057],[-.06,.223,.045,.057,.032,.046]]){
+   e([x,y,z],rx,ry,rz,0x42733e);e([x-rx*.22,y+ry*.40,z+rz*.12],rx*.70,ry*.68,rz*.72,0x749d50);
+  }
+ }else if(kind==='wateringcan'){
+  const c=0x69a6a0;
+  e([0,.065,0],.061,.059,.046,c);cy([0,.126,0],.030,.030,.009,0x345d5a);
+  tor([-.060,.071,0],.040,.008,c,[0,0,0]);
+  rod([.04,.058,0],[.102,.095,0],.014,c);rod([.102,.095,0],[.145,.128,0],.011,c);
+  e([.148,.130,0],.020,.015,.020,0x508781);
+ }else if(kind==='sanitizer'){
+  const pale=0xc6e8ed,blue=0x62bbbe;
+  b([0,.071,0],.087,.142,.069,pale);e([0,.135,0],.043,.028,.034,pale);
+  b([0,.055,.036],.073,.076,.003,0xf4f8f2);b([0,.052,.039],.041,.012,.002,blue);b([0,.052,.040],.012,.040,.002,blue);
+  cy([0,.165,0],.021,.028,.024,0xf4f6f7);cy([0,.185,0],.009,.009,.023,0xd4e1e3);
+  b([.011,.201,0],.067,.014,.025,0xf0f6f6);b([.040,.193,0],.013,.018,.022,0xd8e3e3);
+ }else if(kind==='webcam'){
+  const charcoal=0x333942;
+  b([0,.014,0],.137,.028,.078,charcoal);b([0,.055,0],.037,.067,.039,0x525b65);
+  e([0,.107,0],.096,.056,.044,charcoal);b([0,.106,.037],.153,.070,.009,0x20262d);
+  cy([0,.107,.045],.033,.033,.014,0x505c73,[Math.PI/2,0,0]);cy([0,.107,.055],.022,.022,.010,0x182a3d,[Math.PI/2,0,0]);e([-.008,.118,.062],.008,.007,.003,0x88afcf);
+  e([.058,.123,.044],.007,.007,.003,0x68c994);
+ }else if(kind==='family'){
+  const wood=0xb88a71,cream=0xfff0e2;
+  b([0,.12,0],.204,.24,.028,wood);b([0,.12,.016],.174,.208,.006,cream);
+  b([0,.061,.021],.162,.017,.002,0xe9c5ac);
+  // A decorative family silhouette; no invented likenesses.
+  for(const [x,y,r,c] of [[-.047,.146,.020,0xab7b83],[.047,.146,.020,0x9a8baf],[0,.117,.016,0xe0a47c]]){
+   e([x,y,.022],r,r,.003,c);e([x,y-r*1.65,.022],r*1.25,r*1.40,.003,c);
+  }
+  if(variant!=='held')rod([0,.112,-.018],[0,.008,-.075],.009,wood);
  }else if(kind==='polish'){
   // Rounded-square lacquer bottle with glass-coloured base, label and cap.
   const pink=0xd34b8a,cap=0x29272e;
@@ -141,6 +179,10 @@ export function personalModel(T,kind,variant='desk'){
  mesh.castShadow=true;mesh.receiveShadow=true;mesh.userData.sharedInteractionGeometry=true;group.add(mesh);
  group.userData.modelHeight=data.height;group.userData.kind=kind;
  if(kind==='puzzle'&&variant==='desk'){const piece=personalModel(T,'piece');piece.position.set(.100,.036,.122);piece.userData.loosePiece=true;group.add(piece);}
+ if(kind==='family'&&typeof document!=='undefined'){
+  if(!labelMaterials.has(kind)){const canvas=document.createElement('canvas');canvas.width=256;canvas.height=64;const ctx=canvas.getContext('2d');ctx.fillStyle='#ffefe0';ctx.fillRect(0,0,256,64);ctx.fillStyle='#805b62';ctx.font='bold 44px Georgia';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('FAMILY',128,34);const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;labelMaterials.set(kind,{material:new T.MeshStandardMaterial({map,roughness:.88}),geo:new T.PlaneGeometry(.145,.035)});}
+  const l=labelMaterials.get(kind),label=new T.Mesh(l.geo,l.material);label.position.set(-data.center.x,.061-data.center.y,.024-data.center.z);label.userData.sharedInteractionGeometry=true;group.add(label);
+ }
  if(bookTitles[kind]&&variant==='desk'&&typeof document!=='undefined'){
   if(!labelMaterials.has(kind)){const canvas=document.createElement('canvas');canvas.width=256;canvas.height=96;const ctx=canvas.getContext('2d');ctx.fillStyle='#f8e6d3';ctx.fillRect(0,0,256,96);ctx.strokeStyle='#c9a58b';ctx.lineWidth=5;ctx.strokeRect(4,4,248,88);ctx.fillStyle='#4b3546';ctx.font='bold 33px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(bookTitles[kind],128,48,230);const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;labelMaterials.set(kind,{material:new T.MeshStandardMaterial({map,roughness:.88}),geo:new T.PlaneGeometry(.183,.069)});}
   const l=labelMaterials.get(kind),label=new T.Mesh(l.geo,l.material);label.rotation.x=-Math.PI/2;label.position.set(0,.067-data.center.y,-.034-data.center.z);label.userData.sharedInteractionGeometry=true;group.add(label);
@@ -154,7 +196,7 @@ export function makePersonalDesks(T,roles,toX,toZ,group,station){
   const model=personalModel(T,d.kind),base=.91476;
   const scale=d.kind==='bunny'?.84:d.kind==='mic'?.90:1;
   model.scale.setScalar(scale);model.position.set(toX(x+dx),0,toZ(z+dz));
-  model.rotation.y=d.kind==='polish'?-.16:d.kind==='cat'||d.kind==='bunny'?-.10:d.kind==='camera'?.12:0;
+  model.rotation.y=d.kind==='polish'?-.16:d.kind==='bonsai'?.12:d.kind==='cat'||d.kind==='bunny'?-.10:d.kind==='camera'?.12:0;
   // Use the rotated mesh's real bounds, including handles and decorations.
   model.updateMatrixWorld(true);const bounds=new T.Box3().setFromObject(model);
   const left=toX(x)-1.20,right=toX(x)+1.20,back=toZ(z)-.492,front=toZ(z)+.492;

@@ -14,10 +14,10 @@ import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.modul
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=221';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
-import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=226';
-import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=226';
-import {makePersonalDesks,personalModel} from './desk-personal.js?v=226';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=226';
+import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=227';
+import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=227';
+import {makePersonalDesks,personalModel} from './desk-personal.js?v=227';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=227';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=221';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
@@ -1787,13 +1787,16 @@ function remoteInteractionTarget(actor,action){
 // the approved rigs, but have their own object geometry and hand targets.
 function initPersonalInteraction(actor,state,d){
  const parent=new T.Group();parent.userData.interactionProp=true;actor.add(parent);
- const heldKind=d.mode==='puzzle'?'piece':d.mode==='snack'?'sweet':d.kind;
- const heldVariant=d.mode==='polish'?'brush':['bracelet','mic'].includes(d.mode)?'held':'desk';
+ const heldKind=d.mode==='puzzle'?'piece':d.mode==='snack'?'sweet':d.mode==='bonsai'?'wateringcan':d.kind;
+ const heldVariant=d.mode==='polish'?'brush':['bracelet','mic','family'].includes(d.mode)?'held':'desk';
  const closed=personalModel(T,heldKind,heldVariant);parent.add(closed);state.personalClosed=closed;
  if(['read','agenda','jewels'].includes(d.mode)){const open=personalModel(T,d.kind,'open');open.visible=false;parent.add(open);state.personalOpen=open;}
  if(d.mode==='puzzle'&&state.source){
   state.puzzlePart=state.source.children.find(o=>o.userData.loosePiece);
   if(state.puzzlePart){state.puzzleStart=state.puzzlePart.position.clone();state.puzzlePart.visible=true;}
+ }
+ if(d.mode==='bonsai'){
+  state.waterDrops=Array.from({length:4},()=>{const drop=new T.Mesh(new T.SphereGeometry(.008,8,6),material(0x85bed8));drop.scale.set(.65,1.4,.65);drop.castShadow=false;drop.visible=false;parent.add(drop);return drop;});
  }
  if(d.mode==='camera'){const flash=new T.Mesh(new T.SphereGeometry(.044,8,6),new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.94,depthWrite:false}));flash.position.set(-.08,.04,.07);flash.visible=false;parent.add(flash);state.personalFlash=flash;}
  parent.traverse(o=>{if(o.isMesh)o.userData.interactionMesh=true;});
@@ -1805,7 +1808,7 @@ function animatePersonalInteraction(actor,state,t,h,anchor,width,left,right){
  const hold=smooth(.33,.46)*(1-smooth(.69,.82)),wave=Math.sin(t*21);
  const face=actor.worldToLocal(actorFaceWorld(T,actor));const headY=Math.min(h+.43,face.y),mouthY=face.y-.105;
  const mix=(a,b,k)=>a.map((v,i)=>T.MathUtils.lerp(v,b[i],k));
- const two=['hug','read','agenda','crystal','mask','headset','camera','binoculars','jewels'].includes(mode);
+ const two=['hug','read','agenda','crystal','mask','headset','camera','binoculars','jewels','family'].includes(mode);
  let center=[0,h-.19,.34],span=.105,offset=[0,.035,.035],roll=0,rx=0,rz=0,yaw=0;
  if(mode==='hug'){center=[0,h-.22+.018*wave,.31];span=.079;offset=[0,.075,.025];roll=.15;}
  else if(mode==='read'||mode==='agenda'){center=[0,h-.22,.39];span=.12;offset=[0,.025,.02];rx=-.55;roll=.20;}
@@ -1813,6 +1816,8 @@ function animatePersonalInteraction(actor,state,t,h,anchor,width,left,right){
  else if(mode==='crystal'){center=[0,h-.16+.043*Math.sin(t*14)*hold,.36];span=.09;offset=[0,.062,.025];roll=.14;}
  else if(mode==='sip'){center=[.11,T.MathUtils.lerp(h-.16,mouthY,hold),.32-.065*hold];offset=[-.065,.035,.015];rx=-.43*hold;rz=.06*hold;}
  else if(mode==='snack'){center=[.08,T.MathUtils.lerp(h-.20,mouthY,hold),.35-.075*hold];offset=[0,.015,.025];}
+ else if(mode==='family'){center=[0,h-.23,.36];span=.092;offset=[0,.03,.025];yaw=Math.PI;rx=.12;roll=.08;}
+ else if(mode==='bonsai'){center=[Math.max(.09,anchor[0]-.12),anchor[1]+.23,Math.max(.25,anchor[2]-.07)];offset=[.018,.025,0];rz=-.62*hold;}
  else if(mode==='polish'){center=[.095,h-.26,.37];offset=[0,0,0];roll=.08;}
  else if(mode==='mask'){center=[0,headY-.018,.32];span=.098;offset=[0,.04,.014];}
  else if(mode==='headset'){center=[0,headY+.095,.23];span=.13;offset=[0,.075,0];}
@@ -1826,6 +1831,18 @@ function animatePersonalInteraction(actor,state,t,h,anchor,width,left,right){
  // invisible generic item. Single-handed gestures keep the other arm low.
  if(two){LGoal=[p[0]-span,p[1],p[2]];RGoal=[p[0]+span,p[1],p[2]];}
  else RGoal=p.slice();
+ if(mode==='sanitize'){
+  const pump=smooth(.12,.22)*(1-smooth(.39,.50)),rub=smooth(.43,.58)*(1-smooth(.78,.93));
+  LGoal=mix([-width-.05,h-.34,.15],[Math.min(-.045,anchor[0]-.045),anchor[1]+.047,anchor[2]-.02],pump);
+  RGoal=mix([width+.045,h-.34,.15],[Math.max(.045,anchor[0]+.01),anchor[1]+.105-.026*Math.sin(Math.PI*pump),anchor[2]],pump);
+  LGoal=mix(LGoal,[-.055,h-.27+.016*wave,.34+.024*wave],rub);
+  RGoal=mix(RGoal,[.055,h-.25-.016*wave,.34-.024*wave],rub);
+  roll=.10;
+ }
+ if(mode==='webcam'){
+  const waveOn=smooth(.13,.29)*(1-smooth(.76,.92));
+  RGoal=mix([width+.05,h-.33,.12],[width+.065+.032*wave,h+.035+.022*wave,.27],waveOn);roll=.12*wave;
+ }
  if(mode==='puzzle'){
   const slide=smooth(.31,.67);let at=anchor.slice();
   if(state.puzzlePart&&state.source){const world0=state.source.localToWorld(state.puzzleStart.clone()),world1=state.source.localToWorld(new T.Vector3(.103,.016,.055));at=actor.worldToLocal(world0.lerp(world1,slide)).toArray();}
@@ -1847,12 +1864,12 @@ function animatePersonalInteraction(actor,state,t,h,anchor,width,left,right){
  if(RGoal)reachArm(T,actor,right,RGoal,reach,-roll);
  const hand=(chain,fallback)=>chain?.hand?actor.worldToLocal(chain.hand.getWorldPosition(new T.Vector3())):new T.Vector3(...fallback);
  const L=hand(left,[-.14,h-.23,.31]),R=hand(right,[.14,h-.23,.31]);
- let show=t>.17&&t<.92;
+ let show=t>.17&&t<.92&&!['sanitize','webcam'].includes(mode);
  const loose=mode==='puzzle';
  if(loose){show=t>.17&&t<.72;if(state.puzzlePart){state.puzzlePart.visible=!show;if(t>=.72&&!state.puzzlePlaced){state.puzzlePart.position.set(.103,.016,.055);state.puzzlePlaced=true;}}}
  // Hide only the item being handled. A jar or puzzle itself stays put
  // while one real candy / loose puzzle piece is taken from it.
- const take=state.source&&!['snack','puzzle'].includes(mode)&&show;
+ const take=state.source&&!['snack','puzzle','bonsai','sanitize','webcam'].includes(mode)&&show;
  if(take&&!state.sourceHeld){
   const source=state.source;state.sourceHeld=true;source.userData.heldCount=(source.userData.heldCount||0)+1;source.visible=false;
   if(mode==='polish'&&source.parent&&!source.userData.polishOpen){
@@ -1884,6 +1901,7 @@ function animatePersonalInteraction(actor,state,t,h,anchor,width,left,right){
  }
  if(state.personalOpen){const opened=t>.39&&t<.75;state.personalOpen.visible=opened;state.personalClosed.visible=!opened;}
  if(state.personalFlash)state.personalFlash.visible=t>.51&&t<.55;
+ if(state.waterDrops){const vertical=new T.Vector3(0,-1,0).applyQuaternion(g.quaternion.clone().invert());for(let i=0;i<state.waterDrops.length;i++){const drop=state.waterDrops[i],fall=((t*5+i/state.waterDrops.length)%1)*.18;drop.visible=hold>.7;drop.position.set(.112,.047,0).addScaledVector(vertical,fall);}}
  g.position.copy(pos);g.visible=show;shadowDirty=true;
 }
 function updateHeldProp(actor,action,moving,dt=0){
@@ -3350,7 +3368,7 @@ function personalTargetInRay(ray){
 }
 function automaticObjectShot(p,b,holding=false){
  const face=actorFaceWorld(T,a),personal=DESK_PROP_BY_ACTION[action];
- const tableAction=['type','mouse','calculator','wash','printer','press'].includes(action)||personal?.mode==='puzzle';
+ const tableAction=['type','mouse','calculator','wash','printer','press'].includes(action)||['puzzle','sanitize','webcam','bonsai'].includes(personal?.mode);
  const object=new T.Vector3(p.hit.x,p.hit.y+.06,p.hit.z);
  const reach=Math.hypot(object.x-a.position.x,object.z-a.position.z);
  if(reach>2.2)return null; // distant decorative targets keep the existing view
@@ -3360,7 +3378,7 @@ function automaticObjectShot(p,b,holding=false){
  let handPoints=null;
  if(holding&&visual?.visible){
   visual.getWorldPosition(work);
-  const two=['hug','read','agenda','crystal','mask','headset','camera','binoculars','jewels','bracelet','polish'].includes(personal?.mode)||['read','jacket','search','pickup','deliver'].includes(action);
+  const two=['hug','read','agenda','crystal','mask','headset','camera','binoculars','jewels','bracelet','polish','family','sanitize'].includes(personal?.mode)||['read','jacket','search','pickup','deliver'].includes(action);
   handPoints=interactionArms(a).filter(chain=>chain.hand&&(two||chain.side===1)).map(chain=>chain.hand.getWorldPosition(new T.Vector3()).toArray());
  }
 
@@ -3513,7 +3531,7 @@ function portraitCamera(dt){
  // and the established two-person dialogue camera retain their own paths.
  if(interaction&&!partner&&!p.sitting&&!p.manual&&p.hit){
   const state=a.userData.interaction,personal=DESK_PROP_BY_ACTION[action];
-  const carried=!['type','mouse','calculator','wash','printer','press'].includes(action)&&personal?.mode!=='puzzle';
+  const carried=!['type','mouse','calculator','wash','printer','press'].includes(action)&&!['puzzle','sanitize','webcam'].includes(personal?.mode);
   // A second visibility check only after the actual item has been lifted.
   // Never run furniture raycasts every frame, nor change an already clear shot.
   const lifted=carried&&state?.visual?.visible&&now-state.start>state.duration*.33&&!p.holdChecked;

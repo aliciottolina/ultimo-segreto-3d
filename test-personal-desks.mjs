@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 assert.equal(DESK_PROPS.length,21);
 assert.equal(DESK_PROPS.find(p=>p.owner==='sofia'&&p.slot===1).action,'desk-polish');
 assert(!DESK_ACTIONS.includes('desk-dino'));
+for(const [owner,slot,kind] of [['sofia',0,'bonsai'],['lou',2,'sanitizer'],['federica',0,'webcam'],['federica',2,'family']])assert.equal(DESK_PROPS.find(p=>p.owner===owner&&p.slot===slot).kind,kind);
+for(const kind of ['bonsai','wateringcan','sanitizer','webcam','family']){const model=personalModel(T,kind);assert(new T.Box3().setFromObject(model).getSize(new T.Vector3()).y>.09);}
 for(const variant of ['desk','open','brush']){const model=personalModel(T,'polish',variant);const bounds=new T.Box3().setFromObject(model);assert(bounds.getSize(new T.Vector3()).y>.09);}assert.equal(new Set(DESK_ACTIONS).size,21);
 assert(DESK_ACTIONS.every(a=>GESTURES.includes(a)&&INTERACTION_DURATION[a]>=4000));
 const root=new T.Group();root.userData.objectProps=new Map();
