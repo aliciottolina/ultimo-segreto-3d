@@ -26,7 +26,7 @@ export function dialogueWalls(position,room){
 export function dialogueLens(T,{faces,origins,aspect,room,obstacles=[],bystanders=[],headWidths=[.29,.29],topNdc=.36,zone='',conferenceOpen=false,previous=null}){
  const ratio=Math.max(.31,aspect),portrait=ratio<.88,edge=portrait?.86:.89,top=T.MathUtils.clamp(topNdc,.13,.69),bottom=portrait?.77:.86;
  const tangent=Math.tan(24*Math.PI/180),center=faces[0].clone().add(faces[1]).multiplyScalar(.5);
- const line=Math.atan2(origins[1].x-origins[0].x,origins[1].z-origins[0].z);
+ const line=Math.atan2(origins[1].x-origins[0].x,origins[1].z-origins[0].z),separation=Math.hypot(origins[1].x-origins[0].x,origins[1].z-origins[0].z),acrossDesk=separation>1.85;
  const u=new T.Vector3(),forward=new T.Vector3(),right=new T.Vector3(),up=new T.Vector3(),worldUp=new T.Vector3(0,1,0),point=new T.Vector3(),ray=new T.Ray(),hit=new T.Vector3(),dir=new T.Vector3();
  const frames=faces.map((f,i)=>{
   const o=origins[i],w=headWidths[i],torso=o.clone().lerp(f,.35);
@@ -58,11 +58,11 @@ export function dialogueLens(T,{faces,origins,aspect,room,obstacles=[],bystander
  }
  // Prefer a moderate diagonal: sufficiently close for readable expressions
  // without pointing the lens straight down the line between their faces.
- for(const sign of [-1,1])for(const offset of [0,.16,-.16,.33,-.33,.49,-.49,.65,-.65,.82,-.82,1.0,-1.0]){
+ for(const sign of [-1,1])for(const offset of (acrossDesk?[0,.16,-.16,.33,-.33,.49,-.49,.65,-.65,.82,-.82,1.0,-1.0,1.13,-1.13,1.23,-1.23]:[0,.16,-.16,.33,-.33,.49,-.49,.65,-.65,.82,-.82,1.0,-1.0])){
   const yaw=line+sign*Math.PI/2+offset;u.set(Math.sin(yaw),0,Math.cos(yaw));
   let limit=Infinity;
   for(const [k,b] of [['x',room.x],['z',room.z]])if(Math.abs(u[k])>.0001)limit=Math.min(limit,((u[k]>0?b-.30:-b+.30)-center[k])/u[k]);
-  const distances=[Math.min(limit,7.8),Math.min(limit,6.1),Math.min(limit,4.6),7.8,9.5,12.0];
+  const distances=[Math.min(limit,7.8),Math.min(limit,6.1),Math.min(limit,4.6),7.8,9.5,12.0,...(acrossDesk?[14.5]:[])];
   for(const d of [...new Set(distances.map(v=>+v.toFixed(3)))])for(const lift of [.10,.34]){
    if(d<3.65)continue;
    const pos=center.clone().addScaledVector(u,d);pos.y=T.MathUtils.clamp(center.y+lift,1.25,room.h-.6);
@@ -95,11 +95,11 @@ export function dialogueLens(T,{faces,origins,aspect,room,obstacles=[],bystander
    const facing=faces.map((f,i)=>{
     const dest=origins[1-i].clone().sub(origins[i]),cam=pos.clone().sub(f);
     const diff=Math.abs(Math.atan2(Math.sin(Math.atan2(cam.x,cam.z)-Math.atan2(dest.x,dest.z)),Math.cos(Math.atan2(cam.x,cam.z)-Math.atan2(dest.x,dest.z))));
-    return Math.cos(Math.max(0,diff-.82));
+    return Math.cos(Math.max(0,diff-Math.min(1.40,diff*.78)));
    });
-   const score=vis.filter(Boolean).length*440+peerVis.filter(Boolean).length*105+torsoVis.filter(Boolean).length*26+depthRatio*165
-    +headSize*(portrait?2300:1500)+Math.min(...facing)*64+Math.min(d,10)*3-Math.abs(look.y-pos.y)/d*28
-    -cuts.length*25+(heads[0].x<heads[1].x?8:0)-Math.abs(top-maxY*zoom)*18
+   const score=vis.filter(Boolean).length*440+peerVis.filter(Boolean).length*105+torsoVis.filter(Boolean).length*26+depthRatio*(acrossDesk?105:180)
+    +headSize*(portrait?(acrossDesk?5100:2750):1500)+Math.min(...facing)*(acrossDesk?65:125)+Math.min(d,10)*3-Math.abs(look.y-pos.y)/d*28
+    -cuts.length*(acrossDesk?12:28)+(heads[0].x<heads[1].x?8:0)-Math.abs(top-maxY*zoom)*18
     -Math.max(0,largest-.24)*200+(previous?Math.cos(yaw-previous.yaw)*12:0);
    const candidate={position:pos,look,zoom,yaw,pitch:Math.atan2(pos.y-look.y,d),score,visible:vis.every(Boolean),clear:vis.every(Boolean)&&peerVis.every(Boolean),cuts,depthRatio,gap,headSizes:[headSize,largest],safeTop:top,safeBottom:bottom,safeSide:edge,cinematic:true,close:true,telephoto:true,facing,
     headNdc:heads.map(h=>({x:h.x*zoom,y:h.y*zoom,r:h.r*zoom,depth:h.depth})),

@@ -26,7 +26,7 @@ import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
 import {dialogueDock} from './speech-layout.js?v=139';
 import {worldPickMeshes,cameraOccluders,closestCameraObstacle,actorFaceWorld,pickActor} from './actor-picking.js?v=111';
 import {dialogueShot,robyDialogueShot,lateralDialogueShot,cinematicDialogueShot,closeDialogueShot,interactionOrbitShot} from './dialogue-camera.js?v=224';
-import {dialogueLens,dialogueObstacles} from './dialogue-lens.js?v=231';
+import {dialogueLens,dialogueObstacles} from './dialogue-lens.js?v=233';
 import {createRigGaze,seatedStance,isDialogue} from './conversation-gaze.js?v=231';
 import {NPC_NAMES,SELF_ACTIONS,SOCIAL_ACTIONS,npcLine,encodeSocial,decodeSocial} from './npc-dialogues.js?v=159';
 import {martaStage,meetingStage,robyStage,STAGED_NPCS,MARTA_LINES} from './npc-stage.js?v=166';
@@ -3316,8 +3316,8 @@ function updateConversationGazes(now=performance.now()){
   // blouse and stretching the shoulders. Her head only follows the remainder.
   const pv=portraitView,openShot=pv?.dialogue&&pv.lateralFrame?.cinematic&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion));
   const cameraBearing=openShot?Math.atan2((pv.poseCamera??pv.position).x-actor.position.x,(pv.poseCamera??pv.position).z-actor.position.z):heading;
-  const tight=!!pv?.lateralFrame?.close,bodyLimit=tight?.72:.36;
-  const openBody=openShot?T.MathUtils.clamp(wrapAngle(cameraBearing-heading)*(tight?.52:.27),-bodyLimit,bodyLimit):0;
+  const tight=!!pv?.lateralFrame?.close,wideDesk=!!pv?.lateralFrame?.telephoto&&Math.hypot(partner.position.x-actor.position.x,partner.position.z-actor.position.z)>1.85,bodyLimit=tight?(wideDesk?.92:.72):.36;
+  const openBody=openShot?T.MathUtils.clamp(wrapAngle(cameraBearing-heading)*(tight?(wideDesk?.60:.52):.27),-bodyLimit,bodyLimit):0;
   actor.rotation.y=fixed?(actor.userData.npc==='carla'?seatHeading+T.MathUtils.clamp(wrapAngle(heading-seatHeading)*.60+(tight?openBody*.45:0),-.95,.95):seatHeading):heading+openBody;
   actor.updateWorldMatrix(true,false);gazeRig(actor)?.reset();
  }
@@ -3331,7 +3331,7 @@ function updateConversationGazes(now=performance.now()){
    const pv=portraitView;
    if(pv?.dialogue&&pv.lateralFrame&&pv.position&&((actor===a&&partner===pv.companion)||(partner===a&&actor===pv.companion))){
     const own=actorFaceWorld(T,actor),dx=goal.x-own.x,dz=goal.z-own.z,d=Math.hypot(dx,dz);
-    if(d>.15){const heading=Math.atan2(dx,dz),cameraHeading=Math.atan2((pv.poseCamera??pv.position).x-own.x,(pv.poseCamera??pv.position).z-own.z),turn=wrapAngle(cameraHeading-heading),cinematic=pv.lateralFrame.cinematic,tight=pv.lateralFrame.close,open=heading+(cinematic?(tight?T.MathUtils.clamp(turn*(pv.lateralFrame.telephoto?.78:.67),pv.lateralFrame.telephoto?-1.40:-1,pv.lateralFrame.telephoto?1.40:1):T.MathUtils.clamp(turn*.52,-.72,.72)):T.MathUtils.clamp(turn,-.31,.31));goal.x=own.x+Math.sin(open)*d;goal.z=own.z+Math.cos(open)*d;if(cinematic)goal.y=own.y+(goal.y-own.y)*.83;}
+    if(d>.15){const heading=Math.atan2(dx,dz),cameraHeading=Math.atan2((pv.poseCamera??pv.position).x-own.x,(pv.poseCamera??pv.position).z-own.z),turn=wrapAngle(cameraHeading-heading),cinematic=pv.lateralFrame.cinematic,tight=pv.lateralFrame.close,open=heading+(cinematic?(tight?T.MathUtils.clamp(turn*(pv.lateralFrame.telephoto?.78:.67),pv.lateralFrame.telephoto?-(d>1.85?1.58:1.40):-1,pv.lateralFrame.telephoto?(d>1.85?1.58:1.40):1):T.MathUtils.clamp(turn*.52,-.72,.72)):T.MathUtils.clamp(turn,-.31,.31));goal.x=own.x+Math.sin(open)*d;goal.z=own.z+Math.cos(open)*d;if(cinematic)goal.y=own.y+(goal.y-own.y)*.83;}
    }
    rig.aim(goal,conversationSeat(actor));const dir=rig.direction();actor.userData.conversationHeading=Math.atan2(dir.x,dir.z);}
   else actor.userData.conversationHeading=actor.rotation.y;
