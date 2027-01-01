@@ -53,6 +53,22 @@ function load(id){
  }
  return cache.get(id);
 }
+// Keep the original Annalisa eye/glasses atlas legible in a close shot, without
+// touching any facial vertex, UV, baked color, head animation or other avatar.
+// At distance the ordinary mip chain still prevents texture shimmer.
+function preserveAnnalisaEyeDetail(T,material){
+ if(!material?.emissiveMap)return;
+ const previous=material.onBeforeCompile,priorKey=material.customProgramCacheKey?.();
+ const sample='texture2D( emissiveMap, vEmissiveMapUv )';
+ const chunk=T.ShaderChunk.emissivemap_fragment;
+ if(!chunk?.includes(sample))return;
+ material.onBeforeCompile=function(shader,renderer){
+  previous?.call(this,shader,renderer);
+  shader.vertexShader='varying vec3 vAnnalisaEyeRest;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvAnnalisaEyeRest=position;');
+  shader.fragmentShader='varying vec3 vAnnalisaEyeRest;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',chunk.replace(sample,`texture2D( emissiveMap, vEmissiveMapUv, -1.65 * (1.0-smoothstep(0.135,0.175,abs(vAnnalisaEyeRest.x))) * smoothstep(1.32,1.365,vAnnalisaEyeRest.y) * (1.0-smoothstep(1.465,1.50,vAnnalisaEyeRest.y)) * smoothstep(0.05,0.115,vAnnalisaEyeRest.z) * (1.0-smoothstep(3.2,5.3,length(vViewPosition))) )`));
+ };
+ material.customProgramCacheKey=()=> (priorKey||'')+'|annalisa-original-eye-detail-v206';material.needsUpdate=true;
+}
 // Selector shares exactly the gameplay GLB cache. If an old-model network fallback
 // occurs, the selector keeps the matching full-body render instead of the wrong face.
 export async function loadCrewPreview(id){
@@ -157,6 +173,7 @@ export async function attachCrew(T,actor){
   let depth=0;for(let i=0;i<pos.count;i++)if(Math.abs(pos.getY(i)-hip)<.085&&Math.abs(pos.getX(i))<.32)depth=Math.max(depth,-pos.getZ(i));
   actor.userData.kickTarget={height:hip*model.scale.y,depth:Math.max(.14,depth*model.scale.z)};
  }
+ if(id==='annalisa'&&exactNew)for(const mesh of meshes)preserveAnnalisaEyeDetail(T,mesh.material);
  for(const mesh of meshes)if(mesh.isSkinnedMesh)installArmVolume(T,mesh);
  const clips=Object.fromEntries(gltf.animations.map(a=>[a.name,a]));
  if(!clips.Idle||!clips.Walk||!clips.Sit)throw Error('Incomplete crew animations: '+id);
