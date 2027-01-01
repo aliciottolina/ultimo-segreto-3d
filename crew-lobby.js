@@ -2,12 +2,12 @@ import {applyDivaProportions} from './diva-proportions.js?v=172';
 // Character selector: the original, in-game GLBs with their native Idle clips.
 // One renderer is borrowed from the paused office, with a viewport per card.
 import {clone} from './vendor/utils/SkeletonUtils.js';
-import {loadCrewPreview} from './crew-avatar.js?v=220';
+import {loadCrewPreview} from './crew-avatar.js?v=221';
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 export function crewLobbyMarkup(roles,selected,joined,room){
  return '<section class="crew-select" aria-label="Selezione personaggio"><header class="crew-header"><div class="crew-brand">DIVA<span>CREW</span></div><h2>Scegli il tuo personaggio</h2></header>'+
  '<div class="crew-viewport"><div class="crew-track" role="group" aria-label="Le Dive">'+roles.map(q=>
- '<button type="button" class="crew-card'+(q.id===selected?' selected':'')+'" data-role="'+esc(q.id)+'" aria-pressed="'+(q.id===selected)+'" style="--crew-accent:'+esc(q.color)+'"><div class="crew-stage"><span class="crew-floor" aria-hidden="true"></span><img src="./assets/lobby/'+esc(q.id)+'.webp?v='+ (q.id==='annalisa'?'207':'172') +'" alt="" width="432" height="720" draggable="false"></div><span class="crew-name">'+esc(q.name)+'</span><span class="crew-tag">'+esc(q.tag)+'</span><span class="crew-check" aria-hidden="true">✓</span></button>').join('')+
+ '<button type="button" class="crew-card'+(q.id===selected?' selected':'')+'" data-role="'+esc(q.id)+'" aria-pressed="'+(q.id===selected)+'" style="--crew-accent:'+esc(q.color)+'"><div class="crew-stage"><span class="crew-floor" aria-hidden="true"></span><img src="./assets/lobby-v221/'+esc(q.id)+'.webp" alt="" width="432" height="720" decoding="async" draggable="false"><span class="crew-loading" role="status">Caricamento avatar…</span></div><span class="crew-name">'+esc(q.name)+'</span><span class="crew-tag">'+esc(q.tag)+'</span><span class="crew-check" aria-hidden="true">✓</span></button>').join('')+
  '</div></div><nav class="crew-pagination" aria-label="Scorri personaggi"><button type="button" class="crew-prev" aria-label="Personaggio precedente">‹</button><div class="crew-dots">'+roles.map(q=>'<button type="button" class="crew-dot'+(q.id===selected?' current':'')+'" data-dot="'+esc(q.id)+'" aria-label="'+esc(q.name)+'" aria-pressed="'+(q.id===selected)+'"></button>').join('')+'</div><button type="button" class="crew-next" aria-label="Personaggio successivo">›</button></nav>'+
  '<footer class="crew-footer"><form id="crewJoinForm" class="crew-join"><div class="crew-code"><label for="roomInput">Codice stanza</label><input id="roomInput" maxlength="12" placeholder="Inserisci il codice" autocomplete="off" autocapitalize="off" spellcheck="false" value="'+esc(joined?room.toLowerCase():'')+'"></div><button type="submit" id="join">Entra nella stanza <span aria-hidden="true">→</span></button></form><div class="feedback" id="lobbyFeedback" role="status"></div>'+
  (joined?'<div class="crew-room-actions"><button type="button" id="cancel">Torna al gioco</button><button type="button" id="leaveRoom">Esci dalla stanza</button></div>':'')+'</footer></section>';
@@ -32,6 +32,7 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
  function listen(el,name,fn,opts){el.addEventListener(name,fn,opts);listeners.push(()=>el.removeEventListener(name,fn,opts));}
  function select(id,scroll=false,smooth=true){
   if(disposed||disabled||!byId.has(id))return;
+  if(failed.has(id)){failed.delete(id);byId.get(id).querySelector('.crew-loading').textContent='Caricamento avatar…';}
   selected=id;for(const c of cards){const is=c.dataset.role===id;c.classList.toggle('selected',is);c.setAttribute('aria-pressed',String(is));}
   for(const d of dots){const is=d.dataset.dot===id;d.classList.toggle('current',is);d.setAttribute('aria-pressed',String(is));}
   const index=roles.findIndex(q=>q.id===id);
@@ -58,6 +59,11 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
    if(nearest.dataset.role!==selected)select(nearest.dataset.role,false);
   },130);
  },{passive:true});
+ for(const card of cards){
+  const stage=card.querySelector('.crew-stage'),img=stage.querySelector('img');
+  const ready=()=>stage.classList.toggle('is-ready',!!img.naturalWidth);
+  listen(img,'load',ready);ready();
+ }
  const restoreStyle=renderer.domElement.style.cssText,restoreClass=renderer.domElement.className;
  const prev={shadow:renderer.shadowMap.enabled,autoClear:renderer.autoClear,clearColor:renderer.getClearColor(new T.Color()),alpha:renderer.getClearAlpha(),scissor:renderer.getScissorTest()};
  function releaseEntry(e){
@@ -99,14 +105,14 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
  }
  function scheduleLoads(){
   if(!rendererAttached||disposed||disabled)return;
-  // Mobile downloads only the current character. Desktop loads the original
-  // seven in small batches; the instant full-body renders remain available.
-  const order=[selected]; // exact full-body thumbnails remain for all other cards
+  // Every card already shows a fresh portrait rendered from its exact GLB.
+  // Load only the selected rig, so opening the lobby never downloads 70 MB at once.
+  const order=[selected];
   for(const id of order){
    if(loading.size>=1)break;if(entries.has(id)||loading.has(id)||failed.has(id))continue;
    loading.add(id);loadCrewPreview(id).then(gltf=>{
     if(disposed||id!==selected)return;for(const [key,e] of entries)if(key!==id){e.stage.classList.remove('is-live');releaseEntry(e);entries.delete(key);}entries.set(id,makeEntry(id,gltf));
-   }).catch(e=>{if(!disposed){failed.add(id);console.warn('Preview '+id+': original full-body still retained.',e);}})
+   }).catch(e=>{if(!disposed){failed.add(id);byId.get(id).querySelector('.crew-loading').textContent='Animazione non disponibile. Tocca per riprovare.';console.warn('Preview '+id+': loading failed',e);}})
    .finally(()=>{loading.delete(id);if(!disposed)scheduleLoads();});
   }
  }
@@ -126,6 +132,7 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
     const fit=frameForAvatar(e.size.x,e.size.y,sr.width/sr.height);Object.assign(e.camera,fit);e.camera.updateProjectionMatrix();
     renderer.setViewport(Math.round(clip.x),Math.round(clip.y),Math.round(clip.w),Math.round(clip.h));
     renderer.setScissor(Math.round(clip.sx),Math.round(clip.sy),Math.ceil(clip.sw),Math.ceil(clip.sh));renderer.render(e.scene,e.camera);
+
    }
    renderer.setScissorTest(false);
    // Smooth enough for a breathing idle, bounded GPU work on weak PCs.
@@ -135,11 +142,11 @@ export function mountCrewLobby(T,{renderer,root,roles,initialRole,onSelect,onRes
  function resize(){if(disposed)return;select(selected,true,false);}
  try{
   rendererAttached=true;renderer.setRenderTarget(null);renderer.setScissorTest(false);renderer.shadowMap.enabled=false;renderer.autoClear=false;renderer.setClearColor(0x000000,0);
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.35));
+  renderer.setPixelRatio(Math.min(2,Math.max(1.45,devicePixelRatio||1)));
   renderer.domElement.className='crew-renderer';renderer.domElement.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;';viewport.append(renderer.domElement);rendererAttached=true;
   const observer=new ResizeObserver(resize);observer.observe(viewport);listeners.push(()=>observer.disconnect());
   frame=requestAnimationFrame(paint);
- }catch(e){console.warn('3D preview unavailable; exact full-body images remain.',e);restore();}
+ }catch(e){console.warn('3D preview unavailable; no legacy avatar will be displayed.',e);restore();}
  select(initialRole,true,false);
  return {
   setDisabled(value){disabled=!!value;for(const b of [...cards,...dots])b.disabled=disabled;root.querySelector('.crew-prev').disabled=disabled||roles[0].id===selected;root.querySelector('.crew-next').disabled=disabled||roles.at(-1).id===selected;if(!disabled)scheduleLoads();},

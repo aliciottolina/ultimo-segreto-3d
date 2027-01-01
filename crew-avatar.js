@@ -47,7 +47,7 @@ function load(id){
    return loader.parseAsync(glb,new URL('./assets/npcs/',import.meta.url).href);
   };
   const loading=((exactCleaners.has(id)||exactOriginal||exactRoby)?loadOriginal():loader.loadAsync(url.href)).catch(error=>{
-   if(id==='elisabetta'||exactOriginal){console.warn(id+': retrying previous asset',error);return loader.loadAsync(legacy.href);}
+   if(id==='elisabetta'){console.warn(id+': retrying previous asset',error);return loader.loadAsync(legacy.href);}
    throw error;
   });
   cache.set(id,loading.catch(e=>{cache.delete(id);throw e;}));
@@ -116,7 +116,7 @@ export async function attachCrew(T,actor){
  const rebuiltEli=id==='elisabetta'&&gltf.parser?.json?.asset?.generator?.includes('continuous facial retopology');
  model.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=npc;o.frustumCulled=true;
  if(o.isSkinnedMesh){if(males.has(id)&&!exactRoby&&!exactNPC)o.geometry=refineNPCSurface(T,o.geometry);if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.boundingSphere=o.geometry.boundingSphere.clone();o.boundingSphere.radius=o.boundingSphere.radius*1.35+.25;}
- o.userData.aliceImported=true;o.material=bakedNPC?cleanerMaterial(T,o.material,exactCleaner):npc?npcSurfaceMaterial(T,o.material):rebuiltEli||locked?o.material.clone():refineAvatarMaterial(T,o,id);o.material.side=T.DoubleSide;if(locked&&!bakedNPC){o.material.toneMapped=false;if(o.material.emissiveMap)o.material.emissiveMap.anisotropy=4;}meshes.push(o)}});
+ o.userData.aliceImported=true;o.material=bakedNPC?cleanerMaterial(T,o.material,exactCleaner):npc?npcSurfaceMaterial(T,o.material):rebuiltEli||locked?o.material.clone():refineAvatarMaterial(T,o,id);o.material.side=T.DoubleSide;if(locked&&!bakedNPC){o.material.toneMapped=false;if(o.material.emissiveMap)o.material.emissiveMap.anisotropy=16;}meshes.push(o)}});
  const body=meshes.filter(o=>o.isSkinnedMesh).sort((a,b)=>b.geometry.attributes.position.count-a.geometry.attributes.position.count)[0];if(!body)throw Error('Missing crew skinned mesh: '+id);
  const divaProportion=locked&&DIVA_WORLD_SCALE[id]?applyDivaProportions(T,model,id,body):null;
  if(exactAnnalisa){actor.userData.crewLoading=true;try{await repairAnnalisaArms(T,body);}catch(e){console.warn('Annalisa: previous arm rig retained',e);}finally{actor.userData.crewLoading=false;}if(!actor.parent||actor.userData.aliceModel)return;}
@@ -139,7 +139,7 @@ export async function attachCrew(T,actor){
   }
   p.needsUpdate=true;if(n)n.needsUpdate=true;g.morphAttributes={};g.morphTargetsRelative=false;
   g.computeBoundingBox();g.computeBoundingSphere();body.geometry=g;body.updateMorphTargets();
-  martaTexture.flipY=false;martaTexture.colorSpace=T.SRGBColorSpace;martaTexture.anisotropy=4;
+  martaTexture.flipY=false;martaTexture.colorSpace=T.SRGBColorSpace;martaTexture.anisotropy=16;
   body.material.map=martaTexture;body.material.color.setHex(0xffffff);body.material.normalMap=null;body.material.roughnessMap=null;body.material.metalnessMap=null;body.material.roughness=.86;body.material.metalness=0;tuneNPCSurface(T,body.material);
   body.boundingSphere=g.boundingSphere.clone();body.boundingSphere.radius=body.boundingSphere.radius*1.35+.25;
   // Retire actual cargo-leg faces; retain the native waistband, torso, hands

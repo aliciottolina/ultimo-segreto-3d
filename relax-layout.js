@@ -13,8 +13,8 @@ export const RELAX_LAYOUT={
  bar:{x:7.05,z:4.65,frontX:7.05,frontZ:5.77,w:2.02,d:.76},
  lamps:[{x:3.83,z:7.1}],
  plants:[{x:4.00,z:12.70},{x:15.85,z:13.05}],
- missionBook:{x:6.62,y:.61,z:9.60,ax:6.62,az:10.44},
- missionCoffee:{x:4.94,y:1.22,z:3.88,ax:4.94,az:4.90},
+ missionBook:{x:6.62,y:.599,z:9.60,ax:6.62,az:10.44},
+ missionCoffee:{x:4.94,y:1.216,z:3.88,ax:4.94,az:4.90},
  guest3:{x:9.1,z:9.60}
 };
 // Roby works at his laptop until the salaries unlock his second job.

@@ -14,8 +14,8 @@ export async function loadFurniture(timeout=8000){
    const bounds=new T.Box3().setFromObject(scene),size=bounds.getSize(new T.Vector3()),center=bounds.getCenter(new T.Vector3());
    if(bounds.isEmpty()||![size.x,size.y,size.z].every(v=>Number.isFinite(v)&&v>.01))throw Error('Invalid furniture bounds: '+kind);
    scene.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;for(const m of Array.isArray(o.material)?o.material:[o.material]){
-    if(m.map)m.map.anisotropy=4;
-    if(m.normalMap){m.normalMap.anisotropy=4;m.normalScale?.multiplyScalar(.78);}
+    if(m.map)m.map.anisotropy=16;
+    if(m.normalMap){m.normalMap.anisotropy=16;m.normalScale?.multiplyScalar(.78);}
     if(kind==='plant'){m.roughness=Math.max(m.roughness,.72);m.metalness=0;if(/leaves/i.test(m.name))m.side=T.DoubleSide;}
     if(kind==='sofa'){m.metalness=0;m.roughness=Math.max(.87,m.roughness);}
     m.envMapIntensity=kind==='chair'?.64:.42;

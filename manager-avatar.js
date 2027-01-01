@@ -23,7 +23,7 @@ function load(T,id){
    loadArmSkinPatch(cfg.base),
    (async()=>{const r=await fetch(url('./assets/managers/'+id+'-v111.bin'));if(!r.ok||!r.body)throw Error('Missing manager geometry');return new DataView(await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());})(),
    textureLoader.loadAsync(url('./assets/managers/'+id+'-v111.jpg'))
-  ]).then(([gltf,skin,patch,texture])=>{texture.flipY=false;texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4;return {gltf,skin,patch,texture};});
+  ]).then(([gltf,skin,patch,texture])=>{texture.flipY=false;texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=16;return {gltf,skin,patch,texture};});
   resources.set(id,task.catch(e=>{resources.delete(id);throw e;}));
  }
  return resources.get(id);

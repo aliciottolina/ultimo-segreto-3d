@@ -73,3 +73,8 @@
  .crew-select{padding-top:12px}.crew-stage{height:235px}.crew-footer{padding-bottom:12px}
 }
 @media(prefers-reduced-motion:reduce){.crew-card,.crew-check,.crew-dot:before{transition:none!important}}
+
+/* Never flash a stale portrait while the actual approved GLB loads. */
+.crew-stage img:not([src]){visibility:hidden}
+.crew-loading{position:absolute;inset:auto 10px 24px;text-align:center;color:#fff;font-size:12px;line-height:1.35;z-index:3;pointer-events:none;opacity:.85}
+.crew-stage.is-live .crew-loading,.crew-stage.is-ready .crew-loading{display:none}

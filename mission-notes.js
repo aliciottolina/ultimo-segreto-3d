@@ -20,11 +20,11 @@ export const DESK_CLUES={
  federica:'Cerca una piccola scatolina azzurra. Quando la trovi, portala a Carla.',
  lou:'Cerca una piccola scatolina verde. Quando la trovi, portala a Carla.'
 };
-export const BOARD_LOCATION={x:10,y:1.88,z:.335,ax:10,az:1.50};
+export const BOARD_LOCATION={x:10,y:1.88,z:.287,ax:10,az:1.50};
 export function deskNoteLocation(r){
  const [x,z]=r.desk;
  // Countertops are actually scaled to 88% of their original vertical size.
- return {x:x-.655,y:.967,z:z+.31,ax:x-.82,az:z+.86};
+ return {x:x-.655,y:.9203,z:z+.31,ax:x-.82,az:z+.86};
 }
 export function emptyNoteProgress(){return {board:false,clues:{}};}
 export function noteStage({progress,mode,role,roles,picked,done,pressed,second}){
@@ -101,7 +101,7 @@ export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,ca
   ctx.fillStyle='#343632';fit(ctx,r.name.toUpperCase(),340,48,800);ctx.fillText(r.name.toUpperCase(),192,131);
   ctx.strokeStyle='#b8b2a1';ctx.lineWidth=4;for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(46,189+i*30);ctx.lineTo(338-(i%2)*50,189+i*30);ctx.stroke();}
   ctx.fillStyle=theme?.accent||'#624c60';ctx.font='italic 30px Georgia';ctx.textAlign='right';ctx.fillText('Carla',336,310);
-  const note=paper(.31,.28,cv,0xe8e0cb);note.position.set(toX(p.x),p.y,toZ(p.z));note.rotation.order='YXZ';note.rotation.x=-Math.PI/2+.23;note.rotation.y=-.095;group.add(note);
+  const note=paper(.31,.28,cv,0xe8e0cb);note.position.set(toX(p.x),p.y,toZ(p.z));note.rotation.order='YXZ';note.rotation.x=-Math.PI/2;note.rotation.y=-.095;group.add(note);
   let approach={x:p.ax,z:p.az};
   if(valid&&!valid(toX(approach.x),toZ(approach.z),true)){
    const [x,z]=r.desk;const choices=[[-.95,.96],[-.65,1.08],[-1.28,.83],[-1.45,.68],[1.10,.88]];

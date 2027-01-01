@@ -139,12 +139,19 @@ export function makePersonalDesks(T,roles,toX,toZ,group,station){
  const map=group.userData.objectProps,props=[];
  for(const d of DESK_PROPS){
   const [x,z]=roles.find(r=>r.id===d.owner).desk,[dx,dz]=DESK_SLOTS[d.slot];
-  const model=personalModel(T,d.kind),base=.915;
+  const model=personalModel(T,d.kind),base=.91476;
   const scale=d.kind==='dino'?.75:d.kind==='bunny'?.84:d.kind==='mic'?.90:1;
-  model.scale.setScalar(scale);model.position.set(toX(x+dx),base+model.userData.modelHeight*.5*scale+.003,toZ(z+dz));
+  model.scale.setScalar(scale);model.position.set(toX(x+dx),0,toZ(z+dz));
   model.rotation.y=d.kind==='dino'?-.42:d.kind==='cat'||d.kind==='bunny'?-.10:d.kind==='camera'?.12:0;
+  // Use the rotated mesh's real bounds, including handles and decorations.
+  model.updateMatrixWorld(true);const bounds=new T.Box3().setFromObject(model);
+  const left=toX(x)-1.20,right=toX(x)+1.20,back=toZ(z)-.492,front=toZ(z)+.492;
+  model.position.x+=Math.max(0,left-bounds.min.x)-Math.max(0,bounds.max.x-right);
+  model.position.z+=Math.max(0,back-bounds.min.z)-Math.max(0,bounds.max.z-front);
+  model.position.y=base+.001-bounds.min.y;
+  const px=x+model.position.x-toX(x),pz=z+model.position.z-toZ(z);
   model.userData.objectId=d.id;model.userData.home=model.position.toArray();group.add(model);map.set(d.id,model);
-  const q=station(d.id,d.name,x+dx,z+.82,[x+dx,model.position.y,z+dz],'gesture',{gesture:d.action,message:d.message,personal:d,precise:true});
+  const q=station(d.id,d.name,px,z+.82,[px,model.position.y,pz],'gesture',{gesture:d.action,message:d.message,personal:d,precise:true});
   q.hit.radius=.20;q.prop=model;model.userData.target=q;props.push(q);
  }
  return props;

@@ -2,7 +2,7 @@ import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 import {DESK_CHAIR_OFFSET} from './desk-visibility.js?v=188';
 // Shared placement for the Dive lounge table and its interactive objects.
 export const DIVE_RELAX_TABLE={x:17,z:14.95,w:1.2,d:.6,mug:{dx:.28,dz:.07},book:{dx:-.22,dz:0}};
-import {RELAX_LAYOUT} from './relax-layout.js?v=166';
+import {RELAX_LAYOUT} from './relax-layout.js?v=221';
 export {RELAX_LAYOUT};
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}
@@ -200,7 +200,7 @@ function coffee(x=2.5,z=13,lounge=false){
  for(let k of [-1,1]){cylinder(m+k*.12,1.325,z+.28,.048,.045,.08,'#a5adae',12);rod([m+k*.12,1.28,z+.29],[m+k*.12,1.23,z+.29],.018,'#b0b9ba');}
  box(m-.17,1.54,z+.246,.23,.073,.017,'#20313a',4);for(let j=0;j<3;j++)ellipse(m+.075+j*.072,1.53,z+.245,.026,.026,.018,'#d7d9d4',12,12,6);
  cylinder(m+.45,1.225,z-.045,.093,.082,.30,'#b2bdbe',13);cylinder(m+.45,1.385,z-.045,.093,.093,.027,'#26383b',12);
- for(let dx of (compact?[.42]:lounge?[-.03]:[.65,.95])){const propStart=data.length;const cupZ=lounge?z+.23:z;cylinder(x+dx,1.17,cupZ,.07,.065,.15,'#ece8df',13);cylinder(x+dx,1.249,cupZ,.057,.057,.009,'#6a4930');rod([x+dx+.065,1.21,cupZ],[x+dx+.115,1.17,cupZ],.011,'#e8e5de');if(dx===(compact?.42:lounge?-.03:.65))markProp(x===2.5?'coffee':'relax-coffee',propStart);}
+ for(let dx of (compact?[.42]:lounge?[-.03]:[.65,.95])){const propStart=data.length;const cupZ=lounge?z+.23:z;cylinder(x+dx,1.18,cupZ,.07,.065,.15,'#ece8df',13);cylinder(x+dx,1.259,cupZ,.057,.057,.009,'#6a4930');rod([x+dx+.065,1.22,cupZ],[x+dx+.115,1.18,cupZ],.011,'#e8e5de');if(dx===(compact?.42:lounge?-.03:.65))markProp(x===2.5?'coffee':'relax-coffee',propStart);}
  // A small stacked tray, coffee tin and folded napkins within the counter.
  if(!lounge){box(x+.16,1.101,z+.20,.39,.025,.30,'#8c7661',1);box(x+.16,1.124,z+.20,.32,.020,.25,'#efe7d8',2);cylinder(x+.65,1.22,z-.24,.08,.08,.22,'#647d72',13);}else{cylinder(x+.04,1.235,z-.25,.105,.10,.27,'#915d42',13);cylinder(x+.04,1.38,z-.25,.108,.108,.024,'#b39374',12);}
  obstacle(x,z,width,.8);
@@ -387,11 +387,12 @@ function livedInOffice(carla,l,r,accent,dark,wood,champagne){
  }
  function frame(x,y,z,w,h,col,ang=0){const from=data.length;box(x,y+h/2,z,w,h,.043,champagne);box(x,y+h/2,z+.025,w*.83,h*.81,.012,paper);box(x,y+h*.63,z+.034,w*.68,h*.41,.008,col);box(x-w*.16,y+h*.42,z+.039,w*.16,h*.24,.008,'#d7c3a9');box(x+w*.16,y+h*.40,z+.038,w*.18,h*.19,.007,'#6e8d83');rotateBatch(from,x,z,ang)}
  // Desk remains a working surface, not a showroom. Keep Carla's button and both nameplates unobstructed.
- lamp(8.43,1.06,6.45);
+ const deskObjects=data.length;
+ lamp(8.43,1.057,6.45);
  sheet(8.49,1.065,7.40,.32,.40,-.12,carla);sheet(8.63,1.079,7.40,.30,.39,.19,carla);
- let propStart=data.length;notebook(11.13,1.105,6.85,.34,.28,carla?'#a16a79':'#637e83',-.12,true);markProp((carla?'carla':'boss')+'-notes',propStart);
- rod([11.00,1.175,6.79],[11.28,1.175,6.89],.012,ink);
- cylinder(11.70,1.16,6.45,.085,.075,.20,leather);
+ let propStart=data.length;notebook(11.13,1.057,6.85,.34,.28,carla?'#a16a79':'#637e83',-.12,true);
+ rod([11.00,1.129,6.79],[11.28,1.129,6.89],.012,ink);markProp((carla?'carla':'boss')+'-notes',propStart);
+ cylinder(11.70,1.157,6.45,.085,.075,.20,leather);
  for(let i=0;i<4;i++)rod([11.66+i*.027,1.20,6.43],[11.63+i*.041,1.40+(i%2)*.05,6.40+i*.016],.009,['#354650','#b28d78','#456f83','#9a737c'][i]);
  // Telephone, calculator and folder tray differ in each office.
  if(carla){
@@ -400,10 +401,12 @@ function livedInOffice(carla,l,r,accent,dark,wood,champagne){
  }else{
   notebook(10.43,1.062,7.18,.54,.42,'#52676b',-.13,true);sheet(10.39,1.124,7.17,.23,.29,.12,false);
   box(11.62,1.10,7.09,.32,.076,.35,'#535a5c');for(let i=0;i<3;i++)for(let j=0;j<3;j++)box(11.54+i*.08,1.145,7.01+j*.07,.056,.012,.047,'#a8b0ad');
-  propStart=data.length;rod([11.48,1.15,7.25],[11.76,1.15,7.25],.045,'#333c40');markProp('boss-phone',propStart);
+  propStart=data.length;box(9.30,1.083,7.39,.36,.052,.23,'#535a5c');rod([9.16,1.153,7.39],[9.44,1.153,7.39],.045,'#333c40');markProp('boss-phone',propStart);
  }
+ // All desk accessories must use the exact same transform as the tabletop.
+ proportionBatch(deskObjects,10,7,.88,.88,.94);
  // Filled console cabinets: printer, folders, personal picture, small vase.
- propStart=data.length;box(13.13,1.22,4.42,.78,.40,.48,'#d4d7d4');box(13.13,1.385,4.42,.72,.07,.45,'#adb5b6');box(13.13,1.21,4.674,.53,.105,.018,'#505d63');sheet(13.13,1.431,4.41,.30,.36,.06);markProp((carla?'carla':'boss')+'-printer',propStart);
+ propStart=data.length;box(13.13,1.21,4.42,.78,.40,.48,'#d4d7d4');box(13.13,1.375,4.42,.72,.07,.45,'#adb5b6');box(13.13,1.20,4.674,.53,.105,.018,'#505d63');sheet(13.13,1.421,4.41,.30,.36,.06);markProp((carla?'carla':'boss')+'-printer',propStart);
  for(let i=0;i<5;i++){let x=14.02+i*.12;box(x,1.25,4.42,.106,.47,.40,['#879b99','#aba7ba','#c5b5a4','#667b85','#bba0a2'][i]);box(x,1.30,4.63,.068,.17,.012,paper)}
  frame(12.38,1.015,4.49,.28,.34,carla?'#b695aa':'#8ba69a',.12);
  // Right side credenza, a side-facing working cabinet with real drawers.
@@ -426,7 +429,7 @@ function livedInOffice(carla,l,r,accent,dark,wood,champagne){
  box(5.47,.67,10.38,.40,.08,.56,carla?'#e9d8bd':'#d6b2a1',2);box(5.40,.45,10.53,.39,.40,.075,carla?'#e9d8bd':'#d6b2a1',2);
  for(let i=0;i<7;i++)rod([5.24+i*.055,.28,10.57],[5.23+i*.055,.22,10.58],.007,'#ebdfce');
  box(7.43,.67,10.45,.33,.30,.29,leather,2);for(let side of [-1,1]){rod([7.43+side*.11,.79,10.45],[7.43+side*.10,.95,10.45],.025,leather)}rod([7.33,.95,10.45],[7.53,.95,10.45],.025,leather);
- notebook(6.15,.46,11.48,.33,.42,carla?'#965e78':'#637b81',.24,true);propStart=data.length;mug(6.8,.46,11.54,'#ede2cc');markProp((carla?'carla':'boss')+'-coffee',propStart);
+ notebook(6.15,.45,11.48,.33,.42,carla?'#965e78':'#637b81',.24,true);propStart=data.length;mug(6.8,.45,11.54,'#ede2cc');markProp((carla?'carla':'boss')+'-coffee',propStart);
  cylinder(8.02,.045,9.25,.20,.21,.08,metal);rod([8.02,.09,9.25],[8.02,1.80,9.25],.026,champagne);cylinder(8.02,1.84,9.25,.18,.34,.34,'#eee5d6',2);cylinder(8.02,1.667,9.25,.28,.28,.035,'#fff1c8',3);obstacle(8.02,9.25,.40,.40);
  // Wastebasket next to the desk, with crumpled paper.
  cylinder(12.14,.20,7.39,.20,.15,.38,'#858d8b');cylinder(12.14,.395,7.39,.176,.176,.012,'#474e4d');
@@ -484,7 +487,7 @@ function compactRoom(zone){
   // Monitor angled toward the seated manager, keyboard, stationery, mug.
   let xx=8.93,zz=7.06,start=data.length;box(xx,1.07,zz,.42,.033,.24,'#333b40');box(xx,1.21,zz,.075,.29,.07,'#333b40');box(xx,1.48,zz,.85,.48,.06,'#2d363b');box(xx,1.48,zz-.039,.78,.42,.013,'#64849a',4);rotateBatch(start,xx,zz,.25);
   box(9.14,1.065,6.59,.66,.035,.23,'#343c42');for(let i=0;i<11;i++)for(let j=0;j<3;j++)box(8.85+i*.056,1.088,6.52+j*.049,.043,.012,.036,'#656b70');
-  ellipse(9.62,1.075,6.59,.07,.034,.105,'#3b4549');for(let i=0;i<3;i++)box(11.15,1.067+i*.021,6.85,.34,.02,.28,['#eee9df','#c7d4ca','#d4b8ba'][i],1);cylinder(11.38,1.17,7.45,.076,.065,.19,'#f1e9dd');cylinder(11.38,1.267,7.45,.062,.062,.008,'#584134');
+  ellipse(9.62,1.075,6.59,.07,.034,.105,'#3b4549');cylinder(11.38,1.17,7.45,.076,.065,.19,'#f1e9dd');cylinder(11.38,1.267,7.45,.062,.062,.008,'#584134');
   proportionBatch(deskBatch,10,7,.88,.88,.94);
   start=data.length;chair(10,5.78,'#41494f');rotateBatch(start,10,5.78,Math.PI);obstacle(10,5.78,.78,.78);
   cabinet(13.45,4.38,2.65,accent);shelving(6.32,4.42,2.2);
@@ -541,7 +544,7 @@ function compactRoom(zone){
   ellipse(tx,.44,tz,tw/2,.055,td/2,'#90735a',1,32,12);for(const dx of [-.68,.68]){cylinder(tx+dx,.235,tz,.10,.16,.39,'#75614b',12);cylinder(tx+dx,.045,tz,.18,.20,.045,'#75614b',12);}
   obstacle(tx,tz,tw,td);
   for(let i=0;i<3;i++){const from=data.length;box(tx-.16,.508+i*.025,tz-.06,.33,.023,.22,['#98536a','#e8d9c8','#765763'][i]);if(i===2)markProp('relax-book',from);}
-  {const from=data.length;cylinder(tx+.35,.555,tz+.08,.07,.065,.12,'#e9dfd0');cylinder(tx+.35,.617,tz+.08,.054,.054,.006,'#684932');markProp('relax-mug',from);}
+  {const from=data.length;cylinder(tx+.35,.548,tz+.08,.07,.065,.12,'#e9dfd0');cylinder(tx+.35,.610,tz+.08,.054,.054,.006,'#684932');markProp('relax-mug',from);}
   // Warm oak dining table, neutral chairs with upholstered seats and slim timber frames.
   const {x:dx,z:dz,w:dw,d:dd,chairXs,chairZs}=dining;
   softBox(dx,.887,dz,dw,.09,dd,'#9d785e',1,.035);
