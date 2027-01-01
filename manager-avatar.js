@@ -1,3 +1,4 @@
+import {installArmVolume} from './arm-volume.js?v=201';
 import {applyNPCProportions} from './npc-proportions.js?v=190';
 import {npcSurfaceMaterial} from './npc-appearance.js?v=190';
 import {cleanerMaterial} from './cleaner-material.js?v=190';
@@ -73,6 +74,7 @@ export async function attachManager(T,actor){
  const bones=new Map(body.skeleton.bones.map(b=>[boneName(b),b])),head=bones.get('head');
  if(!head)throw Error('Missing manager head');
  const proportions=applyNPCProportions(T,model,id,body);
+ for(const mesh of meshes)if(mesh.isSkinnedMesh)installArmVolume(T,mesh);
  const idle=data.gltf.animations.find(c=>c.name==='Idle');if(!idle)throw Error('Missing manager idle');
  const mixer=new T.AnimationMixer(model);mixer.clipAction(idle).play();
  const priorY=actor.position.y;actor.position.y=0;actor.add(model);actor.updateMatrixWorld(true);
@@ -152,7 +154,7 @@ export async function attachManager(T,actor){
  const height=proportions?.height??(body.geometry.boundingBox.max.y-body.geometry.boundingBox.min.y)*model.scale.y;
  actor.userData.aliceModel={update,expression,reaction,gaze,faceWorld,view:()=>{},height,meshes:[...meshes,...owned],contacts,arms,dispose(){
   mixer.stopAllAction();mixer.uncacheRoot(model);
-  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh)skeletons.add(mesh.skeleton);if(mesh===body){if(!data.locked)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}}
+  const skeletons=new Set();for(const mesh of meshes){if(mesh.isSkinnedMesh){skeletons.add(mesh.skeleton);mesh.customDepthMaterial?.dispose();mesh.customDistanceMaterial?.dispose();}if(mesh===body){if(!data.locked)mesh.geometry.dispose();for(const mat of Array.isArray(mesh.material)?mesh.material:[mesh.material])mat.dispose();}}
   for(const mesh of owned){mesh.geometry.dispose();mesh.material.dispose();}
   for(const skeleton of skeletons)skeleton.dispose();model.removeFromParent();
  }};
