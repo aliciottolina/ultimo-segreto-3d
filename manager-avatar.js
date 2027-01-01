@@ -1,4 +1,4 @@
-import {installArmVolume} from './arm-volume.js?v=201';
+import {installArmVolume} from './arm-volume.js?v=212';
 import {applyNPCProportions} from './npc-proportions.js?v=208';
 import {npcSurfaceMaterial} from './npc-appearance.js?v=190';
 import {cleanerMaterial} from './cleaner-material.js?v=190';

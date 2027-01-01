@@ -1,4 +1,3 @@
-import {DESK_PROPS} from './desk-props-data.js';
 // In-world interaction timing. The visible object and both arm targets use
 // the same phase, so the object cannot appear before the grasp or stay held
 // after the animation has finished.
@@ -8,7 +7,7 @@ const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
 const key=(t,frames)=>{if(t<=frames[0][0])return frames[0][1];for(let i=1;i<frames.length;i++)if(t<=frames[i][0])return mix(frames[i-1][1],frames[i][1],ease(frames[i-1][0],frames[i][0],t));return frames.at(-1)[1];};
 const pulse=(t,a,b,c)=>ease(a,b,t)*(1-ease(b,c,t));
 
-export const INTERACTION_DURATION={...Object.fromEntries(DESK_PROPS.map(p=>[p.action,p.duration])),coffee:4200,read:4750,phone:4400,umbrella:4700,jacket:4200,search:4100,paper:3200,pickup:2400,deliver:2400,type:3500,mouse:3300,calculator:3300,wash:3800,groom:3400,hug:3400,printer:3000,press:1800,dance:3400,shrug:2500,kick:3000,kicknpc:2900,kickreact:2900,cry:4400,cheer:3800,talk:4400,insult:4400,socialhug:5000,defend:4400};
+export const INTERACTION_DURATION={coffee:4200,read:4750,phone:4400,umbrella:4700,jacket:4200,search:4100,paper:3200,pickup:2400,deliver:2400,type:3500,mouse:3300,calculator:3300,wash:3800,groom:3400,hug:3400,printer:3000,press:1800,dance:3400,shrug:2500,kick:3000,kicknpc:2900,kickreact:2900,cry:4400,cheer:3800,talk:4400,insult:4400,socialhug:5000,defend:4400};
 export const CARRIED=new Set(['coffee','read','phone','umbrella','jacket','search','paper','pickup','deliver']);
 export function interactionPose(action,t,y,anchor=[0,y-.28,.52],context={}){
  t=clamp(t,0,1);const [x,ay,z]=anchor,sw=Math.sin(t*Math.PI*12),two=['read','jacket','search','pickup','deliver'].includes(action);
@@ -20,7 +19,7 @@ export function interactionPose(action,t,y,anchor=[0,y-.28,.52],context={}){
  if(CARRIED.has(action)){
   let center=[0,y-.27,.40],span=.13;
   if(action==='coffee'){const sip=ease(.36,.51,t)*(1-ease(.62,.77,t));center=[.060,y+.07+.14*sip,.30-.08*sip];span=.07}
-  if(action==='phone'){center=[.25,y+.24,.055];span=.055}
+  if(action==='phone'){center=[width+.055,y+.12,.13];span=.055}
   if(action==='read'||action==='search'){center=[0,y-.19,.40];span=.145}
   if(action==='umbrella'){center=[.17,y+.11+.045*sw,.37];span=.06}
   if(action==='jacket'){center=[0,y-.07,.42];span=.25}
@@ -49,8 +48,8 @@ export function interactionPose(action,t,y,anchor=[0,y-.28,.52],context={}){
   rollLeft=.12*Math.sin(t*17);rollRight=-rollLeft;
  }
  else if(action==='cry'){
-  left=key(t,[[0,restL],[.27,rel(-1,.11,.17,.19)],[.50,rel(-1,.105,.18,.22)],[.76,rel(-1,.13,.11,.18)],[1,restL]]);
-  right=key(t,[[0,restR],[.18,rel(1,.12,.16,.20)],[.42,rel(1,.095,.16,.21)],[.65,rel(1,.12,.13,.23)],[.82,rel(1,.16,-.02,.23)],[1,restR]]);
+  left=key(t,[[0,restL],[.27,rel(-1,width*.72,.045,.24)],[.50,rel(-1,width*.70,.06,.24)],[.76,rel(-1,width*.75,.04,.22)],[1,restL]]);
+  right=key(t,[[0,restR],[.18,rel(1,width*.75,.04,.24)],[.42,rel(1,width*.70,.06,.24)],[.65,rel(1,width*.72,.04,.25)],[.82,rel(1,.16,-.02,.23)],[1,restR]]);
   left[1]+=.014*Math.sin(t*30)*pulse(t,.24,.55,.86);right[1]-=.010*Math.sin(t*30)*pulse(t,.24,.55,.86);
  }
  else if(action==='cheer'){
@@ -110,7 +109,10 @@ export function reachArm(T,actor,chain,localTarget,weight=1,wristRoll=0){
  localGoal.z=Math.max(shoulder.z+.025,localGoal.z);
  const goal=actor.localToWorld(localGoal);goal.lerpVectors(C,goal,clamp(weight,0,1));
  const L=A.distanceTo(B),M=B.distanceTo(C);if(L<.01||M<.01)return;
- const dir=goal.clone().sub(A),d=clamp(dir.length(),Math.max(Math.abs(L-M)+.009,(L+M)*.38),(L+M)*.94);
+ const rigged=upper.isBone&&fore.isBone,gesture=actor.userData.interaction?.action??'',faceGesture=['cry','groom','phone','coffee','mask','headset','mirror','snack'].includes(gesture);
+ const maxFlex=rigged?(faceGesture?2.25:2.12):2.43;
+ const minReach=Math.sqrt(Math.max(.0001,L*L+M*M+2*L*M*Math.cos(maxFlex)));
+ const dir=goal.clone().sub(A),d=clamp(dir.length(),Math.max(Math.abs(L-M)+.009,minReach),(L+M)*.95);
  if(dir.lengthSq()<1e-8)return;dir.normalize();goal.copy(A).addScaledVector(dir,d);
  const q=actor.getWorldQuaternion(new T.Quaternion());
  const along=(L*L-M*M+d*d)/(2*d),bend=Math.sqrt(Math.max(0,L*L-along*along));
@@ -127,34 +129,42 @@ export function reachArm(T,actor,chain,localTarget,weight=1,wristRoll=0){
  pole.normalize();
  const elbow=base.clone().addScaledVector(pole,bend);
  if(!elbow)return;
- // Annalisa's approved original mesh stays entirely untouched. Its sleeves
- // cannot follow the generic overhead shoulder pose: use a bent-elbow
- // gesture instead, preserving bone lengths and leaving low reaches alone.
- const gesture=actor.userData.interaction?.action;
- if(actor.userData.role==='annalisa'&&actor.userData.crewRigged&&['dance','cheer','cry','groom','phone','coffee','paper','shrug','desk-mask','desk-crystal','desk-dossier'].includes(gesture)){
-  const upperDir=elbow.clone().sub(A).normalize().applyQuaternion(q.clone().invert());
-  const down=new T.Vector3(0,-1,0),angle=upperDir.angleTo(down);
-  const faceGesture=['cry','groom','phone','coffee','desk-mask'].includes(gesture);
-  const start=faceGesture?.53:.47,limit=faceGesture?.75:.67;
+ // Native anatomical shoulder cone for every imported rig. A raised
+ // wrist comes from elbow flexion and forward shoulder rotation, rather
+ // than forcing the upper arm sideways and dragging the chest/sleeve.
+ // Keep the approved bone lengths and allow realistic face-level reaches.
+ if(rigged){
+  const inv=q.clone().invert(),u=elbow.clone().sub(A).normalize().applyQuaternion(inv);
+  const localGoalDir=goal.clone().sub(A).normalize().applyQuaternion(inv);
+  const frontal=Math.max(0,u.z),lateral=Math.abs(u.x),above=Math.max(0,localGoalDir.y);
+  const maxAngle=clamp(.69+.40*frontal/(frontal+lateral+.06)+.16*above,.69,1.17);
+  const angle=Math.acos(clamp(-u.y,-1,1));
+  // A tighter limit for the original Annalisa sleeves is retained, except
+  // face-level gestures can lift a little further forward.
+  const role=actor.userData.role??actor.userData.npc,fragile=['annalisa','carla','pau','mike','fra','mirko','cleaner1','cleaner2'].includes(role);
+  const limit=actor.userData.role==='annalisa'?Math.min(maxAngle,faceGesture?.79:.69):fragile?Math.min(maxAngle,faceGesture?.94:.87):maxAngle;
+  const start=limit-.20;
   if(angle>start){
-   // Smoothly approach the safe elevation instead of stopping at a hard
-   // angle; a slightly forward elbow raises the hand without flaring the sleeve.
    const safe=start+(limit-start)*Math.tanh((angle-start)/(limit-start));
-   const heading=Math.atan2(upperDir.x,upperDir.z),bounded=clamp(heading,-Math.asin(.64),Math.asin(.64));
-   const u=clamp((angle-start)/.65,0,1),shift=u*u*(3-2*u);
-   const azimuth=heading+(bounded-heading)*shift;
-   const flat=new T.Vector3(Math.sin(azimuth),0,Math.cos(azimuth));
-   upperDir.copy(down).multiplyScalar(Math.cos(safe)).addScaledVector(flat,Math.sin(safe));
-   elbow.copy(A).addScaledVector(upperDir.applyQuaternion(q),L);
-   const upperAxis=elbow.clone().sub(A).normalize(),lowerAxis=goal.clone().sub(elbow).normalize();
-   // Do not crush the cuff by folding the elbow all the way back onto itself.
-   const flex=upperAxis.angleTo(lowerAxis),f=clamp((angle-start)/.37,0,1),maxFlex=Math.PI-(Math.PI-2.00)*f*f*(3-2*f);
-   if(flex>maxFlex){
-    const toward=lowerAxis.clone().addScaledVector(upperAxis,-lowerAxis.dot(upperAxis)).normalize();
-    if(toward.lengthSq()>.001)lowerAxis.copy(upperAxis).multiplyScalar(Math.cos(maxFlex)).addScaledVector(toward,Math.sin(maxFlex));
-   }
-   goal.copy(elbow).addScaledVector(lowerAxis,M);
+   const flat=new T.Vector3(u.x,0,Math.max(-.12,u.z));
+   if(flat.lengthSq()<1e-8)flat.set(side*.50,0,.8);
+   flat.normalize();
+   // An elbow must remain on its own side: soft cap on lateral flare.
+   const cap=faceGesture?.74:.64;
+   flat.x=clamp(flat.x,-cap,cap);
+   flat.z=Math.max(.10,flat.z);
+   flat.normalize();
+   u.set(0,-Math.cos(safe),0).addScaledVector(flat,Math.sin(safe));
+   elbow.copy(A).addScaledVector(u.applyQuaternion(q),L);
   }
+  const upperAxis=elbow.clone().sub(A).normalize(),lowerAxis=goal.clone().sub(elbow).normalize();
+  const flex=upperAxis.angleTo(lowerAxis),bounded=clamp(flex,.10,maxFlex);
+  if(Math.abs(flex-bounded)>.0001){
+   const toward=lowerAxis.clone().addScaledVector(upperAxis,-lowerAxis.dot(upperAxis));
+   if(toward.lengthSq()<.0001)toward.set(0,0,1).applyQuaternion(q).addScaledVector(upperAxis,-new T.Vector3(0,0,1).applyQuaternion(q).dot(upperAxis));
+   toward.normalize();lowerAxis.copy(upperAxis).multiplyScalar(Math.cos(bounded)).addScaledVector(toward,Math.sin(bounded));
+  }
+  goal.copy(elbow).addScaledVector(lowerAxis,M);
  }
  const bendNormal=elbow.clone().sub(A).cross(goal.clone().sub(elbow)).normalize();
  const originalUpper=B.clone().sub(A).normalize();
@@ -184,10 +194,10 @@ export function reachArm(T,actor,chain,localTarget,weight=1,wristRoll=0){
   const world=bone.getWorldQuaternion(new T.Quaternion()),parent=bone.parent.getWorldQuaternion(new T.Quaternion());
   bone.quaternion.copy(parent.invert().multiply(delta).multiply(world)).normalize();bone.updateWorldMatrix(false,true);
  };
- rotate(upper,B.clone().sub(A),elbow.clone().sub(A),upper.isBone?.25:0);fore.getWorldPosition(B);hand.getWorldPosition(C);rotate(fore,C.clone().sub(B),goal.clone().sub(B),fore.isBone?.20:0);
+ rotate(upper,B.clone().sub(A),elbow.clone().sub(A),upper.isBone?.10:0);fore.getWorldPosition(B);hand.getWorldPosition(C);rotate(fore,C.clone().sub(B),goal.clone().sub(B),fore.isBone?.08:0);
  if(Math.abs(wristRoll)>.01){
   const axis=goal.clone().sub(B).normalize().applyQuaternion(hand.parent.getWorldQuaternion(new T.Quaternion()).invert());
-  hand.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis,wristRoll*side*weight)).normalize();hand.updateWorldMatrix(false,true);
+  hand.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis,clamp(wristRoll,-.30,.30)*side*weight)).normalize();hand.updateWorldMatrix(false,true);
  }
 }
 

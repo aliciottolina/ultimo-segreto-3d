@@ -1,4 +1,4 @@
-import {installArmVolume} from './arm-volume.js?v=201';
+import {installArmVolume} from './arm-volume.js?v=212';
 import {applyElbowPatch} from './elbow-patches.js?v=184';
 import {npcSurfaceMaterial,refineNPCSurface,tuneNPCSurface} from './npc-appearance.js?v=190';
 import {applyNPCProportions} from './npc-proportions.js?v=210';

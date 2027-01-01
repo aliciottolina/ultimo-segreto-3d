@@ -320,3 +320,21 @@ export function cinematicDialogueShot(T,{faces,origins,aspect,fov=48,room,obstac
  }
  return best;
 }
+
+// Free interaction orbit, independent of the walking camera and animation.
+// Keep the original framing baseline while walls retract the physical lens.
+export function interactionOrbitShot(T,{target,yaw,pitch,radius,zoom,room,obstacles=[],roomLimit=null}){
+ const clamp=T.MathUtils.clamp;
+ const direction=new T.Vector3(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)).normalize();
+ let distance=radius;
+ if(direction.x>.0001)distance=Math.min(distance,(room.x-.24-target.x)/direction.x);else if(direction.x<-.0001)distance=Math.min(distance,(-room.x+.24-target.x)/direction.x);
+ if(direction.z>.0001)distance=Math.min(distance,(room.z-.24-target.z)/direction.z);else if(direction.z<-.0001)distance=Math.min(distance,(-room.z+.24-target.z)/direction.z);
+ if(direction.y>.0001)distance=Math.min(distance,(room.h-.30-target.y)/direction.y);else if(direction.y<-.0001)distance=Math.min(distance,(.42-target.y)/direction.y);
+ if(roomLimit)distance=roomLimit(target,direction,distance);
+ distance=Math.max(.31,distance);
+ const blocked=closestCameraObstacle(T,obstacles,target,direction,distance,.13);
+ if(Number.isFinite(blocked))distance=Math.max(.31,Math.min(distance,blocked-.12));
+ const position=target.clone().addScaledVector(direction,distance);
+ position.x=clamp(position.x,-room.x+.22,room.x-.22);position.z=clamp(position.z,-room.z+.22,room.z-.22);position.y=clamp(position.y,.42,room.h-.30);
+ return {position,look:target.clone(),zoom:clamp(zoom*distance/Math.max(.31,radius),.08,3.2),distance};
+}
