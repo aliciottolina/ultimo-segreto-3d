@@ -2,7 +2,7 @@
 // clue when the seven real personal objects have been agreed, without
 // touching the world geometry, multiplayer API or salary cinematic.
 export const CARLA_NOTICE={
- heading:'DIVE, LEGGETE',
+ heading:'DIVE CREW',
  title:'Per tutte le Dive',
  paragraphs:[
   'Ragazze, è arrivato il mio unico giorno di lavoro del mese e ho bisogno del vostro aiuto per premere il tasto!',
@@ -20,7 +20,7 @@ export const DESK_CLUES={
  federica:'Cerca una piccola scatolina azzurra. Quando la trovi, portala a Carla.',
  lou:'Cerca una piccola scatolina verde. Quando la trovi, portala a Carla.'
 };
-export const BOARD_LOCATION={x:10,y:1.88,z:.287,ax:10,az:1.50};
+export const BOARD_LOCATION={x:11.46,y:1.99,z:.287,ax:11.46,az:1.50};
 export function deskNoteLocation(r){
  const [x,z]=r.desk;
  // Countertops are actually scaled to 88% of their original vertical size.
@@ -63,18 +63,42 @@ export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,ca
  for(let i=0;i<46;i++){const x=70+rand()*1396,y=90+rand()*550;hc.lineWidth=7+rand()*14;hc.beginPath();hc.moveTo(x,y);hc.lineTo(Math.min(1490,x+60+rand()*250),y+rand()*10-5);hc.stroke();}
  hc.restore();
  // Hand-drawn uppercase chalk strokes, with individual irregularities.
- const glyph={D:[[[0,1],[0,0],[.45,0],[.86,.19],[.94,.53],[.76,.82],[.42,1],[0,1]]],I:[[[.12,0],[.80,0]],[[.46,0],[.46,1]],[[.12,1],[.80,1]]],V:[[[0,0],[.46,1],[.92,0]]],E:[[[.88,0],[0,0],[0,1],[.88,1]],[[0,.50],[.66,.50]]],L:[[[0,0],[0,1],[.87,1]]],G:[[[.88,.17],[.66,.02],[.26,.04],[.06,.32],[.04,.69],[.3,.96],[.82,.88],[.90,.55],[.54,.55]]],T:[[[0,0],[.92,0]],[[.46,0],[.46,1]]],',':[[[.52,.88],[.40,1.14]]]};
- const title=CARLA_NOTICE.heading,step=94,letterW=64,letterH=99,baseX=(1536-step*title.length)/2;
+ const glyph={
+ D:[[[0,1],[0,0],[.45,0],[.86,.19],[.94,.53],[.76,.82],[.42,1],[0,1]]],
+ I:[[[.12,0],[.80,0]],[[.46,0],[.46,1]],[[.12,1],[.80,1]]],
+ V:[[[0,0],[.46,1],[.92,0]]],
+ E:[[[.88,0],[0,0],[0,1],[.88,1]],[[0,.50],[.66,.50]]],
+ C:[[[.88,.17],[.66,.02],[.26,.04],[.06,.32],[.04,.69],[.3,.96],[.82,.88]]],
+ R:[[[0,1],[0,0],[.52,0],[.85,.13],[.90,.32],[.70,.47],[0,.49]],[[.40,.49],[.94,1]]],
+ W:[[[0,0],[.23,1],[.49,.33],[.71,1],[.98,0]]],
+ L:[[[0,0],[0,1],[.87,1]]],
+ G:[[[.88,.17],[.66,.02],[.26,.04],[.06,.32],[.04,.69],[.3,.96],[.82,.88],[.90,.55],[.54,.55]]],
+ T:[[[0,0],[.92,0]],[[.46,0],[.46,1]]],
+ Q:[[[.48,0],[.17,.09],[.04,.42],[.08,.76],[.33,.97],[.70,.96],[.91,.73],[.94,.40],[.77,.10],[.48,0]],[[.60,.70],[.99,1.08]]],
+ U:[[[0,0],[.02,.68],[.14,.91],[.44,1],[.76,.93],[.91,.70],[.92,0]]]
+ };
  hc.lineCap='round';hc.lineJoin='round';
- for(let i=0;i<title.length;i++){
-  const strokes=glyph[title[i]];if(!strokes)continue;
-  const x=baseX+i*step+(rand()-.5)*8,y=95+(rand()-.5)*12;
-  for(const path of strokes)for(let pass=0;pass<4;pass++){
-   hc.beginPath();for(let j=0;j<path.length;j++){const [px,py]=path[j],xx=x+px*letterW+(rand()-.5)*2.5,yy=y+py*letterH+(rand()-.5)*2.5;j?hc.lineTo(xx,yy):hc.moveTo(xx,yy);}
-   hc.strokeStyle=pass===0?'rgba(226,228,214,.77)':'rgba(250,248,232,.25)';hc.lineWidth=pass===0?8:3+rand()*5;hc.stroke();
+ const chalkPath=(path,width=8)=>{
+  for(let pass=0;pass<4;pass++){
+   hc.beginPath();for(let j=0;j<path.length;j++){const [x,y]=path[j],xx=x+(rand()-.5)*2.8,yy=y+(rand()-.5)*2.8;j?hc.lineTo(xx,yy):hc.moveTo(xx,yy);}
+   hc.strokeStyle=pass===0?'rgba(226,228,214,.77)':'rgba(250,248,232,.25)';hc.lineWidth=pass===0?width:Math.max(1.7,width*.4+rand()*width*.45);hc.stroke();
   }
- }
- hc.strokeStyle='rgba(235,236,222,.57)';hc.lineWidth=5;hc.beginPath();hc.moveTo(194,242);hc.bezierCurveTo(580,250,1048,228,1340,240);hc.stroke();
+ };
+ const chalkText=(title,x,y,step,letterW,letterH,width)=>{
+  for(let i=0;i<title.length;i++){
+   const strokes=glyph[title[i]];if(!strokes)continue;
+   const xx=x+i*step+(rand()-.5)*7,yy=y+(rand()-.5)*10;
+   for(const path of strokes)chalkPath(path.map(([px,py])=>[xx+px*letterW,yy+py*letterH]),width);
+  }
+ };
+ // Header in the centre of the slate; instructions on the left,
+ // the original pinned note on the right, with a chalk arrow pointing to it.
+ const title=CARLA_NOTICE.heading;
+ chalkText(title,(1536-((title.length-1)*106+77))/2,91,106,77,112,9);
+ chalkPath([[337,240],[520,244],[715,240],[965,236],[1199,241]],4);
+ chalkText('LEGGETE QUI',105,342,69,51,76,6);
+ chalkPath([[502,491],[590,500],[700,496],[813,478],[905,456],[990,438]],7);
+ chalkPath([[929,417],[990,438],[946,484]],7);
  const frameMat=new T.MeshStandardMaterial({color:0x756047,roughness:.82,metalness:0});
  const frame=new T.Mesh(new T.BoxGeometry(5.62,2.60,.075),frameMat);frame.position.set(toX(10),2.27,toZ(.241));board.add(frame);
  const slateMap=canvasMap(slate);
