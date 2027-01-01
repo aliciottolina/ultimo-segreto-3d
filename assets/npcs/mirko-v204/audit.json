@@ -1,0 +1,24 @@
+{
+  "role": "mirko",
+  "triangles": 280000,
+  "vertices": 150729,
+  "headProtected": 81216,
+  "rigidFace": 77970,
+  "textureSha256": "5bb7ba7996c4846d77687c39d133a6395ef04cb593f25ce586aebd39248982bc",
+  "rigSha256": "a763612c165ab609866beffcbe33f4f362f96936ad959b899a449ea1ad1c1648",
+  "parts": 13,
+  "gzipBytes": 11065158,
+  "face": [
+    0.0,
+    1.531,
+    0.176
+  ],
+  "clearance": 0.114,
+  "animationTracksExact": true,
+  "sourceShadedSha256": "b3916f34e95f166f260fea476bc779bb4964f605942462b5d1aa12bfcc493089",
+  "worldHeight": 2.1,
+  "headHeightMeasured": 0.4476,
+  "sourceHairPreserved": true,
+  "sourceHeadCoordinatesPreserved": true,
+  "gestureFit": "unchanged meeting gestures; tested seated conversation and listening"
+}
