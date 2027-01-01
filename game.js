@@ -19,7 +19,7 @@ import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=227';
 import {makePersonalDesks,personalModel} from './desk-personal.js?v=227';
 import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=227';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
-import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=221';
+import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes} from './mission-notes.js?v=228';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
 import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
@@ -168,7 +168,7 @@ function resetNoteReading(){delete notesRead[noteKey()];try{localStorage.setItem
 function storyStage(){return noteStage({progress:missionNoteProgress(),mode,role,roles:R,picked,done,pressed,second});}
 const htmlText=v=>String(v??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 function missionDirection(stage=storyStage()){
- return ({meeting:finalePlayed?'Godetevi il resto della pausa.':'Raggiungete il bar di Roby in sala relax.',pressed:'Carla sta cercando il pulsante giusto.',button:'Riunitevi da Carla.',delivery:'Porta a Carla l’oggetto che hai trovato.',board:'Leggi il messaggio di Carla sulla lavagna dell’Ufficio Dive.',desk:mode==='solo'?'Cerca gli indizi sulle scrivanie delle Dive.':'Sulla tua scrivania c’è un indizio lasciato da Carla.',wait:'Aspetta che le altre Dive consegnino i loro oggetti.',search:'Segui l’indizio, trova il tuo oggetto e portalo da Carla.'})[stage];
+ return ({meeting:finalePlayed?'Godetevi il resto della pausa.':'Raggiungete il bar di Roby in sala relax.',pressed:'Carla sta cercando il pulsante giusto.',button:'Riunitevi da Carla.',delivery:'Porta a Carla l’oggetto che hai trovato.',board:'Leggi il messaggio di Carla sulla lavagna dell’Ufficio Dive.',desk:mode==='solo'?'Cerca i post-it sulle scrivanie delle Dive.':'Sulla tua scrivania c’è un post-it lasciato da Carla.',wait:'Aspetta che le altre Dive consegnino i loro oggetti.',search:'Leggi il post-it, trova il tuo oggetto e portalo da Carla.'})[stage];
 }
 
 let testState=null,lastRoomLatency=null,lastRoomError='';
@@ -2175,8 +2175,8 @@ function readMissionNote(q){
  const owner=q.owner,r=roles[owner];if(!r)return;
  const allowed=noteCanRead(mode,role,owner);
  if(allowed)recordNoteRead(owner);
- const body=allowed?DESK_CLUES[owner]:'Questo foglio è per '+r.name+'. Il tuo indizio ti aspetta sulla tua scrivania.';
- show('<section class="mission-paper desk-letter" style="--note-accent:'+DIVE_DESK_THEMES[owner].accent+'"><div class="paper-kicker">Indizio personale</div><h2>Per '+htmlText(r.name)+'</h2><p>'+htmlText(body)+'</p>'+(allowed?'<p class="paper-signature">Carla</p>':'')+'<div class="buttons"><button id="noteClose">'+(allowed?'Ho letto':'Chiudi')+'</button></div></section>');
+ const body=allowed?DESK_CLUES[owner]:'Questo foglio è per '+r.name+'. Il tuo post-it ti aspetta sulla tua scrivania.';
+ show('<section class="mission-paper desk-letter" style="--note-accent:'+DIVE_DESK_THEMES[owner].accent+'"><div class="paper-kicker">Post-it</div><h2>Per '+htmlText(r.name)+'</h2><p>'+htmlText(body)+'</p>'+(allowed?'<p class="paper-signature">Carla</p>':'')+'<div class="buttons"><button id="noteClose">'+(allowed?'Ho letto':'Chiudi')+'</button></div></section>');
  $('dialog').classList.add('note-dialog');on('noteClose',close);
 }
 
@@ -2808,13 +2808,13 @@ $('tasks').onclick=()=>{
  const active=mode==='solo'?MISSION_OBJECTS:[OBJECT_BY_ROLE[role]];
  const list=active.map(o=>{
   const name=roles[o.role].name,read=!!progress.clues[o.role];
-  const status=done[o.role]?'Consegnato':picked[o.role]?'Da portare a Carla':read?DESK_CLUES[o.role]:progress.board?'Indizio sulla scrivania':'Leggi prima il messaggio di Carla';
+  const status=done[o.role]?'Consegnato':picked[o.role]?'Da portare a Carla':read?DESK_CLUES[o.role]:progress.board?'Post-it sulla scrivania':'Leggi prima il messaggio di Carla';
   return '<li class="mission-journal-row"><b>'+htmlText(name)+'</b><span>'+htmlText(status)+'</span></li>';
  }).join('');
  show('<div class="eyebrow">Missione</div><h2>Operazione stipendi</h2><p>'+htmlText(missionDirection(current))+'</p>'+(!progress.board&&!pressed&&!second?'<p class="mission-journal-hint">Trova la grande lavagna nera nell’Ufficio Dive. Leggi il messaggio di Carla al centro.</p>':'')+'<ul class="mission-journal">'+list+'</ul><div class="buttons"><button id="close">Torna in ufficio</button><button id="journalHelp">Come giocare</button></div>');
  on('close',close);on('journalHelp',()=>$('help').onclick());
 };
-$('help').onclick=()=>{if(cinematic)return;show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Tocca direttamente gli oggetti o scegli il loro nome nel menu quando sei vicina. Tocca te stessa o un’altra persona per aprire il menu delle azioni. Durante le interazioni la telecamera si sposta di lato e torna automaticamente alla visuale normale quando termina il gesto, anche se resti ferma. Leggi il foglietto di Carla sulla bacheca dell’Ufficio Dive, poi quello sulla tua scrivania. Il menu Missioni riepiloga gli indizi già letti.</p><p>Online ogni personaggio recupera il proprio oggetto e lo consegna a Carla. Per il pulsantone servono tutti e sette gli oggetti e tutte le DIVE nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
+$('help').onclick=()=>{if(cinematic)return;show('<div class="eyebrow">Come giocare</div><h2>Una missione per ogni DIVA</h2><p>Usa il cerchio analogico trascinando il pollice nella direzione desiderata, oppure tocca il pavimento. Su cellulare la visuale segue la posizione senza ruotare con il personaggio: trascina un dito sul pavimento per orientarla. Su computer la visuale rimane quella di inseguimento. Da ferma usa 📷 per vederti in faccia e ruotare l’inquadratura. Allarga o stringi due dita per zoomare, oppure usa + e −. Da vicino trascina un dito per guardarti intorno e due dita per spostare l’inquadratura. Il tasto ↺ ripristina la visuale; su cellulare lo zoom della visuale normale rimane impostato anche mentre cammini. Su computer puoi usare WASD e la rotellina. Le porte si aprono da sole quando ti avvicini e si richiudono quando ti allontani. Tocca direttamente gli oggetti o scegli il loro nome nel menu quando sei vicina. Tocca te stessa o un’altra persona per aprire il menu delle azioni. Durante le interazioni la telecamera si sposta di lato e torna automaticamente alla visuale normale quando termina il gesto, anche se resti ferma. Leggi il foglietto di Carla sulla bacheca dell’Ufficio Dive, poi quello sulla tua scrivania. Il menu Missioni riepiloga i post-it già letti.</p><p>Online ogni personaggio recupera il proprio oggetto e lo consegna a Carla. Per il pulsantone servono tutti e sette gli oggetti e tutte le DIVE nella sala di Carla. La chat vocale richiede il permesso del microfono.</p><div class="buttons"><button id="close">Ho capito</button></div>');on('close',close)};
 
 // Test utilities never write local progress or call a bypass outside PROVA.
 // Mission commands are checked again by the server, not just hidden in CSS.

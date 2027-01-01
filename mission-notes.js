@@ -6,7 +6,7 @@ export const CARLA_NOTICE={
  title:'Per tutte le Dive',
  paragraphs:[
   'Ragazze, è arrivato il mio unico giorno di lavoro del mese e ho bisogno del vostro aiuto per premere il tasto!',
-  'Sulla scrivania di ognuna di voi ho lasciato un indizio. Leggetelo per capire che cosa dovete cercare.',
+  'Sulla scrivania di ognuna di voi ho lasciato un post-it. Leggetelo per capire che cosa dovete cercare.',
   'Quando avrete trovato il vostro oggetto, portatemelo in ufficio. Ho bisogno di tutte voi!'
  ],
  signature:'Carla'
@@ -97,7 +97,7 @@ export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,ca
  for(const r of roles){
   const p=deskNoteLocation(r),theme=themes[r.id],cv=textureCanvas(384,340),ctx=cv.getContext('2d');
   ctx.fillStyle='#fffdf3';ctx.fillRect(0,0,384,340);ctx.fillStyle=theme?.paper||'#f2e7da';ctx.fillRect(0,0,384,67);
-  ctx.fillStyle=theme?.accent||'#624c60';ctx.fillRect(0,65,384,8);ctx.textAlign='center';ctx.textBaseline='middle';fit(ctx,'INDIZIO',340,58,900);ctx.fillText('INDIZIO',192,34);
+  ctx.fillStyle=theme?.accent||'#624c60';ctx.fillRect(0,65,384,8);ctx.textAlign='center';ctx.textBaseline='middle';fit(ctx,'POST-IT',340,58,900);ctx.fillText('POST-IT',192,34);
   ctx.fillStyle='#343632';fit(ctx,r.name.toUpperCase(),340,48,800);ctx.fillText(r.name.toUpperCase(),192,131);
   ctx.strokeStyle='#b8b2a1';ctx.lineWidth=4;for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(46,189+i*30);ctx.lineTo(338-(i%2)*50,189+i*30);ctx.stroke();}
   ctx.fillStyle=theme?.accent||'#624c60';ctx.font='italic 30px Georgia';ctx.textAlign='right';ctx.fillText('Carla',336,310);
@@ -107,7 +107,7 @@ export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,ca
    const [x,z]=r.desk;const choices=[[-.95,.96],[-.65,1.08],[-1.28,.83],[-1.45,.68],[1.10,.88]];
    for(const [dx,dz] of choices){const xx=x+dx,zz=z+dz;if(valid(toX(xx),toZ(zz),true)){approach={x:xx,z:zz};break;}}
   }
-  const q=station('clue-'+r.id,'Indizio',approach.x,approach.z,[p.x,p.y,p.z],'mission-clue',{owner:r.id,precise:true});q.hit.radius=.24;q.prop=note;note.userData.target=q;desks.push(q);
+  const q=station('clue-'+r.id,'Post-it',approach.x,approach.z,[p.x,p.y,p.z],'mission-clue',{owner:r.id,precise:true});q.hit.radius=.24;q.prop=note;note.userData.target=q;desks.push(q);
  }
  return {boardTarget,desks};
 }
