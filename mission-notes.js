@@ -41,7 +41,7 @@ export function noteStage({progress,mode,role,roles,picked,done,pressed,second})
  if(active.some(id=>!done[id]&&!picked[id]&&!progress.clues[id]))return 'desk';
  return 'search';
 }
-export function noteCanRead(mode,role,owner){return mode==='solo'||role===owner;}
+export function noteCanRead(mode,role,owner){return Object.hasOwn(DESK_CLUES,owner);}
 
 export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,canvasMap,toX,toZ,valid,boardRead=false}){
  const paperMaterial=cv=>{const map=canvasMap(cv);return new T.MeshStandardMaterial({map,roughness:.92,metalness:0,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.065});};
@@ -135,8 +135,8 @@ export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,ca
  // The yellow note adheres along the top edge; there is no rigid backing or pin.
  boardTarget.prop=main;
  // One actual named clue on the left side of every desk, separate from the
- // keyboard, mug and ordinary paper stack. All are readable in solo testing;
- // online reading the note is personal, without exposing anyone else's clue.
+ // keyboard, mug and ordinary paper stack. All are readable by all Dive;
+ // each player still owns and delivers only her personal object.
  const desks=[];
  for(const r of roles){
   const p=deskNoteLocation(r),theme=themes[r.id],cv=textureCanvas(384,340),ctx=cv.getContext('2d');

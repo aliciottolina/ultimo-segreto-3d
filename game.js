@@ -17,11 +17,11 @@ import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=229-arm';
 import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=227';
 import {makeMissionModel,makeGarpezCase,animateWhiteRabbit} from './mission-models.js?v=242';
-import {sampleRabbit,RABBIT_CAPTURE_RADIUS} from './rabbit-route.js?v=242';
+import {sampleRabbit,RABBIT_CAPTURE_RADIUS} from './rabbit-route.js?v=244';
 import {makePersonalDesks,personalModel} from './desk-personal.js?v=227';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=243';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=244';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
-import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes,boardReadInRoom} from './mission-notes.js?v=241';
+import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes,boardReadInRoom} from './mission-notes.js?v=244';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
 import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
@@ -161,8 +161,9 @@ let soloDone=saved.done||{},soloPicked=saved.picked||{},soloPressed=!!saved.pres
 let picked={...soloPicked},second=soloSecond,sceneSeen=soloPressed,cinematic=null,missionBusy=false;
 let soloSalaryAt=Number(saved.salaryAt)||0,soloFinaleRow=saved.finaleRow||null,salaryAt=soloSecond?(soloSalaryAt||Date.now()):null,finaleState=null,finaleClock=null,finalePlayed=false,storyVoiceKey='',storyUtterance=null;
 const storyNow=()=>mode==='online'&&finaleClock?finaleClock.server+(performance.now()-finaleClock.received):Date.now();
-let notesRead={},roomBoardRead=false;
+let notesRead={},roomBoardRead=false,roomBoardAt=0;
 try{const v=JSON.parse(localStorage.getItem('diva3d-notes-v1')||'{}');if(v&&typeof v==='object'&&!Array.isArray(v))notesRead=v;}catch{}
+const currentRabbit=()=>sampleRabbit(storyNow(),room,roomBoardRead?roomBoardAt:0);
 const noteKey=()=>mode==='online'?'room:'+room+':'+role:'solo';
 function missionNoteProgress(){const p=notesRead[noteKey()];return {board:mode==='online'?roomBoardRead:!!p?.board,clues:p?.clues&&typeof p.clues==='object'?p.clues:{}};}
 function recordNoteRead(owner=null){
@@ -779,7 +780,7 @@ function doorOccupants(){
  const positions=[{zone,x:a.position.x,z:a.position.z}];
  for(const p of others){if(OFFICE_ZONES[p.zone]&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y)))positions.push({zone:p.zone,x:X(Number(p.x)),z:Z(Number(p.y))});}
  for(const entry of roamingCleaners)if(entry.sample)positions.push({zone:entry.sample.zone,x:X(entry.sample.x),z:Z(entry.sample.z)});
- if(!picked.michela&&!done.michela){const rabbit=sampleRabbit(storyNow(),room);positions.push({zone:rabbit.zone,x:X(rabbit.x),z:Z(rabbit.z)});}
+ if(!picked.michela&&!done.michela){const rabbit=currentRabbit();positions.push({zone:rabbit.zone,x:X(rabbit.x),z:Z(rabbit.z)});}
  return positions;
 }
 function advanceDoor(m,occupied,dt){
@@ -1028,14 +1029,14 @@ function placeRabbit(q,p,group){
  q.rabbitActive=active;
  if(q.visual.visible!==active){q.visual.visible=active;shadowDirty=true;}
  if(!active)return;
- const x=X(p.x),z=Z(p.z),y=groundAt(x,z,group)+p.hop;
- q.x=x;q.z=z;q.hit.x=x;q.hit.z=z;q.hit.y=y+.24;
+ const x=X(p.x),z=Z(p.z),y=groundAt(x,z,group)+p.hop*(q.item.worldScale??1);
+ q.x=x;q.z=z;q.hit.x=x;q.hit.z=z;q.hit.y=y+.24*(q.item.worldScale??1);
  q.visual.position.set(x,y,z);q.visual.rotation.y=p.heading;
  animateWhiteRabbit(q.visual.children[0],p);
  shadowDirty=true;
 }
 function updateRabbit(){
- const p=sampleRabbit(storyNow(),room);
+ const p=currentRabbit();
  for(const state of roomCache.values()){
   const q=state.group.userData.rabbitTarget;
   if(q)placeRabbit(q,p,state.group);
@@ -1045,8 +1046,8 @@ function addMissionProps(){
  const rabbit=OBJECT_BY_ROLE.michela;
  if(rabbit?.roaming){
   const q=station(rabbit.id,rabbit.name,10,8.55,[10,.24,8.55],'collect',{item:rabbit,roaming:true,rabbitZone:zone});q.hit.radius=rabbit.radius;
-  const g=makeMissionBox(rabbit,roomGroup);q.visual=g;g.userData.target=q;g.visible=false;roomGroup.userData.rabbitTarget=q;
-  placeRabbit(q,sampleRabbit(storyNow(),room),roomGroup);
+  const g=makeMissionBox(rabbit,roomGroup,rabbit.worldScale??1);q.visual=g;g.userData.target=q;g.visible=false;roomGroup.userData.rabbitTarget=q;
+  placeRabbit(q,currentRabbit(),roomGroup);
  }
  for(const o of MISSION_OBJECTS.filter(q=>q.zone===zone&&!q.roaming)){
   const q=station(o.id,o.name,o.ax,o.az,[o.x,o.y,o.z],'collect',{item:o});q.hit.radius=o.radius??.38;
@@ -2233,8 +2234,8 @@ function readMissionNote(q){
  if(!missionNoteProgress().board)return;
  const owner=q.owner,r=roles[owner];if(!r)return;
  const allowed=noteCanRead(mode,role,owner);
- if(allowed)recordNoteRead(owner);
- const body=allowed?DESK_CLUES[owner]:'Questo foglio è per '+r.name+'. Il tuo post-it ti aspetta sulla tua scrivania.';
+ if(allowed&&(mode==='solo'||owner===role))recordNoteRead(owner);
+ const body=DESK_CLUES[owner];
  show('<section class="mission-paper desk-letter" style="--note-accent:'+DIVE_DESK_THEMES[owner].accent+'"><div class="paper-kicker">Post-it</div><h2>Per '+htmlText(r.name)+'</h2><p>'+htmlText(body)+'</p>'+(allowed?'<p class="paper-signature">Carla</p>':'')+'<div class="buttons"><button id="noteClose">'+(allowed?'Ho letto':'Chiudi')+'</button></div></section>');
  $('dialog').classList.add('note-dialog');on('noteClose',close);
 }
@@ -2290,7 +2291,7 @@ async function sync(extra={},force=false){
    stopStoryVoice();storyVoiceKey='';finalePlayed=false;
   }
   others=data.players.filter(o=>o.player_id!==playerId).map(o=>{const old=others.find(p=>p.player_id===o.player_id);return {...o,received,travelMs:old&&old.zone===o.zone?Math.max(350,Math.min(1300,received-(old.received??received-800))):0}});
-  roomBoardRead=boardReadInRoom(data.done);
+  roomBoardRead=boardReadInRoom(data.done);roomBoardAt=Number(data.done.find(q=>q.task==='notice:carla')?.created)||0;
    picked=Object.fromEntries(data.done.filter(q=>q.task.startsWith('obj:')).map(q=>[q.task.slice(4),true]));done=Object.fromEntries(data.done.filter(q=>q.task.startsWith('delivery:')).map(q=>[q.task.slice(9),true]));
   const was=pressed,wasSecond=second;pressed=data.done.some(q=>q.task==='salary:button');second=data.done.some(q=>q.task==='salary:second');
   renderUI();
@@ -2873,7 +2874,7 @@ function missionGesture(q,epoch,gesture,message,duration){
 }
 async function collectObject(o,q){
  if(missionBusy||picked[o.role]||done[o.role])return;
- if(o.roaming){const p=sampleRabbit(storyNow(),room);if(p.zone!==zone||Math.hypot(a.position.x-X(p.x),a.position.z-Z(p.z))>RABBIT_CAPTURE_RADIUS){toast('Il coniglietto si è spostato. Riprova!');return;}}
+ if(o.roaming){const p=currentRabbit();if(p.zone!==zone||Math.hypot(a.position.x-X(p.x),a.position.z-Z(p.z))>RABBIT_CAPTURE_RADIUS){toast('Il coniglietto si è spostato. Riprova!');return;}}
  else if(zone!==o.zone||Math.hypot(a.position.x-X(o.ax),a.position.z-Z(o.az))>1.7)return;
  if(mode==='online'&&role!==o.role){toast('Mmm… questo oggetto non è tuo.');return;}
  const epoch=sessionEpoch;missionBusy=true;try{
@@ -2939,6 +2940,7 @@ function renderTestDiagnostics(){
  ];
  el.innerHTML=rows.map(([key,value])=>'<div><dt>'+htmlText(key)+'</dt><dd>'+htmlText(value)+'</dd></div>').join('');
  const details=$('testVoiceDetails');if(details)details.textContent=lastRoomError||(voice.active&&$('voiceDiagnostics').textContent||'Apri la chat vocale per verificare microfono e collegamenti.');
+ const rabbitStatus=$('testRabbitStatus');if(rabbitStatus){const p=currentRabbit();rabbitStatus.textContent=done.michela?'Coniglietto: consegnato a Carla':picked.michela?'Coniglietto: già raccolto da Michela':'Coniglietto: '+(p.zone==='hall'&&p.x>10?'SALA CONVEGNI':OFFICE_ZONES[p.zone]);}
  const state=$('testCurrentState');if(state)state.textContent=count()+'/7 consegnati · '+(second?'Stipendi assegnati':pressed?'Pulsantone premuto':'Stipendi da sbloccare')+' · '+(testState.simulated?'Simulazione attiva':'Simulazione disattivata');
 }
 async function runTestCommand(cmd,zoneId=null){
@@ -2970,7 +2972,7 @@ function openTestPanel(){
  if(!testRoomEnabled()||cinematic)return;
  const button=(cmd,label)=>'<button data-test-command="'+cmd+'">'+label+'</button>';
  const preview=(part,label)=>'<button data-test-preview="'+part+'">'+label+'</button>';
- show('<div id="testPanel"><div class="test-head"><div class="eyebrow">Stanza PROVA</div><h2>Pannello di test</h2><p id="testCurrentState" class="test-state"></p></div>'+
+ show('<div id="testPanel"><div class="test-head"><div class="eyebrow">Stanza PROVA</div><h2>Pannello di test</h2><p id="testCurrentState" class="test-state"></p><p id="testRabbitStatus" class="test-hint"></p></div>'+
  '<section class="test-section"><h3>Animazioni</h3><p class="test-hint">Anteprime locali: non cambiano la missione.</p><div class="test-grid">'+preview('all','Sequenza stipendi completa')+preview('button','Pulsantone')+preview('pau','Esplosione di Pau')+preview('small','Pulsantino di Carla')+preview('rain','Pioggia di soldi')+'</div><p class="test-hint">Scene condivise nella stanza di prova.</p><div class="test-grid">'+button('gossip','Dialogo delle inservienti')+button('finale','Sofia e tutte sul divano')+(FINAL_VIDEO.durationMs?button('film','Solo video finale'):'<button disabled title="Cortometraggio definitivo non ancora caricato">Video finale non ancora inserito</button>')+'</div></section>'+
  '<section class="test-section"><h3>Partita e spostamenti</h3><div class="test-grid">'+button('collect-self','Assegna il mio oggetto')+button('collect-all','Assegna tutti gli oggetti')+button('deliver-all','Consegna tutti a Carla')+button('pay','Assegna gli stipendi')+button(testState.simulated?'simulate-off':'simulate-on',testState.simulated?'Disattiva Dive simulate':'Simula le Dive mancanti')+'</div><div class="test-teleport"><label for="testZone">Teletrasporto</label><select id="testZone">'+Object.keys(TEST_STAGES).map(id=>'<option value="'+id+'" '+(id===zone?'selected':'')+'>'+OFFICE_ZONES[id]+'</option>').join('')+'</select><button data-test-command="stage">Vai</button></div><p class="test-hint">Le Dive simulate non occupano gli avatar delle giocatrici reali.</p></section>'+
  '<section class="test-section"><h3>Diagnostica</h3><dl id="testDiagnostics"></dl><p id="testVoiceDetails" class="test-hint"></p><div class="test-grid"><button id="testRefresh">Aggiorna dati</button><button id="testSpeaker">Verifica altoparlanti</button><button id="testVoice">Apri chat vocale</button></div></section>'+
@@ -3081,9 +3083,10 @@ function nearbyObjects(){
   const alignment=d<.28?1:(dx*forwardX+dz*forwardZ)/d;
   return {q,d,approach,alignment,score:Math.min(d,approach+.28)+(1-alignment)*.28};
  }
- const ranked=eligible.map(proximity).filter(v=>v.alignment>=.22&&(v.q.boardReach?v.approach<=1.35&&v.d<=3.35:v.d<=2.10&&(v.approach<=1.28||v.d<=1.45))).sort((v,w)=>v.score-w.score);
+ const ranked=eligible.map(proximity).filter(v=>(v.q.roaming?v.approach<=RABBIT_CAPTURE_RADIUS:v.alignment>=.22)&&(v.q.roaming?true:v.q.boardReach?v.approach<=1.35&&v.d<=3.35:v.d<=2.10&&(v.approach<=1.28||v.d<=1.45))).sort((v,w)=>v.score-w.score);
  if(!ranked.length)return [];
  const notice=ranked.find(v=>v.q.boardReach&&v.approach<=1.04);if(notice)return [notice.q];
+ const rabbit=ranked.find(v=>v.q.roaming&&v.approach<=RABBIT_CAPTURE_RADIUS);if(rabbit)return [rabbit.q,...ranked.filter(v=>v!==rabbit&&v.d<1.4).slice(0,3).map(v=>v.q)];
  const first=ranked[0],owner=ownerOf(first.q),spot=location(first.q);
  // Focus just one nearby station, not the entire room. Small objects on
  // the same desktop remain selectable without moving the avatar sideways.

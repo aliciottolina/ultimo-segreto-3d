@@ -82,7 +82,7 @@ if(b.readCarlaNotice===true){
 // object owner can bypass the shared delivery state.
 if(b.collect){
  const o=OBJECT_BY_ROLE[b.role];if(!o||o.id!==b.collect)return fail('Avvicinati al tuo oggetto.',403);
- if(o.roaming){if(!rabbitCatchable(room,b.zone,b.x,b.y,now))return fail('Il coniglietto si è spostato. Riprova!',403);}
+ if(o.roaming){const notice=await st('SELECT created FROM diva_done WHERE room=? AND task=?',room,BOARD_READ_TASK).first();if(!rabbitCatchable(room,b.zone,b.x,b.y,now,undefined,undefined,notice?.created??0))return fail('Il coniglietto si è spostato. Riprova!',403);}
  else if(o.zone!==b.zone||Math.hypot(b.x-o.ax,b.y-o.az)>1.7)return fail('Avvicinati al tuo oggetto.',403);
  await st('INSERT OR IGNORE INTO diva_done VALUES(?,?,?)',room,'obj:'+b.role,now).run();result='collected';
 }
