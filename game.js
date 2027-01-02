@@ -3074,7 +3074,7 @@ function showTargetHighlight(q,on){
  }
  if(q.highlight){q.highlight.visible=on;for(const m of q.highlight.userData.parts||[])m.visible=on;}
 }
-function nearbyObjects(){
+function nearbyObjectsRaw(){
  const eligible=targets.filter(q=>!q.interactionAlias&&!['door','conference','social','second'].includes(q.type)&&isActiveTarget(q));
  const ownerOf=q=>zone==='dive'?(q.personal?.owner??/^(chair|clue)-(.+)$/.exec(q.id)?.[2]):null;
  const location=q=>q.hit??(q.type==='seat'&&Number.isFinite(q.sx)?{x:q.sx,z:q.sz}:q);
@@ -3097,6 +3097,9 @@ function nearbyObjects(){
  }
  return ranked.filter(v=>{const p=location(v.q);return !ownerOf(v.q)&&Math.hypot(p.x-spot.x,p.z-spot.z)<=1.25;}).map(v=>v.q).slice(0,5);
 }
+// Seat IDs retain their cast assignments for the scripted finale, but the
+// normal proximity menu offers one sofa action for the nearest eligible seat.
+function nearbyObjects(){const seen=new Set();return nearbyObjectsRaw().filter(q=>{if(q.type!=='seat'||q.name!=='Divano relax')return true;if(seen.has(q.name))return false;seen.add(q.name);return true;});}
 function hideSocialMenu(){socialSelection=null;const m=$('socialMenu');if(m&&!m.hidden){m.hidden=true;m.replaceChildren();}}
 function hideObjectChoices(){choiceStillAt=null;for(const q of highlighted)showTargetHighlight(q,false);highlighted.clear();$('objectChoices').hidden=true;choiceSignature='';}
 function updateInteractionChoices(now,moving){
@@ -3112,7 +3115,7 @@ function updateInteractionChoices(now,moving){
  for(const q of list)if(!highlighted.has(q))showTargetHighlight(q,true);highlighted=set;
  const people=nearbyPeople(),panel=$('objectChoices'),signature=zone+':'+list.map(q=>q.id).join('|')+':'+people.map(o=>o.uuid).join('|');
  if(choiceSignature!==signature){choiceSignature=signature;panel.replaceChildren();
-  for(const q of list){const b=document.createElement('button');const duplicate=list.filter(v=>v.name===q.name).length>1,owner=R.find(r=>q.id.endsWith('-'+r.id));b.textContent=q.name+(duplicate&&owner?' · '+owner.name:'');b.onclick=()=>{hideObjectChoices();go(q);};panel.append(b);}
+  for(const q of list){const b=document.createElement('button');const duplicate=list.filter(v=>v.name===q.name).length>1,owner=R.find(r=>q.id.endsWith('-'+r.id));b.textContent=q.name+(q.type!=='seat'&&duplicate&&owner?' · '+owner.name:'');b.onclick=()=>{hideObjectChoices();go(q);};panel.append(b);}
   for(const person of people){const b=document.createElement('button');b.className='personChoice';b.textContent='👤 '+actorName(person);b.setAttribute('aria-label','Interagisci con '+actorName(person));b.onclick=e=>openSocialMenu(person,e);panel.append(b);}
  }
  panel.hidden=!list.length&&!people.length;
