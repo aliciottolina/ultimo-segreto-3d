@@ -1,4 +1,4 @@
-import {mountOfficialFilm} from './official-microfilm.js?v=239';
+import {mountOfficialFilm} from './official-microfilm.js?v=248';
 import {avatarLODLevel,currentAvatarLOD,setAvatarLOD} from './avatar-lod.js?v=214';
 import {frameInterval,createFramePacer,selectActorLOD} from './frame-performance.js?v=214';
 import {managerVisitorStance,isManagerVisitor,managerViewport,managerSideShot} from './manager-dialogue.js?v=185';
@@ -2388,11 +2388,16 @@ function salaryCrowdShot(returnToCarla=false){
  c.position.copy(shot.position);c.zoom=shot.zoom;c.updateProjectionMatrix();c.lookAt(shot.aim);
 }
 const OFFICIAL_RAIN=new URL('./assets/microfilms/salary-celebration-cinema-4k.mp4',import.meta.url).href;
+const OFFICIAL_RAIN_MOBILE=new URL('./assets/microfilms/salary-celebration-mobile-1080.mp4',import.meta.url).href;
 const OFFICIAL_SOFIA=new URL('./assets/microfilms/sofia-relax-cinema-4k.mp4',import.meta.url).href;
+const OFFICIAL_SOFIA_MOBILE=new URL('./assets/microfilms/sofia-relax-mobile-1080.mp4',import.meta.url).href;
 const OFFICIAL_SOFIA_VOICE=new URL('./assets/microfilms/sofia-relax-voice.mp3',import.meta.url).href;
 const OFFICIAL_CARLA_SMALL=new URL('./assets/microfilms/carla-small-button-cinema-4k.mp4',import.meta.url).href;
+const OFFICIAL_CARLA_SMALL_MOBILE=new URL('./assets/microfilms/carla-small-button-mobile-1080.mp4',import.meta.url).href;
 const OFFICIAL_PAU=new URL('./assets/microfilms/pau-explosion-cinema-4k.mp4',import.meta.url).href;
+const OFFICIAL_PAU_MOBILE=new URL('./assets/microfilms/pau-explosion-mobile-1080.mp4',import.meta.url).href;
 const OFFICIAL_CARLA_INTRO=new URL('./assets/microfilms/carla-intro-cinema-4k.mp4',import.meta.url).href;
+const OFFICIAL_CARLA_INTRO_MOBILE=new URL('./assets/microfilms/carla-intro-mobile-1080.mp4',import.meta.url).href;
 function playLiveSalaryIntro(shot){
  if(cinematic!==shot)return;shot.start=performance.now();playCarlaVoice('intro');toast('Carla: «Finalmente, ora per un mese il mio lavoro è finito.»');
 }
@@ -2405,7 +2410,7 @@ function beginSalaryIntro(shot){
  try{
   // Preserve the actual room behind the landscape film, including on mobile.
   shotRender(performance.now());
-  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_CARLA_INTRO,muted:audioMuted,onEnd:()=>{
+  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_CARLA_INTRO,mobileUrl:OFFICIAL_CARLA_INTRO_MOBILE,muted:audioMuted,onEnd:()=>{
    if(cinematic!==shot)return;shot.officialIntro=null;
    const lid=shot.old.userData.salaryLid,cap=shot.old.userData.salaryCap;
    if(lid)lid.rotation.x=-1.52;if(cap)cap.position.y=1.165;shot.clicked=true;
@@ -2421,7 +2426,7 @@ function beginOfficialPau(shot){
  stopPauAudio();stopPauVoice();clearSpeech();$('toast').classList.remove('show');
  try{
   shotRender(performance.now());
-  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_PAU,muted:audioMuted,onEnd:()=>{
+  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_PAU,mobileUrl:OFFICIAL_PAU_MOBILE,muted:audioMuted,onEnd:()=>{
    if(cinematic!==shot)return;shot.officialIntro=null;
    animatePauDamage(shot.damage,PAU_BLAST.settled);
    shot.boom=true;shot.pauLine=true;
@@ -2445,7 +2450,7 @@ function beginOfficialSmallButton(shot){
  try{
   // Preserve the existing stage and its normal fallback for older devices.
   shotRender(performance.now());
-  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_CARLA_SMALL,muted:audioMuted,onEnd:()=>{
+  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_CARLA_SMALL,mobileUrl:OFFICIAL_CARLA_SMALL_MOBILE,muted:audioMuted,onEnd:()=>{
    if(cinematic!==shot)return;shot.officialIntro=null;
    const small=shot.old.userData.salarySmall;
    if(small){small.visible=true;small.position.set(X(10.24),.954,Z(6.43));if(small.children[1])small.children[1].position.y=.026;}
@@ -2479,7 +2484,7 @@ function beginOfficialRain(shot){
   const camera=celebrationCamera(T,c.aspect,bounds('carla').w,bounds('carla').d);
   c.position.copy(camera.position);c.lookAt(camera.aim);c.zoom=camera.zoom;c.updateProjectionMatrix();
   shotRender(performance.now());
-  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_RAIN,muted:audioMuted,onEnd:()=>{
+  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_RAIN,mobileUrl:OFFICIAL_RAIN_MOBILE,muted:audioMuted,onEnd:()=>{
    if(cinematic!==shot)return;shot.officialIntro=null;
    // Keep the settled original 3D money and confetti in the actual room.
    shot.celebration.update(SALARY_CELEBRATION.duration);finishPauScene();
@@ -2587,7 +2592,54 @@ $('stopTestPreview').onclick=()=>{if(testRoomEnabled()&&cinematic?.preview)finis
 function cinematicReach(actor,world,weight=1){
  if(!actor)return;const local=actor.worldToLocal(world.clone()).toArray(),right=interactionArms(actor).find(l=>l.side===1);reachArm(T,actor,right,local,weight);
 }
-function shotRender(now){c.updateMatrixWorld(true);for(const actor of [a,...remote.values(),...ambientPeople,...(cinematic?.lineup||[]).map(e=>e.actor),cinematic?.manager,cinematic?.state?.group.userData.managerNpc])for(const mesh of actor?.userData.aliceModel?.meshes||[])if(mesh.isSkinnedMesh)setAvatarLOD(mesh,0);if(cityGroup){const b=bounds(cinematic?.kind==='finale'?'room4':cinematic?.phase==='pau'?'boss':'carla');const forward=new T.Vector3(-c.position.x,0,-c.position.z);if((Math.abs(c.position.x)>b.x+.10||Math.abs(c.position.z)>b.z+.15||c.position.y>b.h+.20)&&forward.lengthSq()>.02)skylinePlane.setFromNormalAndCoplanarPoint(forward.normalize(),new T.Vector3());else skylinePlane.setComponents(0,1,0,1000);cityWindowPlane.setComponents(0,0,-1,-b.z-.1);}updateSpeech(now);if(!['button','pau','small','celebration','relax'].includes(cinematic?.phase)||now-(cinematic.lastBlastShadow??-Infinity)>(mobileRender?180:95)){r.shadowMap.needsUpdate=true;cinematic.lastBlastShadow=now;}r.setRenderTarget(null);renderApprovedWorld();lastFrameDraw=now;}
+// Cinematic rendering budget is independent of normal gameplay. Wide shots
+// protect close-up meshes and use the existing, reversible distance LOD for
+// smaller characters. The original source meshes and textures stay intact.
+function renderFinaleCrowd(now){
+ const shot=cinematic,entries=shot.lineup||[],actors=[...new Set([...entries.map(e=>e.actor),roomGroup.userData.roby?.actor].filter(Boolean))];
+ if(!shot.renderBudget){
+  const max=Math.min(renderRatio,mobileRender?1.18:1.55),min=Math.min(max,mobileRender?.84:1.02);
+  shot.renderBudget={max,min,ratio:max,last:now,windowStart:now,count:0,ms:0,lastQuality:now};
+  if(Math.abs(r.getPixelRatio()-max)>.025)r.setPixelRatio(max);
+ }else{
+  const b=shot.renderBudget,step=Math.max(0,Math.min(250,now-b.last));b.last=now;b.count++;b.ms+=step;
+  if(now-b.windowStart>=850&&b.count>=4){
+   const avg=b.ms/b.count,old=b.ratio;
+   if(avg>48)b.ratio=Math.max(b.min,b.ratio-.12);else if(avg<30&&now-b.lastQuality>1800)b.ratio=Math.min(b.max,b.ratio+.06);
+   if(Math.abs(b.ratio-old)>.025){r.setPixelRatio(b.ratio);b.lastQuality=now;}
+   b.count=0;b.ms=0;b.windowStart=now;
+  }
+ }
+ if(!shot.detailAt||now-shot.detailAt>=220){
+  shot.detailAt=now;refreshPoseFrustum();
+  for(const actor of actors){
+   const model=actor.userData.aliceModel;if(!model||!actor.visible)continue;
+   lodPoint.set(actor.position.x,actor.position.y+(model.height??1.8)*.5,actor.position.z);
+   lodCameraPoint.copy(lodPoint).applyMatrix4(c.matrixWorldInverse);
+   const pixels=Math.abs(c.projectionMatrix.elements[5])*(model.height??1.8)*innerHeight*.5/Math.max(.3,-lodCameraPoint.z);
+   const inView=actorInView(actor),near=inView&&pixels>(mobileRender?350:290);
+   for(const mesh of model.meshes)if(mesh.isSkinnedMesh)setAvatarLOD(mesh,near?0:1);
+   // Preserve the important real shadows and floor contacts. In wide shots,
+   // the background cast uses the existing inexpensive silhouette shadow.
+   setPeerShadowMode(actor,mobileRender&&actor!==a&&actor.userData.role!=='sofia'&&(!inView||pixels<290));
+  }
+ }
+ if(cityGroup){skylinePlane.setComponents(0,1,0,1000);cityWindowPlane.setComponents(0,0,-1,-bounds('room4').z-.1);}
+ updateSpeech(now);
+ const moving=shot.poseMoving||false,interval=mobileRender?350:190;
+ if((moving||!shot.lastBlastShadow||shadowDirty)&&now-(shot.lastBlastShadow??-Infinity)>=interval){r.shadowMap.needsUpdate=true;shot.lastBlastShadow=now;shadowDirty=false;}
+ r.setRenderTarget(null);renderApprovedWorld();lastFrameDraw=now;
+}
+function restoreFinaleRender(shot){
+ if(!shot.renderBudget)return;
+ if(Math.abs(r.getPixelRatio()-renderRatio)>.025)r.setPixelRatio(renderRatio);
+ for(const actor of [...(shot.lineup||[]).map(e=>e.actor),roomGroup.userData.roby?.actor].filter(Boolean)){
+  if(actor.userData.shadowProxyActive)setPeerShadowMode(actor,false);
+  for(const mesh of actor.userData.aliceModel?.meshes||[])if(mesh.isSkinnedMesh)setAvatarLOD(mesh,0);
+ }
+ shadowDirty=true;
+}
+function shotRender(now){c.updateMatrixWorld(true);if(cinematic?.kind==='finale'){renderFinaleCrowd(now);return;}for(const actor of [a,...remote.values(),...ambientPeople,...(cinematic?.lineup||[]).map(e=>e.actor),cinematic?.manager,cinematic?.state?.group.userData.managerNpc])for(const mesh of actor?.userData.aliceModel?.meshes||[])if(mesh.isSkinnedMesh)setAvatarLOD(mesh,0);if(cityGroup){const b=bounds(cinematic?.kind==='finale'?'room4':cinematic?.phase==='pau'?'boss':'carla');const forward=new T.Vector3(-c.position.x,0,-c.position.z);if((Math.abs(c.position.x)>b.x+.10||Math.abs(c.position.z)>b.z+.15||c.position.y>b.h+.20)&&forward.lengthSq()>.02)skylinePlane.setFromNormalAndCoplanarPoint(forward.normalize(),new T.Vector3());else skylinePlane.setComponents(0,1,0,1000);cityWindowPlane.setComponents(0,0,-1,-b.z-.1);}updateSpeech(now);if(!['button','pau','small','celebration','relax'].includes(cinematic?.phase)||now-(cinematic.lastBlastShadow??-Infinity)>(mobileRender?180:95)){r.shadowMap.needsUpdate=true;cinematic.lastBlastShadow=now;}r.setRenderTarget(null);renderApprovedWorld();lastFrameDraw=now;}
 function animatePauReaction(pau,boom,dt){
  if(!pau)return;
  const pose=pauReaction(boom,PAU_BLAST.pauLine-PAU_BLAST.impact),rig=pau.userData.aliceModel;
@@ -2780,7 +2832,7 @@ function beginOfficialSofia(shot){
  shot.officialSofiaAttempted=true;stopStoryVoice();clearSpeech();
  const fallback=()=>{if(cinematic!==shot)return;shot.officialIntro=null;shot.officialSofiaFailed=true;};
  try{
-  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_SOFIA,muted:audioMuted,
+  shot.officialIntro=mountOfficialFilm({url:OFFICIAL_SOFIA,mobileUrl:OFFICIAL_SOFIA_MOBILE,muted:audioMuted,
    startAtSeconds:()=>Math.max(0,(storyNow()-shot.startAt)/1000),
    onEnd:()=>{if(cinematic===shot)shot.officialIntro=null;},onFallback:fallback});
  }catch(err){console.warn('Official Sofia film fallback',err);fallback();}
@@ -2799,25 +2851,41 @@ function disposeSofiaMedia(shot){
 function renderRelaxFinale(now){
  const shot=cinematic,clockNow=storyNow(),elapsed=Math.max(0,clockNow-shot.startAt),t=Math.min(RELAX_INTRO_MS,elapsed);
  if(mode==='solo')finaleState=finaleSnapshot(soloFinaleRow,clockNow);
+ // A full-screen MP4 does not need a live WebGL scene behind it.
+ if(t<4800&&!shot.officialSofiaAttempted)beginOfficialSofia(shot);
+ if(t<6400&&shot.officialIntro){shot.last=now;return;}
+ if(t>=6400&&(shot.officialIntro||shot.sofiaFallbackAudio)){disposeSofiaMedia(shot);clearSpeech();}
  if(t<RELAX_INTRO_MS||!shot.finalPose){
-  const dt=Math.max(.001,Math.min(.10,(now-shot.last)/1000));shot.last=now;let sofia=null,sofiaPose=null;
-  const roby=roomGroup.userData.roby?.actor;if(roby)updateStageNpc(roby,dt);
+  const dt=Math.max(.001,Math.min(.18,(now-shot.last)/1000));shot.last=now;let sofia=null,sofiaPose=null,sofiaUpdated=false,used=0;
+  shot.poseMoving=false;
+  const roby=roomGroup.userData.roby?.actor;if(roby&&t<6400)updateStageNpc(roby,dt);
   for(const entry of shot.lineup){
-   const actor=entry.actor,id=actor.userData.role,p=relaxPose(id,t,shot.slots);
-   actor.position.x=X(p.x);actor.position.z=Z(p.z);actor.rotation.y=p.heading;animateActor(actor,p.action==='walk',dt,p.action==='sit'?'sit':'');
+   const actor=entry.actor,id=actor.userData.role,p=relaxPose(id,t,shot.slots),moving=p.action==='walk',sit=p.action==='sit',model=actor.userData.aliceModel;
+   actor.position.x=X(p.x);actor.position.z=Z(p.z);actor.rotation.y=p.heading;
+   const changed=entry.poseAction!==p.action||entry.poseModel!==model;
+   if(changed){entry.poseAction=p.action;entry.poseModel=model;entry.seatAge=0;}
+   const stable=sit&&(entry.seatAge||0)>=1.05,age=now-(entry.poseAt??now-33);
+   shot.poseMoving||=moving||sit&&!stable;
+   // Only the active walking/seat transitions need frequent IK/foot sampling.
+   // Settled seated actors hold their exact pose during the TV dolly.
+   const interval=stable?(mobileRender?180:125):moving||sit?(mobileRender?50:34):100;
+   const freeze=stable&&t>=19800, budget=mobileRender?3:4;
+   if(changed||!freeze&&age>=interval&&(used<budget||age>=200)){
+    entry.poseAt=now;const delta=Math.max(.001,Math.min(.18,age/1000));
+    const updated=animateActor(actor,moving,delta,sit?'sit':'');if(updated){used++;if(sit)entry.seatAge=(entry.seatAge||0)+delta;}
+    if(id==='sofia')sofiaUpdated=updated;
+   }
    if(id==='sofia'){sofia=actor;sofiaPose=p;}
   }
   if(t>600&&t<4800&&shot.officialSofiaFailed)playSofiaFallback(shot,sofia,t);
   if(sofia){
    const bar=roomGroup.userData.robyBar,carry=sofiaPose.tray==='hand',onTable=sofiaPose.tray==='table';
    if(bar)bar.tray.visible=!carry&&!onTable;shot.tray.visible=carry||onTable;
-   if(carry){for(const arm of interactionArms(sofia))reachArm(T,sofia,arm,[arm.side*.235,1.10,.39],1);sofia.updateMatrixWorld(true);shot.tray.position.copy(roomGroup.worldToLocal(sofia.localToWorld(new T.Vector3(0,1.06,.40))));shot.tray.rotation.y=sofia.rotation.y;}
+   if(carry){if(sofiaUpdated)for(const arm of interactionArms(sofia))reachArm(T,sofia,arm,[arm.side*.235,1.10,.39],1);sofia.updateMatrixWorld(true);shot.tray.position.copy(roomGroup.worldToLocal(sofia.localToWorld(new T.Vector3(0,1.06,.40))));shot.tray.rotation.y=sofia.rotation.y;}
    else if(onTable){shot.tray.position.set(X(RELAX_LAYOUT.table.x+.48),.51,Z(RELAX_LAYOUT.table.z+.05));shot.tray.rotation.y=0;}
    else if(t>4800){const reach=new T.Vector3(X(BAR.x-.19),1.16,Z(BAR.z+.10));cinematicReach(sofia,reach,.85);}
   }
   relaxCamera(t/1000);shotRender(now);
-  if(t<4800&&!shot.officialSofiaAttempted)beginOfficialSofia(shot);
-  if(t>=6400&&(shot.officialIntro||shot.sofiaFallbackAudio)){disposeSofiaMedia(shot);clearSpeech();}
   if(t>=RELAX_INTRO_MS)shot.finalPose=true;
  }
  if(elapsed>=RELAX_INTRO_MS){
@@ -2828,7 +2896,7 @@ function renderRelaxFinale(now){
 }
 function finishRelaxFinale(){
  const shot=cinematic;if(shot?.kind!=='finale')return;
- disposeSofiaMedia(shot);stopStoryVoice();clearSpeech();const video=$('finalFilmVideo');video.pause();$('finalFilm').hidden=true;
+ restoreFinaleRender(shot);disposeSofiaMedia(shot);stopStoryVoice();clearSpeech();const video=$('finalFilmVideo');video.pause();$('finalFilm').hidden=true;
  for(const entry of shot.lineup||[]){
   const slot=shot.slots.find(q=>q.role===entry.actor.userData.role);
   if(entry.temporary){releaseActor(entry.actor);continue;}
@@ -4077,12 +4145,12 @@ function loop(){
  if(lobbyPreview){drawPacer.reset();if(mode==='online'&&joined&&now-lastPoll>850){lastPoll=now;sync();}return;}
  const rawDt=drawPacer.step(now,elapsed,frameInterval({mobile:mobileRender,low:lowGraphics,pressure:crowdPressure,relief:mobileRender?mobileRelief:desktopRelief,tier:performanceTier,modal:modal&&!seatTransfer,cinematic:!!cinematic,interacting:!!portraitView}));
  if(rawDt===null)return;
- if(testRoomEnabled())updateReplayControl();try{pumpActorRigs(now);}catch(err){console.warn('Avatar load scheduling:',err);}
+ if(testRoomEnabled())updateReplayControl();try{if(!cinematic?.officialIntro||cinematic.kind==='finale'&&cinematic.lineup?.some(e=>!approvedActorReady(e.actor)))pumpActorRigs(now);}catch(err){console.warn('Avatar load scheduling:',err);}
  try{updateFinaleFlow();}catch(e){console.warn('Relax finale flow:',e);if(cinematic?.kind==='finale')finishRelaxFinale();}
  // Rendering the unchanged scene under a lobby or mission dialog at 60 Hz
  // drains GPU and gets in the way of the UI; keep the network heartbeat alive.
  if(modal&&!seatTransfer&&now-lastFrameDraw<100){if(mode==='online'&&joined&&now-lastPoll>850){lastPoll=now;sync()}return}
- if(cinematic){for(const b of remote.values())if(b.userData.shadowProxyActive)setPeerShadowMode(b,false);hideRoamingCleaners();try{if(cinematic.kind==='finale')renderRelaxFinale(now);else renderPauScene(now)}catch(e){console.warn('Cinematic recovery:',e);if(cinematic?.kind==='finale')finishRelaxFinale();else finishPauScene();}if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync();}return;}
+ if(cinematic){if(cinematic.kind!=='finale')for(const b of remote.values())if(b.userData.shadowProxyActive)setPeerShadowMode(b,false);hideRoamingCleaners();try{if(cinematic.kind==='finale')renderRelaxFinale(now);else renderPauScene(now)}catch(e){console.warn('Cinematic recovery:',e);if(cinematic?.kind==='finale')finishRelaxFinale();else finishPauScene();}if(mode==='online'&&joined&&now-lastPoll>750){lastPoll=now;sync();}return;}
  const dt=movementFrameTime(rawDt),renderDt=modal?.016:rawDt;let x=0,z=0,power=0,mobileSpeed=null;
  try{groupPolicy=crowdPolicy(others.filter(o=>o.zone===zone&&roles[o.role]).length+ambientPeople.filter(o=>o.visible).length,mobileRender,movingNow,mobileRelief);crowdPressure=groupPolicy.active;peerPoseBudget.reset(groupPolicy.poseLimit);peerSpawns=0;refreshPoseFrustum();adaptRenderQuality(rawDt,now);
  updateDesktopHold(now);
