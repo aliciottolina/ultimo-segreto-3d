@@ -346,7 +346,8 @@ function buildRoom(roles){
  {const start=data.length;box(tx,.38,tz,tw,.08,td,wood,1);for(let x of [tx-.5,tx+.5])box(x,.18,tz,.07,.36,.47,frame);modelPlacements.push({kind:'coffee-table',x:tx,z:tz,w:tw,d:td,height:.42,yaw:0,start,end:data.length});obstacle(tx,tz,tw,td);}
  for(let j=0;j<3;j++){const from=data.length;box(tx+book.dx,.438+j*.019,tz+book.dz,.32,.017,.22,['#ddd3bd','#8b9b8c','#ad7c80'][j]);if(j===2)markProp('dive-table-book',from);}
  let mugStart=data.length;cylinder(tx+mug.dx,.49,tz+mug.dz,.071,.061,.14,'#e5ded2',13);cylinder(tx+mug.dx,.565,tz+mug.dz,.055,.055,.006,'#684932');markProp('dive-table-mug',mugStart);
- [[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[.65,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]].forEach(q=>plant(...q));
+ [[.65,3.9],[19.35,4.2],[.7,14],[19.2,14],[19.35,7.8],[5.3,.7],[14.7,.7],[7.03,16.22],[12.97,16.22]].forEach(q=>plant(...q));
+ // The collectable flowering plant occupies the omitted original pot position.
  // A subtle New Year's garland still hints at the celebration.
  for(let i=0;i<24;i++){let x=5.73+i*.37,y=3.89-.10*Math.sin(i*.68);ellipse(x,y,.19,.037,.045,.037,['#e6a74f','#e694b7','#8acdc4','#f9df9e'][i%4],3,8,5);if(i>0)rod([x-.37,3.89-.10*Math.sin((i-1)*.68),.18],[x,y,.18],.008,'#555f55')}
 }

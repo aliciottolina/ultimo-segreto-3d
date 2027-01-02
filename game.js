@@ -12,14 +12,15 @@ import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=231';
 import {loadCrewPreview} from './crew-avatar.js?v=231';
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
-import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=221';
+import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=241';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=229-arm';
 import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=227';
+import {makeMissionModel,makeGarpezCase} from './mission-models.js?v=241';
 import {makePersonalDesks,personalModel} from './desk-personal.js?v=227';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=227';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=241';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
-import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes,boardReadInRoom} from './mission-notes.js?v=240';
+import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes,boardReadInRoom} from './mission-notes.js?v=241';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
 import {createSalaryStage} from './replay-scene.js?v=114';
 import {pauReaction,reachPauReaction} from './pau-reaction.js?v=120';
@@ -840,7 +841,7 @@ function constructRoom(){
  for(const d of OFFICE_DOORS[zone])makeDoorVisual(d);
  if(zone==='hall'){mainEntrance();buildConferenceDoor()}if(zone==='room3'){mirror(10,2.02,4.89,3.28,1.32,0,'back');const lamp=box(3.21,.055,.10,0xfff1de,X(10),2.77,Z(4.96));lamp.userData.wall='back';}
  const seats=(id,name,x,z)=>station(id,name,x,z+.86,null,'seat',{sx:X(x),sz:Z(z),heading:0});
- const greenery=coords=>coords.forEach(([x,z],i)=>{obs.push({x:X(x),z:Z(z),w:.57,d:.57});station('plant-'+i,'Pianta',Math.max(1.1,Math.min(18.9,x)),Math.max(1.1,Math.min(15.8,z+.55)),[x,.9,z],'gesture',{gesture:'hug',message:'Un abbraccio alla pianta. Anche lei ne aveva bisogno.'})});
+ const greenery=coords=>coords.forEach(([x,z],i)=>{const obstruction={x:X(x),z:Z(z),w:.57,d:.57};if(zone==='dive'&&x===.65&&z===7.8){roomGroup.userData.missionPlantObstacle=obstruction;if(!picked.sofia&&!done.sofia)obs.push(obstruction);return;}obs.push(obstruction);station('plant-'+i,'Pianta',Math.max(1.1,Math.min(18.9,x)),Math.max(1.1,Math.min(15.8,z+.55)),[x,.9,z],'gesture',{gesture:'hug',message:'Un abbraccio alla pianta. Anche lei ne aveva bisogno.'})});
  if(zone==='dive'){
   for(const q of R){const [x,z]=q.desk;const t=null;const mount=new T.Group();mount.position.set(X(x),1.88*.88,Z(z-.57*.96));roomGroup.add(mount);box(.99,.16,.09,0x666d70,0,-.045,0,mount);plaque(mount,q.name,0,.0,.054,.94,.18,1,t,'metal');plaque(mount,q.name,0,.0,-.054,.94,.18,-1,t,'metal');diveDeskPlaque(q,t);station('chair-'+q.id,'Sedia di '+q.name,x+.74,z+DESK_CHAIR_OFFSET,null,'seat',{sx:X(x),sz:Z(z+DESK_CHAIR_OFFSET),heading:Math.PI})}
   station('coffee','Macchinetta del caffè',3.15,13.8,[1.83,1.42,13.21],'coffee');seats('sofa-left','Divano relax',6.1,14.4);seats('sofa-right','Divano relax',17,13.4);
@@ -1015,14 +1016,16 @@ function syncRobyBar(state){
 // The collected object and its delivered representation share the same model.
 function makeMissionBox(o,parent,scale=1){
  const g=new T.Group();g.scale.setScalar(scale);parent.add(g);
+ if(o.kind){g.add(makeMissionModel(T,o.kind));return g;}
  box(.31,.22,.25,o.color,0,.11,0,g);box(.33,.045,.27,0xdedbc8,0,.228,0,g);
  box(.035,.035,.15,0x45484b,0,.263,0,g);const tag=box(.08,.075,.011,0xf5ebd8,.06,.11,.132,g);tag.castShadow=false;
  return g;
 }
 function addMissionProps(){
  for(const o of MISSION_OBJECTS.filter(q=>q.zone===zone)){
-  const q=station(o.id,o.name,o.ax,o.az,[o.x,o.y,o.z],'collect',{item:o});q.hit.radius=.38;
-  const g=makeMissionBox(o,roomGroup);g.position.set(X(o.x),o.y-.11,Z(o.z));g.rotation.y=.12;
+  const q=station(o.id,o.name,o.ax,o.az,[o.x,o.y,o.z],'collect',{item:o});q.hit.radius=o.radius??.38;
+  const g=makeMissionBox(o,roomGroup);g.position.set(X(o.x),o.baseY??o.y-.11,Z(o.z));g.rotation.y=o.yaw??.12;
+  if(o.kind==='woodleg'){const display=makeGarpezCase(T);display.position.set(X(o.x),o.baseY,Z(o.z));display.rotation.y=o.yaw;roomGroup.add(display);q.display=display;}
   q.visual=g;g.visible=!picked[o.role]&&!done[o.role];
  }
  if(zone==='carla'){
@@ -1058,7 +1061,7 @@ function addMissionProps(){
   pile.scale.set(1/cap.scale.x,1/cap.scale.y,1/cap.scale.z);
   const slots=[[-.17,-.078],[0,-.078],[.17,-.078],[-.17,.078],[0,.078],[.17,.078],[0,0]];
   roomGroup.userData.weights=MISSION_OBJECTS.map((o,i)=>{
-   const m=makeMissionBox(o,pile,.50),[x,z]=slots[i];m.position.set(x,.104+(i===6?.145:0),z);
+   const m=makeMissionBox(o,pile,o.pileScale??.50),[x,z]=slots[i];m.position.set(x,.104+(i===6?.145:0),z);
    m.visible=!!done[o.role];return {role:o.role,m};
   });
   // Reflow only the delivered objects into occupied slots, regardless of
@@ -1103,6 +1106,8 @@ function updateMissionVisuals(){
    const visible=q.type==='second'?pressed&&sceneSeen&&!cinematic:!picked[q.item.role]&&!done[q.item.role];
    if(q.visual.visible!==visible){q.visual.visible=visible;shadowDirty=true;}
   }
+  const plantObstacle=state.group.userData.missionPlantObstacle;
+  if(plantObstacle){const active=!picked.sofia&&!done.sofia,i=state.obs.indexOf(plantObstacle);if(active&&i<0)state.obs.push(plantObstacle);else if(!active&&i>=0)state.obs.splice(i,1);}
   syncRobyBar(state);
   layoutSalaryWeights(state.group);
  }
@@ -1775,7 +1780,11 @@ function makeInteractionVisual(actor,state){
   if(state.source)model(state.source);else{box(.26,.055,.055,0x303940,0,0,0,g);for(const x of [-.11,.11])box(.065,.073,.085,0x303940,x,0,0,g);}
  }else if(action==='umbrella'||action==='jacket'){if(state.source)model(state.source);else if(action==='umbrella'){cyl(.055,.60,0x787580,0,0,0,g);box(.055,.10,.055,0x4d4640,0,.35,0,g);}else box(.48,.48,.06,0xad8996,0,0,0,g);}
  else if(action==='paper'){const piece=ball(0,0,0,.065,0xf1eddf,g,[1,.85,1.1]);piece.rotation.z=.45;}
- else if(action==='pickup'||action==='deliver'){const color=state.target?.item?.color??OBJECT_BY_ROLE[actor.userData.role]?.color??0xb671c7;box(.29,.20,.25,color,0,0,0,g);box(.31,.035,.27,0xdedbc8,0,.11,0,g);box(.035,.035,.15,0x45484b,0,.14,0,g);}
+ else if(action==='pickup'||action==='deliver'){
+  const item=state.target?.item??OBJECT_BY_ROLE[actor.userData.role];
+  if(item?.kind){const prop=makeMissionModel(T,item.kind);prop.scale.setScalar(item.heldScale??.5);prop.updateMatrixWorld(true);const bounds=new T.Box3().setFromObject(prop);prop.position.sub(bounds.getCenter(new T.Vector3()));g.add(prop);}
+  else{const color=item?.color??0xb671c7;box(.29,.20,.25,color,0,0,0,g);box(.31,.035,.27,0xdedbc8,0,.11,0,g);box(.035,.035,.15,0x45484b,0,.14,0,g);}
+ }
  else if(action==='wash'){for(let i=0;i<7;i++){const drop=ball(0,0,0,.012,0x9cdbef,g,[.7,1.75,.7]);drop.castShadow=false;}}
  g.traverse(o=>{if(o.isMesh)o.userData.interactionMesh=true;});
  g.visible=false;state.visual=g;return g;

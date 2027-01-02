@@ -50,8 +50,24 @@ export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,ca
  };
  function paper(w,h,cv,backColor=0xffeed3){
   const g=new T.Group();
-  const back=new T.Mesh(new T.BoxGeometry(w+.010,h+.010,.009),new T.MeshStandardMaterial({color:backColor,roughness:.98}));
-  const face=new T.Mesh(new T.PlaneGeometry(w,h),paperMaterial(cv));face.position.z=.0055;g.add(back,face);return g;
+  // A real thin sheet (not a rigid plaque): the top adheres to the surface,
+  // the lower edge and one corner curl away, with tiny diagonal creases.
+  const geom=new T.PlaneGeometry(w,h,18,18),pos=geom.attributes.position,amplitude=Math.min(w,h)*.021;
+  for(let i=0;i<pos.count;i++){
+   const x=pos.getX(i),y=pos.getY(i),u=x/w+.5,v=y/h+.5,lo=1-v;
+   const folds=(Math.abs(Math.sin(u*11+v*9))*.33+Math.abs(Math.sin(u*22-v*13))*.14)*lo;
+   const corner=Math.pow(u,6)*Math.pow(lo,4)*2.1;
+   pos.setXYZ(i,x+Math.sin(v*13)*amplitude*.11*lo,y+Math.sin(u*17)*amplitude*.09*lo,.002+amplitude*(folds+corner+.21*lo*lo));
+  }
+  pos.needsUpdate=true;geom.computeVertexNormals();
+  // Subtle adhesive strip and soft creases printed into the paper texture.
+  const ctx=cv.getContext('2d');ctx.save();ctx.fillStyle='rgba(117,87,36,.045)';ctx.fillRect(0,0,cv.width,cv.height*.12);
+  for(const [x0,y0,x1,y1] of [[.06,.53,.73,.92],[.45,.20,.98,.69],[.36,.98,.98,.77]]){
+   ctx.lineWidth=Math.max(1,cv.width*.004);ctx.strokeStyle='rgba(104,77,32,.065)';ctx.beginPath();ctx.moveTo(x0*cv.width,y0*cv.height);ctx.lineTo(x1*cv.width,y1*cv.height);ctx.stroke();
+   ctx.strokeStyle='rgba(255,255,255,.25)';ctx.beginPath();ctx.moveTo(x0*cv.width,y0*cv.height+2);ctx.lineTo(x1*cv.width,y1*cv.height+2);ctx.stroke();
+  }ctx.restore();
+  const mat=paperMaterial(cv);mat.side=T.DoubleSide;
+  const face=new T.Mesh(geom,mat);face.castShadow=true;face.receiveShadow=true;g.add(face);return g;
  }
  // Giant wall-mounted slate, with the original readable mission note.
  const board=new T.Group();board.name='Lavagna delle Dive';board.userData.wall='back';group.add(board);
@@ -115,15 +131,16 @@ export function buildMissionNotes(T,{group,roles,themes,station,textureCanvas,ca
  g.fillStyle='#59463b';g.font='800 52px system-ui';g.textAlign='center';g.fillText('PER LE DIVE',256,100);
  g.strokeStyle='#a08662';g.lineWidth=5;g.lineCap='round';for(let i=0;i<4;i++){g.beginPath();g.moveTo(55,150+i*35);g.lineTo(430-(i%2)*28,150+i*35);g.stroke();}
  g.fillStyle='#694741';g.font='italic 64px Georgia';g.textAlign='right';g.fillText('Carla',456,370);
- const main=paper(1.13,.91,cv,0xe8c06a);main.position.set(toX(BOARD_LOCATION.x),BOARD_LOCATION.y,toZ(BOARD_LOCATION.z));main.rotation.z=-.025;main.userData.target=boardTarget;board.add(main);
- const pin=new T.Mesh(new T.SphereGeometry(.027,10,8),new T.MeshStandardMaterial({color:0xb5373c,roughness:.55}));pin.position.set(.03,.417,.019);main.add(pin);boardTarget.prop=main;
+ const main=paper(1.13,.91,cv,0xe8c06a);main.position.set(toX(BOARD_LOCATION.x),BOARD_LOCATION.y,toZ(BOARD_LOCATION.z));main.rotation.z=-.052;main.userData.target=boardTarget;board.add(main);
+ // The yellow note adheres along the top edge; there is no rigid backing or pin.
+ boardTarget.prop=main;
  // One actual named clue on the left side of every desk, separate from the
  // keyboard, mug and ordinary paper stack. All are readable in solo testing;
  // online reading the note is personal, without exposing anyone else's clue.
  const desks=[];
  for(const r of roles){
   const p=deskNoteLocation(r),theme=themes[r.id],cv=textureCanvas(384,340),ctx=cv.getContext('2d');
-  ctx.fillStyle='#fffdf3';ctx.fillRect(0,0,384,340);ctx.fillStyle=theme?.paper||'#f2e7da';ctx.fillRect(0,0,384,67);
+  ctx.fillStyle='#fff4bc';ctx.fillRect(0,0,384,340);ctx.fillStyle=theme?.paper||'#f2e7da';ctx.fillRect(0,0,384,67);
   ctx.fillStyle=theme?.accent||'#624c60';ctx.fillRect(0,65,384,8);ctx.textAlign='center';ctx.textBaseline='middle';fit(ctx,'POST-IT',340,58,900);ctx.fillText('POST-IT',192,34);
   ctx.fillStyle='#343632';fit(ctx,r.name.toUpperCase(),340,48,800);ctx.fillText(r.name.toUpperCase(),192,131);
   ctx.strokeStyle='#b8b2a1';ctx.lineWidth=4;for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(46,189+i*30);ctx.lineTo(338-(i%2)*50,189+i*30);ctx.stroke();}
