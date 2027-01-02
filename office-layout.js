@@ -2,7 +2,7 @@ import {OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
 import {DESK_CHAIR_OFFSET} from './desk-visibility.js?v=188';
 // Shared placement for the Dive lounge table and its interactive objects.
 export const DIVE_RELAX_TABLE={x:17,z:14.95,w:1.2,d:.6,mug:{dx:.28,dz:.07},book:{dx:-.22,dz:0}};
-import {RELAX_LAYOUT} from './relax-layout.js?v=221';
+import {RELAX_LAYOUT} from './relax-layout.js?v=247';
 export {RELAX_LAYOUT};
 const add=(a,b)=>a.map((v,i)=>v+b[i]),sub=(a,b)=>a.map((v,i)=>v-b[i]),mul=(a,n)=>a.map(v=>v*n),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0),cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],unit=a=>mul(a,1/(Math.hypot(...a)||1));
 function color(s){if(Array.isArray(s))return s;return [parseInt(s.slice(1,3),16)/255,parseInt(s.slice(3,5),16)/255,parseInt(s.slice(5,7),16)/255]}

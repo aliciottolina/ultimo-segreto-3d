@@ -2,8 +2,8 @@
 // Keep the original room envelope, entrance, and walkable central aisle.
 export const RELAX_LAYOUT={
  sofas:[
-  {x:7.05,z:7.45,yaw:0,seats:4,spacing:.72,color:'#a93076'},
-  {x:4.48,z:9.58,yaw:Math.PI/2,seats:3,spacing:.72,color:'#bb468b'}
+  {x:7.05,z:7.45,yaw:0,seats:4,spacing:.72,color:'#95246f'},
+  {x:4.48,z:9.58,yaw:Math.PI/2,seats:3,spacing:.72,color:'#a02b80'}
  ],
  table:{x:7.05,z:9.60,w:1.65,d:.70},
  screen:{x:7.05,z:13.84,y:2.08,w:2.45,h:1.38},

@@ -7,12 +7,12 @@ import {cameraObstacleBounds,deskStance,isDeskFront,deskApproachRoute,DESK_CHAIR
 import {createPeerPoseBudget,selectDetailedPeerShadows,crowdPolicy} from './crowd-performance.js?v=186';
 import {socialInteractionShot,shotBlockers} from './social-camera.js?v=186';
 import {isTestRoom,validRoom,TEST_STAGES} from './room-modes.js?v=162';
-import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=221';
+import {ROBY_STAGE,diningSeats} from './relax-layout.js?v=247';
 import {crewLobbyMarkup,mountCrewLobby} from './crew-lobby.js?v=231';
 import {loadCrewPreview} from './crew-avatar.js?v=231';
 import * as T from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import {R, OFFICE_ZONES, OFFICE_DOORS, ROOM_SIZES, STANDARD_DOOR} from './data.js?v=162';
-import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=241';
+import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './office-layout.js?v=247';
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=229-arm';
 import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=227';
@@ -39,7 +39,7 @@ import {makeCleanerProps} from './cleaner-props.js?v=128';
 import {loadFurniture,makeFurniture} from './furniture-assets.js?v=221';
 import {makeDepthLighting} from './visual-fx.js?v=79';
 import {makeOfficeVoice} from './voice.js?v=152';
-import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOFIA_LINE,finaleEligible,finaleSnapshot,gossipCue,cleanerMeetingPose,relaxSlots,relaxPose} from './finale.js?v=166';
+import {FINAL_VIDEO,FINAL_HOSTS,FINAL_ROLES,BAR,GOSSIP_END_MS,RELAX_INTRO_MS,SOFIA_LINE,finaleEligible,finaleSnapshot,gossipCue,cleanerMeetingPose,relaxSlots,relaxPose,relaxCameraPose} from './finale.js?v=247';
 import {MOBILE_DEADZONE,MOBILE_TOP_SPEED,mobileMotion,movementFrameTime,movementSubsteps,mobileCameraPose,smoothAngle} from './mobile-controls.js?v=238';
 import {createTouchWalkSync,createPlayerShadowSync} from './walking-sync.js?v=237';
 const $=id=>document.getElementById(id), roles=Object.fromEntries(R.map(r=>[r.id,r]));
@@ -2769,10 +2769,8 @@ function startRelaxFinale(){
  document.body.classList.add('story-shot');hideSocialMenu();hideObjectChoices();$('near').hidden=true;$('selfActions').hidden=true;updateReplayControl();shadowDirty=true;
 }
 function relaxCamera(t){
- // Three interior camera setups; the real room stays intact, including its
- // furniture, walls and floor. An orthogonal side angle keeps all seats in view.
- const view=t<6.2?{pos:[10.35,2.35,7.35],aim:[BAR.x-.25,1.37,BAR.z+.38],zoom:1.0}:t<12?{pos:[11.20,2.6,11.65],aim:[8.40,1.15,8.0],zoom:.88}:{pos:[10.45,2.40,12.65],aim:[6.8,1.20,8.8],zoom:.94};
- c.position.set(X(view.pos[0]),view.pos[1],Z(view.pos[2]));c.lookAt(X(view.aim[0]),view.aim[1],Z(view.aim[2]));c.zoom=t>=12?Math.min(view.zoom,.88*c.aspect):mobileRender?view.zoom*.73:view.zoom;c.updateProjectionMatrix();
+ const view=relaxCameraPose(t,Math.max(.25,c.aspect));
+ c.position.set(X(view.pos[0]),view.pos[1],Z(view.pos[2]));c.lookAt(X(view.aim[0]),view.aim[1],Z(view.aim[2]));c.zoom=view.zoom;c.updateProjectionMatrix();
 }
 // The approved sofa invitation occupies the original six-second bar beat.
 // The synchronized server clock, seating choreography and final film timing
