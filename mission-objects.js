@@ -7,7 +7,7 @@ export const MISSION_OBJECTS=[
  {role:'sofia',zone:'dive',id:'mission-flower-plant',kind:'flowerplant',name:'Pianta',color:0x9b7ac4,x:.65,y:.90,z:7.8,baseY:0,ax:1.57,az:7.8,radius:.63,heldScale:.42,pileScale:.18,gesture:'pickup'},
  {role:'annalisa',zone:'hall',id:'trial-03',name:'Scatolina rossa',color:0xd86364,x:3.88,y:.141,z:13.40,ax:3.88,az:12.88,gesture:'dance'},
  {role:'michela',zone:'roaming',id:'mission-white-rabbit',kind:'rabbit',name:'Coniglietto',color:0xfff8f2,roaming:true,heldScale:1,pileScale:.25,radius:.35,gesture:'pickup'},
- {role:'elisabetta',zone:'hall',id:'mission-garpez',kind:'woodleg',name:'Garpez',color:0x98633e,x:19.72,y:2.18,z:8.55,baseY:1.66,ax:18.65,az:8.55,yaw:-Math.PI/2,radius:.62,heldScale:.64,pileScale:.27,gesture:'pickup'},
+ {role:'elisabetta',zone:'hall',id:'mission-garpez',kind:'woodleg',name:'Garpez',color:0x98633e,x:14.85,y:2.52,z:16.80,baseY:2.00,ax:14.85,az:15.65,yaw:Math.PI,radius:.62,heldScale:.64,pileScale:.27,gesture:'pickup'},
  {role:'federica',zone:'room4',id:'trial-06',name:'Scatolina azzurra',color:0x70acbb,...RELAX_LAYOUT.missionCoffee,gesture:'read'},
  {role:'lou',zone:'boss',id:'trial-07',name:'Scatolina verde',color:0x80a888,x:14.83,y:1.098,z:8.85,ax:13.72,az:8.85,gesture:'phone'}
 ];
