@@ -1,6 +1,7 @@
 // Original, lightweight mission objects; no external asset or texture dependency.
 // Every collectible uses the same geometry in the office, hand and salary pile.
 export function makeMissionModel(T,kind){
+ if(kind==='rabbit')return makeWhiteRabbit(T);
  const g=new T.Group();
  const mat=(color,roughness=.86)=>new T.MeshStandardMaterial({color,roughness});
  const mesh=(geo,m,p,rot)=>{const a=new T.Mesh(geo,m);a.position.set(...p);if(rot)a.rotation.set(...rot);a.castShadow=a.receiveShadow=true;g.add(a);return a;};
@@ -60,4 +61,44 @@ export function makeGarpezCase(T){
  box(.93,1.23,.012,0,.56,.265,glass);
  box(.32,.08,.20,0,-.041,.03,frame);
  return g;
+}
+
+// Rounded anatomical rabbit, not the desk's seated plush. Four distinct paws,
+// long articulated ears, little nose, tail and a low, natural crouch.
+export function makeWhiteRabbit(T){
+ const root=new T.Group(),body=new T.Group();root.add(body);
+ const fur=new T.MeshStandardMaterial({color:0xfff8f0,roughness:.96}),inner=new T.MeshStandardMaterial({color:0xe3adb8,roughness:.92}),dark=new T.MeshStandardMaterial({color:0x382a2a,roughness:.52}),noseMat=new T.MeshStandardMaterial({color:0xd599a4,roughness:.78}),white=new T.MeshStandardMaterial({color:0xffffff,roughness:.8});
+ const geo=new T.SphereGeometry(1,16,12);
+ const el=(parent,p,size,mat=fur,rz=0)=>{const a=new T.Mesh(geo,mat);a.position.set(...p);a.scale.set(...size);a.rotation.z=rz;a.castShadow=true;a.receiveShadow=true;parent.add(a);return a;};
+ el(body,[0,.145,-.046],[.125,.132,.193]);
+ el(body,[0,.145,.105],[.100,.106,.106]);
+ const head=new T.Group();head.position.set(0,.222,.158);body.add(head);
+ el(head,[0,0,0],[.103,.103,.105]);el(head,[0,-.035,.081],[.064,.050,.064]);
+ for(const s of [-1,1]){
+  el(head,[s*.077,.017,.066],[.020,.024,.016],dark);el(head,[s*.081,.024,.077],[.006,.007,.004],white);
+  el(head,[s*.042,-.030,.077],[.035,.034,.036]);
+ }
+ const nose=el(head,[0,-.030,.135],[.021,.013,.012],noseMat);el(head,[0,-.047,.128],[.008,.013,.005],dark);
+ const ears=[],feet=[];
+ for(const s of [-1,1]){
+  const ear=new T.Group();ear.position.set(s*.052,.077,-.02);ear.rotation.z=-s*.12;ear.rotation.x=-.14;head.add(ear);
+  el(ear,[0,.105,0],[.035,.116,.031]);el(ear,[0,.111,.023],[.022,.088,.012],inner);ears.push(ear);
+  const hind=new T.Group();hind.position.set(s*.079,.062,-.105);body.add(hind);
+  el(hind,[0,.050,0],[.066,.093,.095]);el(hind,[0,-.033,.045],[.051,.029,.085]);
+  const front=new T.Group();front.position.set(s*.055,.057,.127);body.add(front);
+  el(front,[0,-.018,.032],[.033,.038,.058]);feet.push({hind,front,side:s});
+ }
+ const tail=el(body,[0,.153,-.233],[.065,.070,.062]);
+ root.userData.rabbitParts={body,head,ears,feet,nose,tail};return root;
+}
+export function animateWhiteRabbit(model,p){
+ const a=model.userData.rabbitParts;if(!a)return;
+ const beat=p.phase*Math.PI*2,air=p.rest?0:Math.sin(Math.PI*p.phase),sniff=Math.sin(p.clock*.023);
+ a.body.scale.set(1+.025*air,1-.045*air,1+.07*air);
+ a.body.rotation.x=p.rest?.012*Math.sin(p.clock*.006):.10*Math.cos(beat)*air;
+ a.head.rotation.x=p.rest?.035*sniff:-.035*air;
+ a.nose.scale.y=.013*(1+.11*sniff);
+ a.ears.forEach((ear,i)=>{ear.rotation.x=-.14-.23*air+.06*Math.sin(p.clock*.008+i*1.1);ear.rotation.z=(i===0?1:-1)*.12+.05*Math.sin(p.clock*.004+i);});
+ for(const f of a.feet){f.hind.rotation.x=.45*air*Math.sin(beat+.6);f.front.rotation.x=-.42*air*Math.sin(beat+.6);}
+ a.tail.rotation.x=.12*Math.sin(beat)*air;
 }

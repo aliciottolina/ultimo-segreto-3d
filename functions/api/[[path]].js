@@ -3,6 +3,7 @@ import {FINAL_VIDEO,FINAL_ROLES,FINAL_HOSTS,RELAX_INTRO_MS,GOSSIP_END_MS,finaleE
 import {isTestRoom,validRoom,TEST_ACTIONS,TEST_STAGES,simulatedPlayers} from '../../room-modes.js';
 import {decodeSocial} from '../../npc-dialogues.js';
 import {BOARD_READ_TASK,nearCarlaNotice} from '../../mission-notes.js';
+import {rabbitCatchable} from '../../rabbit-route.js';
 const ANSWERS={alice:'24',sofia:'caffe',annalisa:'bottone',michela:'3',elisabetta:'amicizia',federica:'seleziona',lou:'123'},DESKS={alice:[3,10],sofia:[8,10],annalisa:[13,10],michela:[17,10],elisabetta:[3,5.6],federica:[17,5.6],lou:[8,5.6]},ZONES=['dive','hall','carla','boss','room3','room4'];
 const norm=s=>String(s??'').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -80,7 +81,9 @@ if(b.readCarlaNotice===true){
 // The room controls ownership and proximity; no client-supplied answer or
 // object owner can bypass the shared delivery state.
 if(b.collect){
- const o=OBJECT_BY_ROLE[b.role];if(!o||o.id!==b.collect||o.zone!==b.zone||Math.hypot(b.x-o.ax,b.y-o.az)>1.7)return fail('Avvicinati al tuo oggetto.',403);
+ const o=OBJECT_BY_ROLE[b.role];if(!o||o.id!==b.collect)return fail('Avvicinati al tuo oggetto.',403);
+ if(o.roaming){if(!rabbitCatchable(room,b.zone,b.x,b.y,now))return fail('Il coniglietto si è spostato. Riprova!',403);}
+ else if(o.zone!==b.zone||Math.hypot(b.x-o.ax,b.y-o.az)>1.7)return fail('Avvicinati al tuo oggetto.',403);
  await st('INSERT OR IGNORE INTO diva_done VALUES(?,?,?)',room,'obj:'+b.role,now).run();result='collected';
 }
 const atCarla=b.zone==='carla'&&Math.hypot(b.x-CARLA_POSITION.x,b.y-CARLA_POSITION.z)<1.9;

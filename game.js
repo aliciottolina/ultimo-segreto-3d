@@ -16,9 +16,10 @@ import {officeLayout,DIVE_DESK_THEMES,DIVE_RELAX_TABLE,RELAX_LAYOUT} from './off
 import {doorwaySpawn,portalGeometryData,wrapAngle} from './door-flow.js?v=101';
 import {INTERACTION_DURATION,CARRIED,interactionPose,reachArm,resolveInteractionSides} from './interaction-motion.js?v=229-arm';
 import {DESK_PROP_BY_ACTION} from './desk-props-data.js?v=227';
-import {makeMissionModel,makeGarpezCase} from './mission-models.js?v=241';
+import {makeMissionModel,makeGarpezCase,animateWhiteRabbit} from './mission-models.js?v=242';
+import {sampleRabbit,RABBIT_CAPTURE_RADIUS} from './rabbit-route.js?v=242';
 import {makePersonalDesks,personalModel} from './desk-personal.js?v=227';
-import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=241';
+import {MISSION_OBJECTS,OBJECT_BY_ROLE,CARLA_POSITION,SALARY_BUTTON_POSITION,SALARY_SCENE_MS,GESTURES} from './mission-objects.js?v=242';
 import {createSalaryCelebration,celebrationCamera,salaryCrowdCamera,SALARY_BUTTON_CROWD,SALARY_LINEUP,SALARY_FESTIVE_LINEUP,SALARY_CELEBRATION} from './salary-celebration.js?v=156';
 import {CARLA_NOTICE,DESK_CLUES,emptyNoteProgress,noteStage,noteCanRead,buildMissionNotes,boardReadInRoom} from './mission-notes.js?v=241';
 import {PAU_BLAST,createPauBlast,unlockPauAudio,playPauAudio,stopPauAudio,playPauVoice,playCarlaVoice,stopPauVoice,playCleanerYuppi,playMartaMutter,stopMartaMutter,setGameAudioMuted} from './pau-blast.js?v=152';
@@ -778,6 +779,7 @@ function doorOccupants(){
  const positions=[{zone,x:a.position.x,z:a.position.z}];
  for(const p of others){if(OFFICE_ZONES[p.zone]&&Number.isFinite(Number(p.x))&&Number.isFinite(Number(p.y)))positions.push({zone:p.zone,x:X(Number(p.x)),z:Z(Number(p.y))});}
  for(const entry of roamingCleaners)if(entry.sample)positions.push({zone:entry.sample.zone,x:X(entry.sample.x),z:Z(entry.sample.z)});
+ if(!picked.michela&&!done.michela){const rabbit=sampleRabbit(storyNow(),room);positions.push({zone:rabbit.zone,x:X(rabbit.x),z:Z(rabbit.z)});}
  return positions;
 }
 function advanceDoor(m,occupied,dt){
@@ -1021,8 +1023,32 @@ function makeMissionBox(o,parent,scale=1){
  box(.035,.035,.15,0x45484b,0,.263,0,g);const tag=box(.08,.075,.011,0xf5ebd8,.06,.11,.132,g);tag.castShadow=false;
  return g;
 }
+function placeRabbit(q,p,group){
+ const active=p.zone===q.rabbitZone&&!picked.michela&&!done.michela;
+ q.rabbitActive=active;
+ if(q.visual.visible!==active){q.visual.visible=active;shadowDirty=true;}
+ if(!active)return;
+ const x=X(p.x),z=Z(p.z),y=groundAt(x,z,group)+p.hop;
+ q.x=x;q.z=z;q.hit.x=x;q.hit.z=z;q.hit.y=y+.24;
+ q.visual.position.set(x,y,z);q.visual.rotation.y=p.heading;
+ animateWhiteRabbit(q.visual.children[0],p);
+ shadowDirty=true;
+}
+function updateRabbit(){
+ const p=sampleRabbit(storyNow(),room);
+ for(const state of roomCache.values()){
+  const q=state.group.userData.rabbitTarget;
+  if(q)placeRabbit(q,p,state.group);
+ }
+}
 function addMissionProps(){
- for(const o of MISSION_OBJECTS.filter(q=>q.zone===zone)){
+ const rabbit=OBJECT_BY_ROLE.michela;
+ if(rabbit?.roaming){
+  const q=station(rabbit.id,rabbit.name,10,8.55,[10,.24,8.55],'collect',{item:rabbit,roaming:true,rabbitZone:zone});q.hit.radius=rabbit.radius;
+  const g=makeMissionBox(rabbit,roomGroup);q.visual=g;g.userData.target=q;g.visible=false;roomGroup.userData.rabbitTarget=q;
+  placeRabbit(q,sampleRabbit(storyNow(),room),roomGroup);
+ }
+ for(const o of MISSION_OBJECTS.filter(q=>q.zone===zone&&!q.roaming)){
   const q=station(o.id,o.name,o.ax,o.az,[o.x,o.y,o.z],'collect',{item:o});q.hit.radius=o.radius??.38;
   const g=makeMissionBox(o,roomGroup);g.position.set(X(o.x),o.baseY??o.y-.11,Z(o.z));g.rotation.y=o.yaw??.12;
   if(o.kind==='woodleg'){const display=makeGarpezCase(T);display.position.set(X(o.x),o.baseY,Z(o.z));display.rotation.y=o.yaw;roomGroup.add(display);q.display=display;}
@@ -1074,7 +1100,7 @@ function isActiveTarget(q){
  if(q.type==='mission-clue'&&!missionNoteProgress().board)return false;
  if(q.afterSalary&&!second||q.beforeSalary&&second)return false;
  if(q.type==='seat'&&ambientPeople.some(n=>n.userData.stage&&n.userData.ambient.seated&&n.position.distanceToSquared(new T.Vector3(q.sx,n.position.y,q.sz))<.32))return false;
- if(q.type==='collect')return !picked[q.item.role]&&!done[q.item.role];
+ if(q.type==='collect')return (!q.roaming||q.rabbitActive)&&!picked[q.item.role]&&!done[q.item.role];
  if(q.type==='second')return pressed&&!second;
  if(q.type==='salary')return !pressed;
  if(q.type==='delivery')return !pressed&&MISSION_OBJECTS.some(o=>picked[o.role]&&!done[o.role]&&(mode==='solo'||o.role===role));
@@ -1102,7 +1128,7 @@ function updateMissionVisuals(){
  const showPostIts=missionNoteProgress().board;
  for(const state of roomCache.values()){
   for(const q of state.targets)if(q.type==='mission-clue'&&q.prop&&q.prop.visible!==showPostIts){q.prop.visible=showPostIts;shadowDirty=true;}
-  for(const q of state.targets)if(q.visual){
+  for(const q of state.targets)if(q.visual&&!q.roaming){
    const visible=q.type==='second'?pressed&&sceneSeen&&!cinematic:!picked[q.item.role]&&!done[q.item.role];
    if(q.visual.visible!==visible){q.visual.visible=visible;shadowDirty=true;}
   }
@@ -1111,6 +1137,7 @@ function updateMissionVisuals(){
   syncRobyBar(state);
   layoutSalaryWeights(state.group);
  }
+ updateRabbit();
 }
 
 const looks={guest1:{hair:0x49332b,skin:0xe6b28f,shirt:0xc68991,pants:0x4d565a,bob:true},guest2:{hair:0xc49b67,skin:0xf0c6a9,shirt:0x86a297,pants:0x3e4c59,long:true},guest3:{hair:0x292326,skin:0xb98466,shirt:0xb8a5c5,pants:0x43434d,curly:true},guest4:{hair:0x855a3f,skin:0xe2af8c,shirt:0xb5b8d1,pants:0x65727c,bangs:true,bob:true},guest5:{hair:0x362b26,skin:0xd19c7e,shirt:0xe1b999,pants:0x47535d,long:true},pau:{hair:0xe3c68a,skin:0xe9b99a,shirt:0xf4f3ef,pants:0x18191b,bob:true},carla:{hair:0x422c24,skin:0xe2ad8d,shirt:0x9a627c,pants:0x333139,bob:true},alice:{hair:0x493125,skin:0xeec2af,shirt:0x342c3c,pants:0x26262d,long:true,glasses:true},sofia:{hair:0x211a20,skin:0xdfa77f,shirt:0x9a6b45,pants:0x342b32,bangs:true},annalisa:{hair:0xa7432d,skin:0xedbc9c,shirt:0xa12e49,pants:0x6782a8,curly:true,glasses:true},michela:{hair:0xe3b976,skin:0xf3c7a6,shirt:0xb977b8,pants:0x7a8255,long:true,skirt:true},elisabetta:{hair:0x4b2a23,skin:0xddb48e,shirt:0x8c344a,pants:0x514c4c,long:true},federica:{hair:0xd8ba87,skin:0xedbf9f,shirt:0xcc92ad,pants:0x738cae,bob:true,glasses:true},lou:{hair:0x634032,skin:0xdcb18c,shirt:0x983c48,pants:0x535052,bob:true}};
@@ -2084,6 +2111,7 @@ function distance(q){return Math.hypot(q.x-a.position.x,q.z-a.position.z)}
 function go(q){
  if(!q||modal||pendingDoor||cinematic||!isActiveTarget(q))return;if(portraitView?.kind==='interaction'&&portraitView.target===q&&performance.now()<portraitView.expiresAt)return;if(seated){stand();if(seatTransfer)seatTransfer.after=q;return;}if(seatTransfer){seatTransfer.after=q;return;}
  ready=false;action='';actionUntil=0;finishInteractionView();path=[];target=null;autoDoor=null;stuckRoute=0;
+ if(q.roaming){if(distance(q)<=RABBIT_CAPTURE_RADIUS)use(q);else toast('Avvicinati al coniglietto e toccalo!');return;}
  if(q.personal&&q.desk){
   const stance=deskStance(q.desk,q.prop?.position??q.hit,(x,z)=>valid(x,z,true),()=>true,a.position);
   if(!stance){toast('Avvicinati davanti alla scrivania.');return;}
@@ -2844,12 +2872,14 @@ function missionGesture(q,epoch,gesture,message,duration){
  renderUI();
 }
 async function collectObject(o,q){
- if(missionBusy||picked[o.role]||done[o.role]||zone!==o.zone||Math.hypot(a.position.x-X(o.ax),a.position.z-Z(o.az))>1.7)return;
+ if(missionBusy||picked[o.role]||done[o.role])return;
+ if(o.roaming){const p=sampleRabbit(storyNow(),room);if(p.zone!==zone||Math.hypot(a.position.x-X(p.x),a.position.z-Z(p.z))>RABBIT_CAPTURE_RADIUS){toast('Il coniglietto si è spostato. Riprova!');return;}}
+ else if(zone!==o.zone||Math.hypot(a.position.x-X(o.ax),a.position.z-Z(o.az))>1.7)return;
  if(mode==='online'&&role!==o.role){toast('Mmm… questo oggetto non è tuo.');return;}
  const epoch=sessionEpoch;missionBusy=true;try{
   if(mode==='solo'){picked[o.role]=true;persist();}
   else{const d=await sync({collect:o.id},true);if(d?.result!=='collected')return;}
-  missionGesture(q,epoch,'pickup','Oggetto recuperato! Portalo da Carla.',1400);
+  missionGesture(q,epoch,'pickup',o.roaming?'Coniglietto preso! Portalo da Carla.':'Oggetto recuperato! Portalo da Carla.',1400);
  }catch(e){toast(e.message)}finally{missionBusy=false;}
 }
 async function carla(q){
@@ -4061,7 +4091,7 @@ function loop(){
   if(autoDoor.from!==zone||autoDoor.elapsed>5.5||now-autoDoor.started>30000){autoDoor=null;toast('Passaggio bloccato. Riprova.');}
   else{const d=autoDoor.d,n=doorOut(d);x=X(d.x)+n.x*.35-a.position.x;z=Z(d.z)+n.z*.35-a.position.z;power=1;}
  }
- try{updateCleaners(now,dt);}catch(err){console.warn('Cleaner animation recovery:',err);}updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
+ try{updateCleaners(now,dt);}catch(err){console.warn('Cleaner animation recovery:',err);}updateRabbit();updateAutomaticDoors(dt);if(zone==='hall'){let text=a.position.x>0.15?'SALA CONVEGNI':'INGRESSO';if($('zone').textContent!==text)$('zone').textContent=text;}
 
  $('portraitView').disabled=!!(x||z)||modal;
  if(mobileSpeed===null)touchWalkSync.reset();
